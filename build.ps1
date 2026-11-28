@@ -1,7 +1,6 @@
 ﻿# Builds dist\SmileBoosterSetup.exe (and dist\SmileBooster.exe) for Windows x64.
-# Needs Go 1.24+ only. Every library is in third_party\. The recording engine
-# (payload\ffmpeg.exe, 134 MB) is too big for the Git repository: the first build
-# downloads it from this project's "build-files" release and checks it.
+# Needs Go 1.24+ only. No internet: every library is in third_party\ and the bundled
+# programs are in payload\.
 #   powershell -ExecutionPolicy Bypass -File build.ps1
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -31,27 +30,18 @@ Write-Host '== SmileBooster.exe'
 $env:GOOS = 'windows'; $env:GOARCH = 'amd64'
 Invoke-Go build -trimpath -ldflags '-s -w -H windowsgui' -o dist/SmileBooster.exe ./cmd/smilebooster
 
-$ffUrl = 'https://github.com/Smile4Gaming/SmileBooster/releases/download/build-files/ffmpeg.exe'
-$ffSha = '9242A6D370C112C33F28E05CA8355AA956AAC3C0458EFDE33DE0C0A15C9D8CE0'
-if (-not (Test-Path 'payload/ffmpeg.exe')) {
-    Write-Host '== downloading the recording engine (ffmpeg.exe, 134 MB)'
-    $part = 'payload/ffmpeg.exe.part'
-    $ProgressPreference = 'SilentlyContinue'   # much faster download
-    Invoke-WebRequest -Uri $ffUrl -OutFile $part -UseBasicParsing
-    if ((Get-FileHash $part -Algorithm SHA256).Hash -ne $ffSha) {
-        Remove-Item $part -Force
-        throw 'ffmpeg.exe download is damaged (checksum mismatch). Try again.'
-    }
-    Move-Item $part 'payload/ffmpeg.exe' -Force
+# The recording engine is kept compressed (payload\ffmpeg.exe.gz) so it fits in Git.
+# To use a newer FFmpeg, put its ffmpeg.exe in payload\ and it gets compressed here.
+if ((Test-Path 'payload/ffmpeg.exe') -and (-not (Test-Path 'payload/ffmpeg.exe.gz') -or
+        (Get-Item 'payload/ffmpeg.exe').LastWriteTime -gt (Get-Item 'payload/ffmpeg.exe.gz').LastWriteTime)) {
+    Write-Host '== compressing payload\ffmpeg.exe'
+    Compress-Gzip 'payload/ffmpeg.exe' 'payload/ffmpeg.exe.gz'
 }
 
 Write-Host '== payload'
 Compress-Gzip 'dist/SmileBooster.exe' 'cmd/setup/payload/SmileBooster.exe.gz'
 Compress-Gzip 'payload/PawnIO_setup.exe' 'cmd/setup/payload/PawnIO_setup.exe.gz'
-$ff = 'cmd/setup/payload/ffmpeg.exe.gz'
-if (-not (Test-Path $ff) -or (Get-Item 'payload/ffmpeg.exe').LastWriteTime -gt (Get-Item $ff).LastWriteTime) {
-    Compress-Gzip 'payload/ffmpeg.exe' $ff   # the recording engine is big: only when it changed
-}
+Copy-Item 'payload/ffmpeg.exe.gz' 'cmd/setup/payload/ffmpeg.exe.gz' -Force
 Copy-Item THIRD-PARTY-NOTICES.txt cmd/setup/payload/THIRD-PARTY-NOTICES.txt -Force
 
 Write-Host '== SmileBoosterSetup.exe'

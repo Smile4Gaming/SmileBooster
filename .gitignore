@@ -4,6 +4,5 @@ dist/
 cmd/setup/payload/
 *.syso
 
-# the recording engine is too big for Git: build.sh / build.ps1 download it
+# the recording engine is kept compressed as payload/ffmpeg.exe.gz
 payload/ffmpeg.exe
-payload/*.part

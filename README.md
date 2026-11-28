@@ -126,7 +126,7 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 
 ## Build from source
 
-For developers. Needs **Go 1.24 or newer**. Every library is in `third_party/`.
+For developers. Needs **Go 1.24 or newer** and no internet: every library is in `third_party/`, and the bundled programs are in `payload/` (the FFmpeg recording engine is kept compressed as `payload/ffmpeg.exe.gz` so it fits in Git).
 
 1. Download the code: **Code** → **Download ZIP**, or `git clone https://github.com/Smile4Gaming/SmileBooster.git`.
 2. Build:
@@ -138,8 +138,6 @@ For developers. Needs **Go 1.24 or newer**. Every library is in `third_party/`.
      ```
      ./build.sh
      ```
-3. The recording engine (`payload/ffmpeg.exe`, 134 MB) is too big for Git. The first build downloads it from the [build-files release](https://github.com/Smile4Gaming/SmileBooster/releases/tag/build-files) and checks its SHA-256.
-
 Output: `dist/SmileBoosterSetup.exe` (the installer) and `dist/SmileBooster.exe`.
 
 Tests: `go test ./...` (with `GOFLAGS=-mod=mod GOPROXY=off`).
