@@ -1,0 +1,169 @@
+<p align="center"><img src="assets/icon.png" width="128" alt="Smile Booster logo"></p>
+
+<h1 align="center">Smile Booster</h1>
+
+<p align="center">
+A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
+برنامج مجاني لتسريع الألعاب على ويندوز 10 و 11، من صنع حسين (Smile4Gaming).
+</p>
+
+<p align="center">
+<a href="https://github.com/Smile4Gaming/SmileBooster/releases/latest/download/SmileBoosterSetup.exe"><b>⬇ Download SmileBoosterSetup.exe · تحميل البرنامج</b></a>
+<br><br>
+<a href="#english">English</a> · <a href="#العربية">العربية</a> · <a href="#build-from-source">Build from source</a>
+</p>
+
+---
+
+## English
+
+### What it does
+
+- **Game mode**: pauses the background apps you pick while you play, and brings them back when you stop. Discord and OBS are never touched.
+- **Temperatures and FPS**: CPU and GPU temperature, load and FPS, with a neon overlay on top of your game.
+- **Recording without OBS**: records with your graphics card, with each sound on its own track (game, mic, Discord). You choose the shortcut, and there are ready-made Stream Deck buttons.
+- **Screen colors**: brightness, contrast, gamma and digital vibrance like the NVIDIA Control Panel, saved as profiles you switch from the app, the tray or a Stream Deck. It can also bring in the profiles you already have in Windows Color Management.
+- **Cleaning and RAM**: temporary files, old Windows updates and caches, and freeing standby memory like ISLC.
+- **Network**: ping, jitter and DNS check, one-click fixes you can undo, and a speed test.
+- **PC optimizer and protection scan**: suggests startup apps and services to turn off (with undo), and runs a security check with a report.
+- **App updates**: updates your programs quietly through winget.
+- **Two languages**: English and Arabic.
+
+### Requirements
+
+| | |
+|---|---|
+| **Windows** | Windows 10 (version 2004 or newer) or Windows 11, 64-bit |
+| **Permission** | Administrator, asked once during install |
+| **WebView2** | Microsoft Edge WebView2 Runtime. Windows 11 and updated Windows 10 already have it; if it is missing, the app opens Microsoft's download page |
+| **Disk space** | About 200 MB for the app, plus space for your recordings |
+| **Graphics card** | Recording works with NVIDIA, AMD and Intel. Digital vibrance works with NVIDIA only |
+| **Internet** | Only for the network test, the speed test and app updates |
+
+### How to install
+
+1. Download **SmileBoosterSetup.exe** from the [latest release](https://github.com/Smile4Gaming/SmileBooster/releases/latest).
+2. Open the file. If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway**. This message appears because the app is not signed with a paid certificate.
+3. Click **Yes** when Windows asks for administrator permission.
+4. Pick your options: the install folder, a desktop shortcut, starting with Windows, and the **PawnIO** driver for CPU temperature (recommended).
+5. Click **Install**, then **Finish**.
+
+- **Language**: press the language button under the logo. The app remembers your choice.
+- **Update**: download the newer **SmileBoosterSetup.exe** and run it. Your settings stay as they are.
+- **Uninstall**: **Settings** → **Apps** → **Installed apps** → **Smile Booster** → **Uninstall**.
+
+### Good to know
+
+- To see the overlay on top of a game, set the game's display mode to **Borderless** or **Windowed Fullscreen**.
+- Some antivirus programs may warn about a new, unsigned app that pauses programs and installs a temperature driver. The full source code is here for anyone to check.
+- Smile Booster does not inject into games and does not read or change game memory or game files. It records the screen the same way OBS does.
+- No account, no ads and no data collection. The network page contacts Cloudflare (speed test) and ipinfo.io (to show your internet provider).
+- Settings, logs and tools are kept in `%APPDATA%\SmileBooster`.
+
+---
+
+<div dir="rtl">
+
+## العربية
+
+### شنو يسوي البرنامج
+
+- **وضع اللعب**: يوقف البرامج اللي تختارها بالخلفية وقت اللعب، ويرجّعها لما تخلص. الدسكورد وOBS ما ينلمسون أبداً.
+- **الحرارة والفريمات**: حرارة المعالج وكرت الشاشة والضغط عليهم والفريمات، مع نافذة عائمة بأرقام نيون فوق اللعبة.
+- **التصوير بدون OBS**: يصوّر بكرت الشاشة، وكل صوت بتراك منفصل (اللعبة، المايك، الدسكورد). الاختصار تختاره بنفسك، وفيه أزرار جاهزة للستريم دك.
+- **ألوان الشاشة**: السطوع والتباين والجاما والتشبع الرقمي مثل لوحة تحكم NVIDIA، تحفظها بروفايلات وتتنقل بينها من البرنامج أو جنب الساعة أو من الستريم دك. ويقدر يسحب البروفايلات الموجودة عندك في إدارة الألوان بالويندوز.
+- **التنظيف والرام**: الملفات المؤقتة وتحديثات الويندوز القديمة والكاش، وتفضية الرام مثل برنامج ISLC.
+- **الشبكة**: فحص البنج والتذبذب والـ DNS، وإصلاحات بضغطة تقدر ترجع عنها، واختبار سرعة.
+- **تحسين الجهاز والحماية**: يقترح برامج وخدمات توقفها من التشغيل مع الويندوز (مع رجوع)، وفحص أمان بتقرير.
+- **تحديث البرامج**: يحدّث برامجك بهدوء عن طريق winget.
+- **لغتين**: العربي والإنجليزي.
+
+### المتطلبات
+
+| | |
+|---|---|
+| **الويندوز** | ويندوز 10 (إصدار 2004 أو أحدث) أو ويندوز 11، نسخة 64 بت |
+| **الصلاحية** | صلاحية المسؤول، يطلبها مرة وحدة وقت التثبيت |
+| **WebView2** | موجود أصلاً في ويندوز 11 وويندوز 10 المحدّث. لو ناقص، البرنامج يفتح لك صفحة التحميل من مايكروسوفت |
+| **المساحة** | تقريباً 200 ميقا للبرنامج، وزيادة لمقاطع التصوير |
+| **كرت الشاشة** | التصوير يشتغل مع NVIDIA و AMD و Intel. التشبع الرقمي لكروت NVIDIA بس |
+| **الإنترنت** | بس لفحص الشبكة واختبار السرعة وتحديث البرامج |
+
+### طريقة التثبيت
+
+1. نزّل ملف **SmileBoosterSetup.exe** من [آخر إصدار](https://github.com/Smile4Gaming/SmileBooster/releases/latest).
+2. افتح الملف. لو طلعت لك رسالة **Windows protected your PC**، اضغط **More info** بعدين **Run anyway**. هالرسالة تطلع لأن البرنامج مب موقّع بشهادة مدفوعة.
+3. اضغط **Yes** لما الويندوز يطلب صلاحية المسؤول.
+4. اختار الخيارات: مكان التثبيت، اختصار على سطح المكتب، التشغيل مع الويندوز، وتعريف **PawnIO** لقراءة حرارة المعالج (موصى به).
+5. اضغط **Install** (أو «تثبيت»)، بعدين **Finish** (أو «إنهاء»).
+
+- **اللغة**: اضغط زر اللغة تحت الشعار، والبرنامج يحفظ اختيارك.
+- **التحديث**: نزّل ملف **SmileBoosterSetup.exe** الأحدث وشغّله، وإعداداتك تبقى مثل ما هي.
+- **إزالة البرنامج**: **Settings** ← **Apps** ← **Installed apps** ← **Smile Booster** ← **Uninstall**.
+
+### معلومات تهمك
+
+- عشان النافذة العائمة تطلع فوق اللعبة، خل وضع العرض في اللعبة **Borderless** أو **Windowed Fullscreen**.
+- بعض برامج الحماية ممكن تحذّر من البرنامج لأنه جديد ومب موقّع، ولأنه يوقف برامج ويثبّت تعريف الحرارة. الكود كامل موجود هني وأي أحد يقدر يشيّك عليه.
+- البرنامج ما يدخل داخل الألعاب، وما يقرا ولا يغيّر ذاكرة اللعبة أو ملفاتها. ويصوّر الشاشة بنفس طريقة OBS.
+- ما فيه حساب ولا إعلانات ولا جمع بيانات. صفحة الشبكة بس تتصل بـ Cloudflare (اختبار السرعة) و ipinfo.io (عشان تعرض اسم شركة الإنترنت).
+- الإعدادات والسجل والأدوات محفوظة في `%APPDATA%\SmileBooster`.
+
+</div>
+
+---
+
+## Made by · من صنع
+
+**Hussain (Smile4Gaming)** ·
+[Twitch](https://www.twitch.tv/smile4gaming10) ·
+[YouTube](https://www.youtube.com/user/Smile4Gaming) ·
+[TikTok](https://www.tiktok.com/@smile4gmaing10) ·
+[Instagram](https://www.instagram.com/hussain_albalushi_93/) ·
+[Linktree](https://linktr.ee/smile4gaming)
+
+---
+
+## Build from source
+
+For developers. Needs **Go 1.24 or newer**. Every library is in `third_party/`.
+
+1. Download the code: **Code** → **Download ZIP**, or `git clone https://github.com/Smile4Gaming/SmileBooster.git`.
+2. Build:
+   - Windows (PowerShell):
+     ```
+     powershell -ExecutionPolicy Bypass -File build.ps1
+     ```
+   - Linux / macOS / Git Bash:
+     ```
+     ./build.sh
+     ```
+3. The recording engine (`payload/ffmpeg.exe`, 134 MB) is too big for Git. The first build downloads it from the [build-files release](https://github.com/Smile4Gaming/SmileBooster/releases/tag/build-files) and checks its SHA-256.
+
+Output: `dist/SmileBoosterSetup.exe` (the installer) and `dist/SmileBooster.exe`.
+
+Tests: `go test ./...` (with `GOFLAGS=-mod=mod GOPROXY=off`).
+
+Stream Deck and shortcuts: `SmileBooster.exe --color "Profile name"`, `--color normal`, `--color next`, `--rec toggle`, `--rec marker`.
+
+```
+cmd/smilebooster  the program
+cmd/setup         the installer (program, PawnIO, FFmpeg, logo)
+internal/booster  game mode, game detection, pause/resume, cleaning
+internal/sensors  temperatures (PawnIO, NVML, D3DKMT) and load
+internal/recorder recording (ddagrab + hardware encoders, WASAPI audio tracks)
+internal/pctools  network check and fixes, speed test, PC optimizer, protection scan
+internal/display  screen colours: gamma ramps, NVIDIA vibrance, ICC profiles (Color Management)
+internal/hotkey   recording shortcuts
+internal/i18n     English/Arabic switch; en.json holds every English text
+internal/winsys   RAM, power plans, scheduled tasks, shortcuts, global hotkeys
+internal/fps      FPS through ETW
+internal/sysinfo  PC specs (WMI/CIM through PowerShell)
+internal/updater  app updates through winget
+internal/ui       the window (WebView2), overlay, tray icon
+assets            icon and manifests
+```
+
+## Third-party software
+
+Smile Booster includes FFmpeg (LGPL v3), the PawnIO driver installer (GPL v2), go-webview2 (MIT) and the Tektur font (SIL Open Font License). Details and full license texts: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

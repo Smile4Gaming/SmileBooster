@@ -1,0 +1,9 @@
+# build output
+build/
+dist/
+cmd/setup/payload/
+*.syso
+
+# the recording engine is too big for Git: build.sh / build.ps1 download it
+payload/ffmpeg.exe
+payload/*.part

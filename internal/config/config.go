@@ -1,0 +1,537 @@
+// Package config stores the user's settings (JSON in %APPDATA%\SmileBooster) and the log.
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"gamebooster/internal/hotkey"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+const AppName = "SmileBooster"
+const AppTitle = "Smile Booster"
+const Version = "2.7.0"
+
+// LegacyAppName is the old name (Game Booster 2.0); its settings are moved over once.
+const LegacyAppName = "GameBooster"
+
+// Dir returns %APPDATA%\SmileBooster (created if missing). The first time, the
+// settings and game list of the old "Game Booster" are copied over.
+func Dir() string {
+	base := os.Getenv("APPDATA")
+	if base == "" {
+		home, _ := os.UserHomeDir()
+		base = filepath.Join(home, ".config")
+	}
+	dir := filepath.Join(base, AppName)
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		_ = os.MkdirAll(dir, 0o755)
+		old := filepath.Join(base, LegacyAppName, "settings.json")
+		if data, err := os.ReadFile(old); err == nil {
+			_ = os.WriteFile(filepath.Join(dir, "settings.json"), data, 0o644)
+		}
+	}
+	_ = os.MkdirAll(dir, 0o755)
+	return dir
+}
+
+// LegacyDir is the old %APPDATA%\GameBooster folder (may not exist).
+func LegacyDir() string {
+	base := os.Getenv("APPDATA")
+	if base == "" {
+		home, _ := os.UserHomeDir()
+		base = filepath.Join(home, ".config")
+	}
+	return filepath.Join(base, LegacyAppName)
+}
+
+// Settings is everything the user can change. JSON names are stable.
+type Settings struct {
+	SuspendList         []string `json:"suspend_list"`
+	ShowSystemProcesses bool     `json:"show_system_processes"`
+
+	Games                   []string `json:"games"`
+	AutoBoost               bool     `json:"auto_boost"`
+	AutoDetectLibraryGames  bool     `json:"auto_detect_library_games"`
+	RequireWindowForLibrary bool     `json:"require_window_for_library"`
+	DetectFullscreen        bool     `json:"detect_fullscreen"`
+	DeactivateGraceTicks    int      `json:"deactivate_grace_ticks"`
+	PollIntervalSec         float64  `json:"poll_interval_sec"`
+
+	PurgeStandbyOnStart   bool    `json:"purge_standby_on_start"`
+	TrimBackgroundOnStart bool    `json:"trim_background_on_start"`
+	AutoPurgeEnabled      bool    `json:"auto_purge_enabled"`
+	AutoPurgeStandbyMB    float64 `json:"auto_purge_standby_mb"`
+	AutoPurgeFreeMB       float64 `json:"auto_purge_free_mb"`
+	AutoPurgeCooldownSec  float64 `json:"auto_purge_cooldown_sec"`
+
+	PowerPlanSwitch  bool   `json:"power_plan_switch"`
+	HPSchemeGUID     string `json:"hp_scheme_guid"`
+	GamePriorityHigh bool   `json:"game_priority_high"`
+
+	CleanMinAgeHours float64  `json:"clean_min_age_hours"`
+	CleanSelected    []string `json:"clean_selected"`
+
+	ShowConsole bool `json:"show_console"`
+
+	OverlayEnabled      bool    `json:"overlay_enabled"`
+	OverlayMode         string  `json:"overlay_mode"`  // game | always
+	OverlayLayer        string  `json:"overlay_layer"` // top | bottom | normal
+	OverlayClickThrough bool    `json:"overlay_click_through"`
+	OverlayLocked       bool    `json:"overlay_locked"`
+	OverlayOpacity      float64 `json:"overlay_opacity"`
+	OverlayScale        float64 `json:"overlay_scale"`
+	OverlayX            int     `json:"overlay_x"`
+	OverlayY            int     `json:"overlay_y"`
+	OverlayShowLoad     bool    `json:"overlay_show_load"`
+	OverlayShowRAM      bool    `json:"overlay_show_ram"`
+	OverlayShowFPS      bool    `json:"overlay_show_fps"`
+	OverlayHorizontal   bool    `json:"overlay_horizontal"`
+
+	TempWarnCPU       float64 `json:"temp_warn_cpu"`
+	TempHotCPU        float64 `json:"temp_hot_cpu"`
+	TempWarnGPU       float64 `json:"temp_warn_gpu"`
+	TempHotGPU        float64 `json:"temp_hot_gpu"`
+	CPUSensor         string  `json:"cpu_sensor"` // "" auto | package | cores
+	SensorIntervalSec float64 `json:"sensor_interval_sec"`
+
+	Rec RecSettings `json:"rec"` // game recording
+
+	// Screen colours (like the NVIDIA control panel), saved as profiles.
+	ColorProfiles []ColorProfile    `json:"color_profiles"`
+	ColorActive   map[string]string `json:"color_active"` // screen (\\.\DISPLAYn) -> profile chosen by the user ("" = normal)
+	ColorGames    map[string]string `json:"color_games"`  // game exe -> profile used while it runs
+
+	HotkeysEnabled bool   `json:"hotkeys_enabled"`
+	RecHotkey      string `json:"rec_hotkey"`    // start/stop recording, e.g. "Ctrl+Alt+R"
+	MarkerHotkey   string `json:"marker_hotkey"` // marker while recording
+	MinimizeToTray bool   `json:"minimize_to_tray"`
+	Lang           string `json:"lang"` // "en" (default) or "ar"
+	StartMinimized bool   `json:"start_minimized"`
+	Notify         bool   `json:"notify"`
+	PawnIOAsked    bool   `json:"pawnio_asked"`
+}
+
+// ColorAdjust is one screen colour setting. Per channel (red, green, blue):
+// brightness and contrast 0-100 (50 = unchanged), gamma 0.30-2.80 (1.00 = unchanged).
+// Vibrance is NVIDIA digital vibrance 50-100 (50 = unchanged).
+type ColorAdjust struct {
+	Brightness [3]int     `json:"brightness"`
+	Contrast   [3]int     `json:"contrast"`
+	Gamma      [3]float64 `json:"gamma"`
+	Vibrance   int        `json:"vibrance"`
+}
+
+// NeutralColor is the "no change" setting.
+func NeutralColor() ColorAdjust {
+	return ColorAdjust{Brightness: [3]int{50, 50, 50}, Contrast: [3]int{50, 50, 50}, Gamma: [3]float64{1, 1, 1}, Vibrance: 50}
+}
+
+// Clamp keeps every value in its range.
+func (c ColorAdjust) Clamp() ColorAdjust {
+	for i := 0; i < 3; i++ {
+		c.Brightness[i] = min(100, max(0, c.Brightness[i]))
+		c.Contrast[i] = min(100, max(0, c.Contrast[i]))
+		if c.Gamma[i] == 0 {
+			c.Gamma[i] = 1
+		}
+		c.Gamma[i] = min(2.8, max(0.3, c.Gamma[i]))
+	}
+	if c.Vibrance == 0 {
+		c.Vibrance = 50
+	}
+	c.Vibrance = min(100, max(50, c.Vibrance))
+	return c
+}
+
+// IsNeutral reports whether the setting changes nothing.
+func (c ColorAdjust) IsNeutral() bool { return c.Clamp() == NeutralColor() }
+
+// ColorProfile is a saved colour setting for one screen.
+type ColorProfile struct {
+	Name    string      `json:"name"`
+	Monitor string      `json:"monitor"` // \\.\DISPLAYn
+	Model   string      `json:"model"`   // the screen's own name, e.g. TM28EUI (for display)
+	Adjust  ColorAdjust `json:"adjust"`
+	// A profile taken from Windows Color Management: its file in Windows' colour
+	// folder, and its calibration curve (768 values: red, green, blue) if it has one.
+	ICC  string   `json:"icc,omitempty"`
+	Ramp []uint16 `json:"ramp,omitempty"`
+	// Linked: the file was already linked to the screen before it was added, so
+	// "normal colours" leaves it linked (that is how Windows had it).
+	Linked bool `json:"linked,omitempty"`
+}
+
+// ColorProfileByName finds a saved profile (case-insensitive).
+func (s *Settings) ColorProfileByName(name string) (ColorProfile, bool) {
+	for _, p := range s.ColorProfiles {
+		if strings.EqualFold(strings.TrimSpace(p.Name), strings.TrimSpace(name)) {
+			return p, true
+		}
+	}
+	return ColorProfile{}, false
+}
+
+// RecTrack is one audio source recorded into its own track.
+//
+//	Kind "app"    = one program and its child processes (Target = exe name, e.g. discord.exe)
+//	Kind "allbut" = everything the PC plays except one program (Target = exe name)
+//	Kind "output" = everything played on one output device (Target = device id, "" = default)
+//	Kind "input"  = a microphone / input device (Target = device id, "" = default)
+type RecTrack struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Target string `json:"target"`
+}
+
+// RecSettings are the recording options.
+type RecSettings struct {
+	Folder  string     `json:"folder"`  // where recordings are saved ("" = ask the user)
+	Monitor string     `json:"monitor"` // display device name, e.g. \\.\DISPLAY1 ("" = main screen)
+	FPS     int        `json:"fps"`
+	Height  int        `json:"height"`  // output height, 0 = same as the screen
+	Quality string     `json:"quality"` // high | balanced | small
+	Codec   string     `json:"codec"`   // hevc | h264
+	Cursor  bool       `json:"cursor"`
+	Mix     bool       `json:"mix"` // first track = all sources mixed (CapCut/TikTok read only the first)
+	Tracks  []RecTrack `json:"tracks"`
+}
+
+// DefaultRec is the factory recording setup: game sound (everything except
+// Discord), the microphone and Discord, each on its own track, plus a mix.
+func DefaultRec() RecSettings {
+	return RecSettings{FPS: 60, Quality: "balanced", Codec: "hevc", Cursor: true, Mix: true,
+		Tracks: []RecTrack{
+			{Name: "Game", Kind: "allbut", Target: "discord.exe"},
+			{Name: "Mic", Kind: "input"},
+			{Name: "Discord", Kind: "app", Target: "discord.exe"},
+		}}
+}
+
+func (r *RecSettings) normalize() {
+	switch r.FPS {
+	case 30, 60, 120:
+	default:
+		r.FPS = 60
+	}
+	switch r.Height {
+	case 0, 720, 1080, 1440, 2160:
+	default:
+		r.Height = 0
+	}
+	switch r.Quality {
+	case "high", "balanced", "small":
+	default:
+		r.Quality = "balanced"
+	}
+	switch r.Codec {
+	case "hevc", "h264":
+	default:
+		r.Codec = "hevc"
+	}
+	var t []RecTrack
+	for _, k := range r.Tracks {
+		k.Name = strings.TrimSpace(k.Name)
+		k.Target = strings.TrimSpace(k.Target)
+		switch k.Kind {
+		case "app", "allbut":
+			k.Target = strings.ToLower(k.Target)
+			if k.Target == "" {
+				continue
+			}
+		case "output", "input":
+		default:
+			continue
+		}
+		if k.Name == "" {
+			k.Name = fmt.Sprintf("Track %d", len(t)+1)
+		}
+		if len(t) < 5 { // a mix plus up to 5 sources keeps files friendly for editors
+			t = append(t, k)
+		}
+	}
+	r.Tracks = t
+}
+
+// Defaults returns the factory settings. hasBattery turns the power-plan switch off on laptops.
+func Defaults(hasBattery bool) Settings {
+	return Settings{
+		SuspendList:             []string{},
+		Games:                   []string{},
+		AutoBoost:               true,
+		AutoDetectLibraryGames:  true,
+		RequireWindowForLibrary: true,
+		DeactivateGraceTicks:    3,
+		PollIntervalSec:         2,
+		PurgeStandbyOnStart:     true,
+		AutoPurgeEnabled:        true,
+		AutoPurgeStandbyMB:      1024,
+		AutoPurgeFreeMB:         1024,
+		AutoPurgeCooldownSec:    30,
+		PowerPlanSwitch:         !hasBattery,
+		CleanMinAgeHours:        1,
+		CleanSelected:           []string{"user_temp", "all_users_temp", "windows_temp", "crash_reports"},
+		OverlayEnabled:          true,
+		OverlayMode:             "game",
+		OverlayLayer:            "top",
+		OverlayOpacity:          0.88,
+		OverlayScale:            1.0,
+		OverlayX:                40,
+		OverlayY:                40,
+		OverlayShowLoad:         true,
+		OverlayShowRAM:          true,
+		OverlayShowFPS:          true,
+		TempWarnCPU:             80,
+		TempHotCPU:              90,
+		TempWarnGPU:             78,
+		TempHotGPU:              87,
+		SensorIntervalSec:       1,
+		Rec:                     DefaultRec(),
+		HotkeysEnabled:          true,
+		MinimizeToTray:          true,
+		Notify:                  true,
+	}
+}
+
+// Store is a thread-safe holder of Settings that saves to disk.
+type Store struct {
+	mu   sync.RWMutex
+	path string
+	s    Settings
+}
+
+// Open loads settings from path (or defaults when missing/broken).
+// SavedLang returns the language saved in settings.json in dir ("en" when none):
+// the uninstaller and the installer use it before any window opens.
+func SavedLang(dir string) string {
+	var v struct {
+		Lang string `json:"lang"`
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "settings.json")); err == nil {
+		_ = json.Unmarshal(data, &v)
+	}
+	if v.Lang == "ar" {
+		return "ar"
+	}
+	return "en"
+}
+
+func Open(path string, defaults Settings) *Store {
+	st := &Store{path: path, s: defaults}
+	if data, err := os.ReadFile(path); err == nil {
+		loaded := defaults
+		if json.Unmarshal(data, &loaded) == nil {
+			st.s = loaded
+		}
+	}
+	st.s.normalize()
+	return st
+}
+
+func (s *Settings) normalize() {
+	if s.Lang != "ar" {
+		s.Lang = "en"
+	}
+	if hotkey.Normalize(s.RecHotkey) == "" {
+		s.RecHotkey = "Ctrl+Alt+R"
+	}
+	if hotkey.Normalize(s.MarkerHotkey) == "" {
+		s.MarkerHotkey = "Ctrl+Alt+B"
+	}
+	s.RecHotkey, s.MarkerHotkey = hotkey.Normalize(s.RecHotkey), hotkey.Normalize(s.MarkerHotkey)
+	if s.ColorActive == nil {
+		s.ColorActive = map[string]string{}
+	}
+	if s.ColorGames == nil {
+		s.ColorGames = map[string]string{}
+	}
+	for i := range s.ColorProfiles {
+		s.ColorProfiles[i].Adjust = s.ColorProfiles[i].Adjust.Clamp()
+	}
+	lower := func(list []string) []string {
+		set := map[string]bool{}
+		for _, n := range list {
+			n = strings.ToLower(strings.TrimSpace(n))
+			if n != "" {
+				set[n] = true
+			}
+		}
+		out := make([]string, 0, len(set))
+		for n := range set {
+			out = append(out, n)
+		}
+		sort.Strings(out)
+		return out
+	}
+	s.SuspendList = lower(s.SuspendList)
+	s.Games = lower(s.Games)
+	if s.DeactivateGraceTicks < 1 {
+		s.DeactivateGraceTicks = 3
+	}
+	if s.PollIntervalSec < 1 {
+		s.PollIntervalSec = 2
+	}
+	if s.SensorIntervalSec < 0.5 {
+		s.SensorIntervalSec = 1
+	}
+	if s.OverlayScale < 0.6 || s.OverlayScale > 2.5 {
+		s.OverlayScale = 1
+	}
+	if s.OverlayOpacity < 0.15 || s.OverlayOpacity > 1 {
+		s.OverlayOpacity = 0.88
+	}
+	switch s.OverlayMode {
+	case "game", "always":
+	default:
+		s.OverlayMode = "game"
+	}
+	switch s.OverlayLayer {
+	case "top", "bottom", "normal":
+	default:
+		s.OverlayLayer = "top"
+	}
+	s.Rec.normalize()
+}
+
+// Get returns a copy of the current settings.
+func (st *Store) Get() Settings {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	c := st.s
+	c.SuspendList = append([]string(nil), st.s.SuspendList...)
+	c.Games = append([]string(nil), st.s.Games...)
+	c.CleanSelected = append([]string(nil), st.s.CleanSelected...)
+	c.Rec.Tracks = append([]RecTrack(nil), st.s.Rec.Tracks...)
+	return c
+}
+
+// Update changes settings with fn and saves them.
+func (st *Store) Update(fn func(s *Settings)) {
+	st.mu.Lock()
+	fn(&st.s)
+	st.s.normalize()
+	data, err := json.MarshalIndent(st.s, "", "  ")
+	st.mu.Unlock()
+	if err == nil {
+		tmp := st.path + ".tmp"
+		if os.WriteFile(tmp, data, 0o644) == nil {
+			_ = os.Rename(tmp, st.path)
+		}
+	}
+}
+
+// Replace sets all settings at once (used by the settings page).
+func (st *Store) Replace(n Settings) { st.Update(func(s *Settings) { *s = n }) }
+
+// Path returns the settings file path (used for backup/restore).
+func (st *Store) Path() string { return st.path }
+
+// NameSet returns a lowercase set of the given list.
+func NameSet(list []string) map[string]bool {
+	m := make(map[string]bool, len(list))
+	for _, n := range list {
+		m[strings.ToLower(n)] = true
+	}
+	return m
+}
+
+// SetName adds or removes a name in one of the lists ("suspend" or "games").
+func (st *Store) SetName(list, name string, on bool) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return
+	}
+	st.Update(func(s *Settings) {
+		target := &s.SuspendList
+		if list == "games" {
+			target = &s.Games
+		}
+		out := (*target)[:0:0]
+		for _, n := range *target {
+			if n != name {
+				out = append(out, n)
+			}
+		}
+		if on {
+			out = append(out, name)
+		}
+		*target = out
+	})
+}
+
+// ---------------------------------------------------------------- log
+
+// Logger writes to a file and keeps the last lines in memory for the UI.
+type Logger struct {
+	mu        sync.Mutex
+	file      *os.File
+	path      string
+	lines     []string
+	listeners []func(string)
+}
+
+var Log = &Logger{}
+
+// OpenLog opens (and rotates) the log file.
+func OpenLog(dir string) {
+	Log.mu.Lock()
+	defer Log.mu.Unlock()
+	path := filepath.Join(dir, "log.txt")
+	if fi, err := os.Stat(path); err == nil && fi.Size() > 1<<20 {
+		_ = os.Rename(path, filepath.Join(dir, "log.old.txt"))
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err == nil {
+		Log.file = f
+	}
+	Log.path = path
+}
+
+// Path of the log file.
+func (l *Logger) Path() string { return l.path }
+
+// Printf logs one line.
+func (l *Logger) Printf(format string, args ...any) {
+	line := time.Now().Format("15:04:05") + "  " + fmt.Sprintf(format, args...)
+	l.mu.Lock()
+	l.lines = append(l.lines, line)
+	if len(l.lines) > 1500 {
+		l.lines = l.lines[len(l.lines)-1000:]
+	}
+	if l.file != nil {
+		_, _ = l.file.WriteString(time.Now().Format("2006-01-02 ") + line + "\r\n")
+	}
+	listeners := append([]func(string){}, l.listeners...)
+	l.mu.Unlock()
+	for _, fn := range listeners {
+		fn(line)
+	}
+}
+
+// Write lets the standard library logger write into our log.
+func (l *Logger) Write(p []byte) (int, error) {
+	l.Printf("%s", strings.TrimRight(string(p), "\r\n"))
+	return len(p), nil
+}
+
+// Lines returns the recent log lines.
+func (l *Logger) Lines() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string(nil), l.lines...)
+}
+
+// OnLine registers a listener for new lines.
+func (l *Logger) OnLine(fn func(string)) {
+	l.mu.Lock()
+	l.listeners = append(l.listeners, fn)
+	l.mu.Unlock()
+}
+
+// Logf is a shortcut for Log.Printf.
+func Logf(format string, args ...any) { Log.Printf(format, args...) }
