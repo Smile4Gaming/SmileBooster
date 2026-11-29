@@ -72,6 +72,12 @@ type Options struct {
 // Progress reports a percentage and a status line.
 type Progress func(pct int, text string)
 
+// HasDesktopShortcut reports whether the desktop shortcut is there (an update keeps it).
+func HasDesktopShortcut() bool {
+	_, err := os.Stat(filepath.Join(publicDesktop(), LinkName))
+	return err == nil
+}
+
 func commonPrograms() string {
 	return filepath.Join(os.Getenv("ProgramData"), `Microsoft\Windows\Start Menu\Programs`)
 }

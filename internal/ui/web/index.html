@@ -88,6 +88,12 @@
         <div>البرنامج مو شغال كمسؤول — إيقاف بعض البرامج وتفضية الرام وتنظيف ملفات ويندوز وحرارة المعالج تحتاج صلاحية المسؤول.
           <button class="btn" style="margin-inline-start:10px" onclick="gbRestartAdmin()">إعادة التشغيل كمسؤول</button></div>
       </div>
+      <div id="updBanner" class="note upd-note" style="display:none">
+        <svg><use href="#i-update"/></svg>
+        <div class="upd-text"><b id="updBannerTitle">فيه نسخة جديدة من Smile Booster</b><span id="updBannerSub"></span></div>
+        <button class="btn primary small upd-go" onclick="updInstall()">حدّث الحين</button>
+        <button class="btn ghost small" onclick="updPage()">شنو الجديد</button>
+      </div>
       <div class="page-head">
         <h1>الرئيسية</h1>
         <p class="lead">شغّل وضع اللعب قبل لا تلعب، أو خلّه يشتغل بروحه أول ما تفتح اللعبة. وتحت تشوف حرارة جهازك على طول.</p>
@@ -636,6 +642,9 @@
           <button class="btn primary tool-act" id="guardFixBtn" onclick="guardFix()"><svg><use href="#i-check"/></svg>صلّح المحدد</button>
         </div>
         <div id="guardFindings" class="guard-list"></div>
+        <details class="net-details" id="guardIgnWrap" style="display:none"><summary id="guardIgnSum">المتجاهلة</summary>
+          <div class="sub" style="margin:8px 0 4px">هذي التنبيهات اللي قلت إنك تعرفها. ما تنحسب وما تطلع فوق بالفحوصات الجاية. اضغط «رجّعه» لو تبيها ترجع.</div>
+          <div id="guardIgn"></div></details>
         <details class="net-details" id="guardChangesWrap"><summary id="guardChangesSum">شنو تغيّر من آخر فحص</summary><div id="guardChanges"></div></details>
       </div>
 
@@ -664,6 +673,15 @@
           <h1 style="margin:0">Smile Booster</h1>
           <div class="sub" style="margin:4px 0 0">نسخة <b class="ltr" id="aboutVer"></b> · من صنع <b>حسين (Smile)</b> · Smile4Gaming</div>
         </div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <div class="row"><h2 style="margin:0">التحديثات</h2><span class="spacer"></span>
+          <button class="btn ghost small" id="updCheckBtn" onclick="updCheck()"><svg><use href="#i-refresh"/></svg>شيّك الحين</button>
+          <button class="btn primary upd-go" id="updBtn" style="display:none" onclick="updInstall()"><svg><use href="#i-update"/></svg>حدّث الحين</button></div>
+        <div class="sub" id="updStatus" style="margin:8px 0 0" aria-live="polite"></div>
+        <div class="progress" id="updProg" style="display:none;margin-top:10px"><i id="updBar"></i></div>
+        <label class="guard-opt"><input type="checkbox" id="updAuto" onchange="updAuto(this.checked)" checked> يشيّك على GitHub مرتين باليوم، ويعلمك لما تنزل نسخة جديدة</label>
       </div>
 
       <div class="card" style="margin-top:12px">

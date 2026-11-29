@@ -61,22 +61,30 @@ func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // GuardInfo is everything the page shows when it opens.
 type GuardInfo struct {
-	Scans     []GuardScanInfo `json:"scans"`
-	Latest    *GuardReport    `json:"latest"`
-	Runs      []GuardFixRun   `json:"runs"`
-	AntiCheat bool            `json:"antiCheat"`
+	Scans     []GuardScanInfo    `json:"scans"`
+	Latest    *GuardReport       `json:"latest"`
+	Runs      []GuardFixRun      `json:"runs"`
+	AntiCheat bool               `json:"antiCheat"`
+	Ignore    []GuardIgnoreEntry `json:"ignore"`
 }
 
 // GuardLoad returns the history, the latest report and the fix runs.
 func GuardLoad() GuardInfo {
 	migrateGuard()
-	in := GuardInfo{Scans: listGuardScans(guardReports()), Runs: listFixRuns(guardQuarantine()), AntiCheat: AntiCheatRunning()}
+	in := GuardInfo{Scans: listGuardScans(guardReports()), Runs: listFixRuns(guardQuarantine()), AntiCheat: AntiCheatRunning(),
+		Ignore: readIgnore(ignorePath(guardReports()))}
 	if len(in.Scans) > 0 {
 		if r, ok := loadGuardReport(guardReports(), in.Scans[0].Name); ok {
 			in.Latest = &r
 		}
 	}
 	return in
+}
+
+// GuardIgnore adds (on) or removes a finding from the ignore list.
+func GuardIgnore(key, title, item string, on bool) ([]GuardIgnoreEntry, error) {
+	_ = os.MkdirAll(filepath.Dir(ignorePath(guardReports())), 0o755)
+	return setIgnore(ignorePath(guardReports()), GuardIgnoreEntry{Key: key, Title: title, Item: item}, on)
 }
 
 // GuardReportByName returns one scan.

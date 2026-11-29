@@ -267,6 +267,18 @@ $script:RxLolbin = '(?i)\\(powershell|pwsh|cmd|wscript|cscript|mshta|rundll32|re
 # The owner's own tools: Smile Booster and the Smile4Gaming channel tools (S4G-...).
 $script:OwnAppsRx = '(?i)\\Smile ?Booster\\|\\Smile4Gaming[^\\|]*\\|\\S4G-[^\\|]*\\'
 
+# Addresses inside the owner's own network: the home router range, Tailscale
+# (100.64.0.0/10, *.ts.net), this PC, or a bare device name like "smile-server".
+$script:TailscaleIpRx = '^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.'
+function Test-PrivateHost([string]$HostName) {
+    if (-not $HostName) { return $false }
+    $h = $HostName.Trim().TrimEnd('.').Trim('[', ']')
+    if ($h -match '^(10\.|192\.168\.|127\.|169\.254\.)' -or $h -match '^172\.(1[6-9]|2\d|3[01])\.' -or $h -match $script:TailscaleIpRx) { return $true }
+    if ($h -match '(?i)^(::1$|f[cd][0-9a-f]{0,2}:|fe80:)') { return $true }
+    if ($h -match '(?i)\.(ts\.net|local|lan|home\.arpa)$') { return $true }
+    return ($h -match '^[A-Za-z][A-Za-z0-9-]*$')
+}
+
 # Decides how risky a command (startup entry, task action, service path) is.
 function Get-CommandRisk([string]$Command) {
     $res = [pscustomobject]@{ Level = 'ok'; Exe = $null; Reason = ''; SigStatus = ''; Signer = ''; Target = $null }

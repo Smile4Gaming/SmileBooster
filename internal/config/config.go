@@ -15,7 +15,7 @@ import (
 
 const AppName = "SmileBooster"
 const AppTitle = "Smile Booster"
-const Version = "2.7.0"
+const Version = "2.7.1"
 
 // LegacyAppName is the old name (Game Booster 2.0); its settings are moved over once.
 const LegacyAppName = "GameBooster"
@@ -113,6 +113,11 @@ type Settings struct {
 	MinimizeToTray bool   `json:"minimize_to_tray"`
 	Lang           string `json:"lang"` // "en" (default) or "ar"
 	StartMinimized bool   `json:"start_minimized"`
+	// updates from GitHub: off switch, the version already announced, and the
+	// version an update was started for (checked at the next start)
+	UpdateCheckOff bool   `json:"update_check_off,omitempty"`
+	UpdateNotified string `json:"update_notified,omitempty"`
+	UpdatePending  string `json:"update_pending,omitempty"`
 	Notify         bool   `json:"notify"`
 	PawnIOAsked    bool   `json:"pawnio_asked"`
 }

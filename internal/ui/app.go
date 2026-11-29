@@ -114,6 +114,7 @@ type App struct {
 	netBusy   atomic.Bool
 	toolBusy  atomic.Bool // a protection / optimizer job is running
 	color     *colorState // screen colours
+	upd       *updState   // GitHub update check
 	rec       *recorder.Recorder
 	markAt    atomic.Int64 // when the last marker was set (for the overlay flash)
 
@@ -218,6 +219,7 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 	a.tray = NewTray(a.hwnd, a.smallIcon(), config.AppTitle)
 	a.initRecorder()
 	a.initColor()
+	a.initUpdate()
 
 	a.bind()
 	a.wv.SetHtml(Page())
@@ -926,6 +928,7 @@ func (a *App) bind() {
 	a.bindRecorder(b)
 	a.bindTools(b)
 	a.bindColor(b)
+	a.bindUpdate(b)
 	b("gbMemory", func() winsys.MemStatus { return winsys.Memory() })
 	b("gbFreeRAM", func() { go a.freeRAM() })
 	b("gbOverlay", func(action string) {

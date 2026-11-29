@@ -818,6 +818,27 @@ func main() {
 	config.OpenLog(config.Dir())
 	i18n.SetLang(config.SavedLang(config.Dir())) // English unless the user picked Arabic in the app
 	for _, a := range os.Args[1:] {
+		// started by the program's own updater: keep every choice made at the
+		// first install, then open the program again
+		if a == "--update" {
+			files, err := payload()
+			if err == nil {
+				dir := install.InstalledDir()
+				if dir == "" {
+					dir = install.DefaultDir()
+				}
+				err = install.Install(install.Options{Dir: dir, DesktopShortcut: install.HasDesktopShortcut(),
+					StartWithWindows: winsys.TaskExists(winsys.StartupTask), InstallPawnIO: true, Files: files}, func(int, string) {})
+			}
+			if err != nil {
+				config.Logf("update: %v", err)
+			}
+			winsys.RunTask(winsys.LaunchTask)
+			if err != nil {
+				os.Exit(1)
+			}
+			return
+		}
 		if strings.EqualFold(a, "/S") || a == "--silent" {
 			files, err := payload()
 			if err == nil {

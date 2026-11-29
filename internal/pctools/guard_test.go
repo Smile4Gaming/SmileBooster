@@ -103,3 +103,31 @@ func TestRewriteRoot(t *testing.T) {
 		t.Errorf("got %s", out)
 	}
 }
+
+func TestGuardIgnore(t *testing.T) {
+	if a, b := IgnoreKey("process", "ssh.exe (PID 55840) parent=claude.exe\nC:\\x"), IgnoreKey("PROCESS", "ssh.exe  parent=claude.exe"); a != b || a != "process|ssh.exe parent=claude.exe" {
+		t.Errorf("keys must ignore PIDs and spacing: %q %q", a, b)
+	}
+	dir := t.TempDir()
+	reports := filepath.Join(dir, "Reports")
+	_ = os.MkdirAll(filepath.Join(reports, "Scan_20261128_002000"), 0o755)
+	_ = os.WriteFile(filepath.Join(reports, "Scan_20261128_002000", "report.json"), []byte(guardReport2), 0o644)
+	key := IgnoreKey("browser", "Bad ext")
+	list, err := setIgnore(ignorePath(reports), GuardIgnoreEntry{Key: key, Title: "إضافة جديدة", Item: "Bad ext"}, true)
+	if err != nil || len(list) != 1 || list[0].When == "" {
+		t.Fatalf("set: %v %+v", err, list)
+	}
+	r, ok := loadGuardReport(reports, "Scan_20261128_002000")
+	if !ok || r.Ignored != 1 || r.Counts.Medium != 0 || r.Counts.Low != 1 || r.Fixable != 1 {
+		t.Fatalf("ignored finding must leave the counts: %+v", r)
+	}
+	if last := r.Findings[len(r.Findings)-1]; !last.Ignored || last.Key != key {
+		t.Errorf("ignored findings go last: %+v", r.Findings)
+	}
+	if list, _ = setIgnore(ignorePath(reports), GuardIgnoreEntry{Key: key}, false); len(list) != 0 {
+		t.Errorf("unignore: %+v", list)
+	}
+	if r, _ = loadGuardReport(reports, "Scan_20261128_002000"); r.Ignored != 0 || r.Counts.Medium != 1 {
+		t.Errorf("after unignore: %+v", r)
+	}
+}

@@ -202,6 +202,19 @@ try {
                 -Item ("$($p.Name) (PID $($p.ProcessId)) parent=$parentName" + $NL + $clShort) -Data @{ PID = $p.ProcessId; CommandLine = $clShort; Parent = $parentName }
             continue
         }
+        # The Claude app's own SSH connection to a device on the owner's network (his home server).
+        # Its remote command can look like an attacker's (encoded PowerShell), so check it first.
+        if ($p.Name -ieq 'ssh.exe' -and $parentName -ieq 'claude.exe' -and $path -match '(?i)\\System32\\OpenSSH\\ssh\.exe$') {
+            $sshHost = ''
+            if ($cl -match '(?i)-o\s+"?Hostname=([^\s"]+)') { $sshHost = $Matches[1] }
+            $psig = $null; if ($parent.ExecutablePath) { $psig = Get-FileSig ([string]$parent.ExecutablePath) }
+            if ((Test-PrivateHost $sshHost) -and $psig -and $psig.Signed -and [string]$psig.Signer -match '(?i)anthropic') {
+                Add-Finding -Sev info -Cat process -Title (T 'Claude متصل بجهاز داخل شبكتك' 'Claude is connected to a device on your network') `
+                    -Why (T 'برنامج Claude فاتح اتصال SSH مع جهاز داخل شبكة بيتك أو شبكة Tailscale حقتك، مثل السيرفر. هذا طبيعي.' 'The Claude app has an SSH connection to a device on your home network or your Tailscale network, like your server. This is normal.') `
+                    -Item ("$($p.Name) parent=$parentName" + $NL + "-> $sshHost")
+                continue
+            }
+        }
         if ($cl -and $cl -match $script:RxSuspiciousCmd) {
             [void]$FlaggedPids.Add([int]$p.ProcessId)
             Add-Finding -Sev high -Cat process -Title (T 'برنامج شغال بأمر مشبوه' 'A program is running with a suspicious command') `
@@ -1019,7 +1032,7 @@ try {
     $scriptRx = '(?i)\.(vbs|vbe|js|jse|wsf|hta|ps1|bat|cmd|jar)$'
     $allRx = '(?i)\.(exe|scr|com|pif|cpl|dll|msi|vbs|vbe|js|jse|wsf|hta|ps1|bat|cmd|jar)$'
     $dblRx = '(?i)\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|gif|txt|mp3|mp4|zip|rar|7z)\s*\.(exe|scr|com|pif|bat|cmd|js|vbs|hta|lnk|msi)$'
-    $skipRx = '(?i)^(Packages|WindowsApps|node_modules|npm-cache|\.npm|pip|Cache|Code Cache|GPUCache|ShaderCache|DawnCache|DawnGraphiteCache|GrShaderCache|CrashDumps|D3DSCache|INetCache|WebCache|IconCache|Package Cache|Windows Defender|Google|BraveSoftware|Mozilla|Opera Software|Vivaldi|Yandex|Edge|EdgeWebView|EdgeUpdate|OneDrive|Teams|NVIDIA|NVIDIA Corporation|Steam|htmlcache|JetBrains|\.vscode|site-packages|Lib|Scripts|Squirrel.*|SquirrelTemp|Discord|DiscordPTB|DiscordCanary|Spotify|Battle\.net|EpicGamesLauncher|Electronic Arts|Riot Games|Ubisoft Game Launcher|Battlestate Games|Claude|AnthropicClaude|Microsoft Office|Adobe|assembly|Installer|WinGet|Programs|Temp)$'
+    $skipRx = '(?i)^(Packages|WindowsApps|node_modules|npm-cache|\.npm|pip|Cache|Code Cache|GPUCache|ShaderCache|DawnCache|DawnGraphiteCache|GrShaderCache|CrashDumps|D3DSCache|INetCache|WebCache|IconCache|Package Cache|Windows Defender|Google|BraveSoftware|Mozilla|Opera Software|Vivaldi|Yandex|Edge|EdgeWebView|EdgeUpdate|OneDrive|Teams|NVIDIA|NVIDIA Corporation|Steam|htmlcache|JetBrains|\.vscode|site-packages|Lib|Scripts|Squirrel.*|SquirrelTemp|Discord|DiscordPTB|DiscordCanary|Spotify|Battle\.net|EpicGamesLauncher|Electronic Arts|Riot Games|Ubisoft Game Launcher|Battlestate Games|Claude|Claude-Data|AnthropicClaude|Microsoft Office|Adobe|assembly|Installer|WinGet|Programs|Temp)$'
     $downloads = Get-KnownFolder 'Downloads'
     $roots = @(
         @{ Path = $env:TEMP; Depth = 3; Kind = 'temp' },
@@ -1247,11 +1260,15 @@ try {
     $active = @($hostsLines | Where-Object { $_.Trim() -and $_.Trim() -notmatch '^#' })
     $Inv.hosts = $active
     $secRx = '(?i)(microsoft|windowsupdate|windows\.com|defender|virustotal|malwarebytes|kaspersky|eset|avast|avg\.com|bitdefender|norton|mcafee|sophos|google|gmail|youtube|steam|discord|epicgames|battlestate|escapefromtarkov|ea\.com|battle\.net|paypal|apple|icloud|live\.com|outlook|hotmail|facebook|instagram)'
+    $tailscale = 0
     foreach ($line in $active) {
         $parts = @($line.Trim() -split '\s+')
         if ($parts.Count -lt 2) { continue }
         $ip = $parts[0]; $names = @($parts[1..($parts.Count - 1)] | Where-Object { $_ -notmatch '^#' })
         if (@($names | Where-Object { $_ -notmatch '(?i)^localhost(\.localdomain)?$|^ip6-' }).Count -eq 0) { continue }
+        # Tailscale writes the names of the owner's own devices here (100.64.0.0/10, *.ts.net)
+        if ($ip -match $script:TailscaleIpRx -and @($names | Where-Object { $_ -match '(?i)\.ts\.net\.?$' }).Count -and
+            @($names | Where-Object { $_ -notmatch '(?i)\.ts\.net\.?$' -and $_ -notmatch '^[A-Za-z0-9-]+$' }).Count -eq 0) { $tailscale++; continue }
         $sev = 'low'; $why = (T 'سطر في ملف hosts يحجب موقع. بعض البرامج تضيف أسطر مثل هذي (مثلاً لحجب الإعلانات)، فإذا تعرفه خله.' 'A line in the hosts file that blocks a website. Some programs add lines like this (for example to block ads), so if you know it, keep it.')
         if (@($names | Where-Object { $_ -match $secRx }).Count) {
             $sev = 'high'; $why = (T 'ملف hosts يغيّر وين يروح جهازك لما تفتح موقع مهم (حماية، تحديثات، ألعاب، أو إيميل). المخترقين يسوون كذا عشان يمنعون التحديث أو يودونك لموقع مزيّف.' 'The hosts file changes where your PC goes when you open an important site (security, updates, games or email). Attackers do this to block updates or send you to a fake site.')
@@ -1260,6 +1277,11 @@ try {
         }
         Add-Finding -Sev $sev -Cat certs -Title (T 'سطر غير طبيعي في ملف hosts' 'Unusual line in the hosts file') -Why $why -Item $line `
             -Fix @{ Type = 'hosts_lines'; Lines = @($line) } -FixAr (T 'حذف السطر (مع نسخة احتياطية)' 'Delete the line (with a backup)')
+    }
+    if ($tailscale) {
+        Add-Finding -Sev info -Cat certs -Title (T "ملف hosts فيه أسماء أجهزتك من Tailscale ($tailscale)" "The hosts file has your device names from Tailscale ($tailscale)") `
+            -Why (T 'برنامج Tailscale يكتب أسماء أجهزتك في ملف hosts عشان يلقون بعض بالاسم. هذا طبيعي.' 'Tailscale writes your device names into the hosts file so they can find each other by name. This is normal.') `
+            -Item 'Tailscale (*.ts.net)'
     }
 
     # proxy

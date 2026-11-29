@@ -25,8 +25,9 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 - **Screen colors**: brightness, contrast, gamma and digital vibrance like the NVIDIA Control Panel, saved as profiles you switch from the app, the tray or a Stream Deck. It can also bring in the profiles you already have in Windows Color Management.
 - **Cleaning and RAM**: temporary files, old Windows updates and caches, and freeing standby memory like ISLC.
 - **Network**: ping, jitter and DNS check, one-click fixes you can undo, and a speed test.
-- **PC optimizer and protection scan**: suggests startup apps and services to turn off (with undo), and runs a security check with a report.
+- **PC optimizer and protection scan**: suggests startup apps and services to turn off (with undo), and runs a security check with a report. Warnings you know can be ignored so they don't come back.
 - **App updates**: updates your programs quietly through winget.
+- **Updates itself**: tells you when a new version is out and installs it with one click.
 - **Two languages**: English and Arabic.
 
 ### Requirements
@@ -49,7 +50,7 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 5. Click **Install**, then **Finish**.
 
 - **Language**: press the language button under the logo. The app remembers your choice.
-- **Update**: download the newer **SmileBoosterSetup.exe** and run it. Your settings stay as they are.
+- **Update**: the app tells you when a new version is out. Press **Update now** on the home page. Or download the newer **SmileBoosterSetup.exe** and run it. Your settings stay as they are.
 - **Uninstall**: **Settings** → **Apps** → **Installed apps** → **Smile Booster** → **Uninstall**.
 
 ### Good to know
@@ -57,7 +58,7 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 - To see the overlay on top of a game, set the game's display mode to **Borderless** or **Windowed Fullscreen**.
 - Some antivirus programs may warn about a new, unsigned app that pauses programs and installs a temperature driver. The full source code is here for anyone to check.
 - Smile Booster does not inject into games and does not read or change game memory or game files. It records the screen the same way OBS does.
-- No account, no ads and no data collection. The network page contacts Cloudflare (speed test) and ipinfo.io (to show your internet provider).
+- No account, no ads and no data collection. The network page contacts Cloudflare (speed test) and ipinfo.io (to show your internet provider). The app checks GitHub twice a day for a new version; you can turn this off on the About page.
 - Settings, logs and tools are kept in `%APPDATA%\SmileBooster`.
 
 ---
@@ -74,8 +75,9 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 - **ألوان الشاشة**: السطوع والتباين والجاما والتشبع الرقمي مثل لوحة تحكم NVIDIA، تحفظها بروفايلات وتتنقل بينها من البرنامج أو جنب الساعة أو من الستريم دك. ويقدر يسحب البروفايلات الموجودة عندك في إدارة الألوان بالويندوز.
 - **التنظيف والرام**: الملفات المؤقتة وتحديثات الويندوز القديمة والكاش، وتفضية الرام مثل برنامج ISLC.
 - **الشبكة**: فحص البنج والتذبذب والـ DNS، وإصلاحات بضغطة تقدر ترجع عنها، واختبار سرعة.
-- **تحسين الجهاز والحماية**: يقترح برامج وخدمات توقفها من التشغيل مع الويندوز (مع رجوع)، وفحص أمان بتقرير.
+- **تحسين الجهاز والحماية**: يقترح برامج وخدمات توقفها من التشغيل مع الويندوز (مع رجوع)، وفحص أمان بتقرير. والتنبيهات اللي تعرفها تقدر تتجاهلها عشان ما ترجع تطلع.
 - **تحديث البرامج**: يحدّث برامجك بهدوء عن طريق winget.
+- **يحدّث نفسه**: يعلمك لما تنزل نسخة جديدة، ويثبّتها بضغطة وحدة.
 - **لغتين**: العربي والإنجليزي.
 
 ### المتطلبات
@@ -98,7 +100,7 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 5. اضغط **Install** (أو «تثبيت»)، بعدين **Finish** (أو «إنهاء»).
 
 - **اللغة**: اضغط زر اللغة تحت الشعار، والبرنامج يحفظ اختيارك.
-- **التحديث**: نزّل ملف **SmileBoosterSetup.exe** الأحدث وشغّله، وإعداداتك تبقى مثل ما هي.
+- **التحديث**: البرنامج يعلمك لما تنزل نسخة جديدة، واضغط **حدّث الحين** في الصفحة الرئيسية. أو نزّل ملف **SmileBoosterSetup.exe** الأحدث وشغّله. وإعداداتك تبقى مثل ما هي.
 - **إزالة البرنامج**: **Settings** ← **Apps** ← **Installed apps** ← **Smile Booster** ← **Uninstall**.
 
 ### معلومات تهمك
@@ -106,7 +108,7 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 - عشان النافذة العائمة تطلع فوق اللعبة، خل وضع العرض في اللعبة **Borderless** أو **Windowed Fullscreen**.
 - بعض برامج الحماية ممكن تحذّر من البرنامج لأنه جديد ومب موقّع، ولأنه يوقف برامج ويثبّت تعريف الحرارة. الكود كامل موجود هني وأي أحد يقدر يشيّك عليه.
 - البرنامج ما يدخل داخل الألعاب، وما يقرا ولا يغيّر ذاكرة اللعبة أو ملفاتها. ويصوّر الشاشة بنفس طريقة OBS.
-- ما فيه حساب ولا إعلانات ولا جمع بيانات. صفحة الشبكة بس تتصل بـ Cloudflare (اختبار السرعة) و ipinfo.io (عشان تعرض اسم شركة الإنترنت).
+- ما فيه حساب ولا إعلانات ولا جمع بيانات. صفحة الشبكة بس تتصل بـ Cloudflare (اختبار السرعة) و ipinfo.io (عشان تعرض اسم شركة الإنترنت). والبرنامج يشيّك على GitHub مرتين باليوم إذا فيه نسخة جديدة، وتقدر تطفي هالشي من صفحة «عني».
 - الإعدادات والسجل والأدوات محفوظة في `%APPDATA%\SmileBooster`.
 
 </div>
@@ -158,6 +160,7 @@ internal/winsys   RAM, power plans, scheduled tasks, shortcuts, global hotkeys
 internal/fps      FPS through ETW
 internal/sysinfo  PC specs (WMI/CIM through PowerShell)
 internal/updater  app updates through winget
+internal/selfupdate  Smile Booster's own updates from GitHub releases (checked with SHA-256)
 internal/ui       the window (WebView2), overlay, tray icon
 assets            icon and manifests
 ```

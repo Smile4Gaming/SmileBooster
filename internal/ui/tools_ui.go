@@ -29,6 +29,14 @@ func (a *App) bindTools(b func(name string, fn any)) {
 		}
 		return nil
 	})
+	b("gbGuardIgnore", func(scan, key, title, item string, on bool) map[string]any {
+		list, err := pctools.GuardIgnore(key, title, item, on)
+		out := map[string]any{"ignore": list, "ok": err == nil}
+		if r, ok := pctools.GuardReportByName(scan); ok {
+			out["report"] = r
+		}
+		return out
+	})
 	b("gbGuardScan", func(withDefender bool) {
 		if busy() {
 			return

@@ -558,6 +558,12 @@ td.status .chip.off { white-space: normal; }
 .gf-adv { color: var(--warn); font-size: 12.5px; margin-top: 4px; line-height: 1.55; white-space: pre-line; }
 .gf-item { margin: 6px 0 0; background: #000; border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; font-family: "Cascadia Mono", Consolas, monospace; font-size: 11.5px; color: #cfcfcf; white-space: pre-wrap; word-break: break-all; direction: ltr; text-align: left; max-height: 120px; overflow: auto; }
 .gf-fix { color: var(--muted); font-size: 12px; margin-top: 5px; }
+.gf-foot { display: flex; align-items: center; gap: 10px; }
+.gf-foot .gf-fix { flex: 1; }
+.gf-ign { margin-top: 5px; padding: 3px 10px; font-size: 12px; }
+.gi { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+.gi-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.gi code { direction: ltr; unicode-bidi: isolate; text-align: start; color: #cfcfcf; font-family: "Cascadia Mono", Consolas, monospace; font-size: 11.5px; word-break: break-all; }
 .gc { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12.5px; flex-wrap: wrap; }
 .gc.added span { color: var(--warn); } .gc.removed span { color: var(--muted); }
 .gc code, .gd-item code { direction: ltr; unicode-bidi: isolate; color: #cfcfcf; font-family: "Cascadia Mono", Consolas, monospace; font-size: 11.5px; word-break: break-all; }
@@ -644,3 +650,8 @@ html[dir=ltr] .rec-path.empty-path { direction: ltr; }
 @media (prefers-reduced-motion: reduce) { .hk-key.capturing { animation: none; } }
 .hk-msg:empty { display: none; }
 .cp-tag { color: var(--accent); }
+
+/* app update from GitHub */
+.upd-note { align-items: center; flex-wrap: wrap; }
+.upd-note .upd-text { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px; }
+.upd-note .upd-text span { color: var(--muted); font-size: 12.5px; }

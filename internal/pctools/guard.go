@@ -26,6 +26,8 @@ type GuardFinding struct {
 	Item       string `json:"item"`
 	Fixable    bool   `json:"fixable"`
 	FixAr      string `json:"fixAr"`
+	Key        string `json:"key"`     // stays the same across scans (see IgnoreKey)
+	Ignored    bool   `json:"ignored"` // the owner said he knows it
 }
 
 // GuardChange is something added or removed since the previous scan.
@@ -52,6 +54,7 @@ type GuardReport struct {
 	Minutes  float64        `json:"minutes"`
 	Counts   GuardCounts    `json:"counts"`
 	Fixable  int            `json:"fixable"`
+	Ignored  int            `json:"ignored"`
 	Findings []GuardFinding `json:"findings"`
 	Changes  []GuardChange  `json:"changes"`
 }
@@ -148,7 +151,11 @@ func loadGuardReport(reportsDir, name string) (GuardReport, bool) {
 	}
 	for _, f := range []string{"report.json", "findings.json"} {
 		if b, err := os.ReadFile(filepath.Join(reportsDir, name, f)); err == nil {
-			return parseGuardReport(name, b)
+			r, ok := parseGuardReport(name, b)
+			if ok {
+				r = applyIgnore(r, ignoreSet(readIgnore(ignorePath(reportsDir))))
+			}
+			return r, ok
 		}
 	}
 	return GuardReport{}, false
@@ -202,7 +209,7 @@ func compareGuard(older, newer GuardReport) GuardDiff {
 		inNew[k] = true
 		if inOld[k] {
 			d.Still++
-		} else {
+		} else if !f.Ignored {
 			d.New = append(d.New, f)
 		}
 	}

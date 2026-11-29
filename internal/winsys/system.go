@@ -230,6 +230,13 @@ func OpenURL(target string) {
 	w32.ShellExecuteW.Call(0, w32.StrPtr("open"), w32.StrPtr(target), 0, 0, w32.SW_SHOWNORMAL)
 }
 
+// RunAsAdmin starts a program with admin rights (there is no prompt when this
+// program already has them).
+func RunAsAdmin(exe, args string) bool {
+	r, _, _ := w32.ShellExecuteW.Call(0, w32.StrPtr("runas"), w32.StrPtr(exe), w32.StrPtr(args), 0, w32.SW_SHOWNORMAL)
+	return r > 32
+}
+
 // OpenPowerShell opens a PowerShell window (optionally as admin) running command.
 func OpenPowerShell(admin bool, command string) bool {
 	verb := "open"

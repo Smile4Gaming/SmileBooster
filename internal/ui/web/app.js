@@ -1163,7 +1163,8 @@ function renderGuardReport(r) {
   $('guardWhen').innerHTML = T(`فحص ${L(esc(r.when || ''))}${r.minutes ? ` · المدة ${L(String(r.minutes))} دقيقة` : ''}${latest ? '' : ' · <span class="c-warn">الإصلاح من آخر فحص بس</span>'}`, `Scan ${L(esc(r.when || ''))}${r.minutes ? ` · took ${L(String(r.minutes))} min` : ''}${latest ? '' : ' · <span class="c-warn">fixing works from the latest scan only</span>'}`);
   const c = r.counts || {};
   $('guardCounts').innerHTML = ['critical', 'high', 'medium', 'low', 'info'].map((k) => `<span class="sev ${k}">${SEV[k]} <b>${c[k] || 0}</b></span>`).join('');
-  const list = r.findings || [];
+  const all = r.findings || [];
+  const list = all.filter((f) => !f.ignored);
   $('guardFindings').innerHTML = list.length ? list.map((f) => {
     const can = f.fixable && latest;
     const manual = f.fixable ? (latest ? '' : T('شغّل فحص جديد عشان تصلحه', 'Run a new scan to fix it')) : (f.advice ? T('ما ينصلح تلقائياً: سوّ الخطوات اللي فوق', "Can't be fixed automatically: follow the steps above") : T('ما يحتاج شي', 'Nothing needed'));
@@ -1175,15 +1176,51 @@ function renderGuardReport(r) {
         ${f.why ? `<div class="gf-why">${esc(f.why)}</div>` : ''}
         ${f.advice ? `<div class="gf-adv">${esc(f.advice)}</div>` : ''}
         ${f.item ? `<pre class="gf-item">${esc(f.item)}</pre>` : ''}
-        <div class="gf-fix">${can ? T('الإصلاح: ', 'Fix: ') + esc(f.fixAr || T('تلقائي مع نسخة احتياطية', 'automatic, with a backup')) : esc(manual)}</div>
+        <div class="gf-foot"><div class="gf-fix">${can ? T('الإصلاح: ', 'Fix: ') + esc(f.fixAr || T('تلقائي مع نسخة احتياطية', 'automatic, with a backup')) : esc(manual)}</div>
+          <button class="btn ghost small gf-ign" data-i="${all.indexOf(f)}" onclick="guardIgnore(event, this.dataset.i)" title="${T('أعرف هالشي، لا تطلّعه مرة ثانية', "I know this, don't show it again")}">${T('تجاهل', 'Ignore')}</button></div>
       </div></label>`;
-  }).join('') : T('<div class="empty">ما لقى أي مشكلة ✓ جهازك نظيف.</div>', '<div class="empty">No problems found ✓ Your PC is clean.</div>');
+  }).join('') : (r.ignored ? T('<div class="empty">ما فيه تنبيهات غير اللي تجاهلتها ✓</div>', '<div class="empty">Nothing besides what you ignored ✓</div>')
+    : T('<div class="empty">ما لقى أي مشكلة ✓ جهازك نظيف.</div>', '<div class="empty">No problems found ✓ Your PC is clean.</div>'));
+  renderGuardIgnored();
   const ch = r.changes || [];
   const added = ch.filter((x) => x.change === 'added');
   $('guardChangesWrap').style.display = ch.length ? '' : 'none';
   $('guardChangesSum').textContent = T(`شنو تغيّر من الفحص اللي قبله (${added.length} جديد، ${ch.length - added.length} انشال)`, `What changed since the previous scan (${added.length} new, ${ch.length - added.length} removed)`);
   $('guardChanges').innerHTML = ch.map((x) => `<div class="gc ${x.change}"><span>${x.change === 'added' ? T('＋ انضاف', '＋ added') : T('－ انشال', '－ removed')}</span><b>${esc(x.kindAr || x.kind)}</b><code>${esc(x.item)}</code></div>`).join('');
   updateGuardFixBtn();
+}
+
+// ---- ignore list: findings the owner knows. They stay out of the counts and the fix list.
+function renderGuardIgnored() {
+  const ign = (S.guard && S.guard.ignore) || [];
+  $('guardIgnWrap').style.display = ign.length ? '' : 'none';
+  $('guardIgnSum').textContent = T(`المتجاهلة (${ign.length})`, `Ignored (${ign.length})`);
+  $('guardIgn').innerHTML = ign.map((e, i) => `<div class="gi"><div class="gi-main"><b>${esc(e.title || '')}</b><code>${esc((e.item || '').split('\n')[0])}</code></div>
+    <button class="btn ghost small" data-i="${i}" onclick="guardUnignore(this.dataset.i)">${T('رجّعه', 'Bring back')}</button></div>`).join('');
+}
+function guardIgnoreDone(d, msg) {
+  call('gbGuardLoad').then((x) => {
+    S.guard = (x && x.info) || S.guard;
+    S.guard.ignore = d.ignore || [];
+    renderGuardHistory();
+    if (d.report) renderGuardReport(d.report); else renderGuardIgnored();
+    toast(msg);
+  }).catch(() => {});
+}
+function guardIgnore(ev, i) {
+  ev.preventDefault(); ev.stopPropagation();
+  const f = S.guardReport && S.guardReport.findings[+i];
+  if (!f) return;
+  call('gbGuardIgnore', S.guardReport.name, f.key, f.title, f.item, true).then((d) => {
+    if (d && d.ok) guardIgnoreDone(d, T('ما راح يطلع لك هالتنبيه مرة ثانية. ترجّعه من «المتجاهلة» تحت.', "You won't see this again. Bring it back from \"Ignored\" below."));
+  }).catch(() => {});
+}
+function guardUnignore(i) {
+  const e = ((S.guard && S.guard.ignore) || [])[+i];
+  if (!e || !S.guardReport) return;
+  call('gbGuardIgnore', S.guardReport.name, e.key, '', '', false).then((d) => {
+    if (d && d.ok) guardIgnoreDone(d, T('رجع التنبيه للقائمة ✓', 'The warning is back in the list ✓'));
+  }).catch(() => {});
 }
 
 function guardSelect(mode) {
@@ -1276,6 +1313,51 @@ function guardCompare() {
       ${(d.new || []).length ? `<div class="gd-h">Newly found</div>${d.new.map(li).join('')}` : ''}
       ${(d.solved || []).length ? `<div class="gd-h">Solved or removed</div>${d.solved.map(li).join('')}` : ''}`);
   }).catch(() => {});
+}
+
+/* ------------------------------------------------------------ app updates (GitHub) */
+function renderUpdate(u) {
+  if (!u) return;
+  S.upd = u;
+  const v = esc(u.version || ''), busy = u.state === 'downloading' || u.state === 'installing';
+  const can = (u.state === 'available' || u.state === 'error') && u.installable;
+  const status = {
+    idle: T(`عندك النسخة ${esc(u.current)}.`, `You have version ${esc(u.current)}.`),
+    checking: T('يشيّك على GitHub...', 'Checking GitHub...'),
+    latest: T(`عندك آخر نسخة (${esc(u.current)}) ✓`, `You have the latest version (${esc(u.current)}) ✓`),
+    available: T(`فيه نسخة جديدة: <b class="ltr">${v}</b> (عندك ${esc(u.current)}).`, `A new version is out: <b class="ltr">${v}</b> (you have ${esc(u.current)}).`),
+    downloading: T(`ينزّل النسخة ${v}... ${u.pct || 0}%`, `Downloading version ${v}... ${u.pct || 0}%`),
+    installing: T('يثبّت التحديث. البرنامج بيتسكّر شوي ويرجع يفتح لحاله.', 'Installing the update. The program will close for a moment and open again by itself.'),
+    error: `<span class="c-warn">${esc(u.err || '')}</span>`,
+  }[u.state] || '';
+  const avail = u.state === 'available' && !u.installable ? T(' <span class="c-warn">هالنسخة ما تتثبت من داخل البرنامج، نزّلها من صفحة GitHub.</span>', ' <span class="c-warn">This version can\'t be installed from inside the app; download it from the GitHub page.</span>') : '';
+  $('updStatus').innerHTML = status + avail + (u.checked && !busy && u.state !== 'checking' ? T(` <span class="c-muted">· آخر فحص ${L(esc(u.checked))}</span>`, ` <span class="c-muted">· last checked ${L(esc(u.checked))}</span>`) : '');
+  $('updBtn').style.display = can ? '' : 'none';
+  $('updCheckBtn').disabled = busy || u.state === 'checking';
+  $('updProg').style.display = u.state === 'downloading' ? '' : 'none';
+  $('updBar').style.width = (u.pct || 0) + '%';
+  $('updAuto').checked = !!u.auto;
+  const show = u.version && (u.state === 'available' || busy || (u.state === 'error' && u.version));
+  $('updBanner').style.display = show ? '' : 'none';
+  if (show) {
+    $('updBannerTitle').textContent = busy ? (u.state === 'installing' ? T('يثبّت التحديث...', 'Installing the update...') : T(`ينزّل التحديث... ${u.pct || 0}%`, `Downloading the update... ${u.pct || 0}%`))
+      : T(`فيه نسخة جديدة من Smile Booster: ${u.version}`, `A new version of Smile Booster is out: ${u.version}`);
+    $('updBannerSub').textContent = u.state === 'error' ? (u.err || '') : T('التحديث ياخذ دقيقة، وإعداداتك تبقى مثل ما هي.', 'The update takes about a minute, and your settings stay as they are.');
+  }
+  document.querySelectorAll('.upd-go').forEach((b) => { b.disabled = busy || !u.installable; });
+}
+function updCheck() { call('gbUpdateCheck').catch(() => {}); }
+function updAuto(on) { call('gbUpdateAuto', on).then(renderUpdate).catch(() => {}); }
+function updPage() { if (S.upd && S.upd.page) call('gbOpenURL', S.upd.page); }
+async function updInstall() {
+  const u = S.upd || {};
+  if (!u.installable) { updPage(); return; }
+  const mb = u.size ? Math.round(u.size / 1048576) : 0;
+  if (!await modal(T(`تحديث إلى ${u.version}`, `Update to ${u.version}`),
+    T(`البرنامج بينزّل التحديث${mb ? ` (${mb} ميقا)` : ''} من GitHub ويتأكد إن الملف سليم، بعدين يتسكّر شوي ويرجع يفتح لحاله.<br>لو تسجّل الحين، التسجيل ينحفظ أول. وإعداداتك تبقى مثل ما هي.`,
+      `The program downloads the update${mb ? ` (${mb} MB)` : ''} from GitHub and checks the file, then closes for a moment and opens again by itself.<br>If you're recording, the recording is saved first. Your settings stay as they are.`),
+    T('حدّث الحين', 'Update now'))) return;
+  call('gbUpdateInstall').catch(() => {});
 }
 
 /* ------------------------------------------------------------ about */
@@ -1716,6 +1798,7 @@ window.gbEvent = (name, data) => {
     case 'guard_fixed': onGuardFixed(data || {}); break;
     case 'guard_restored': onGuardRestored(data || {}); break;
     case 'color_changed': if (!S.col.dirty) renderColors(data); break;
+    case 'update_state': renderUpdate(data); break;
     case 'rec_done': onRecDone(data || {}); break;
     case 'rec_clips': renderClips(data); break;
     case 'rec_folder': onRecFolder(data || {}); break;
@@ -1763,6 +1846,7 @@ async function start() {
   (init.log || []).forEach(appendLog);
   if (init.reading) onReading(init.reading);
   else { gauge($('gCpu'), null, 'c-muted'); gauge($('gGpu'), null, 'c-muted'); }
+  call('gbUpdateState').then(renderUpdate).catch(() => {});
   if (init.page) go(init.page);
 }
 
