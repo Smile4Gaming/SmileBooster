@@ -401,8 +401,9 @@ func visibleWindowPIDs(minW, minH int32) map[uint32]bool {
 	return out
 }
 
-// DisplayAdapterName returns the name of the primary graphics card.
-func DisplayAdapterName() string {
+// DisplayAdapters lists the graphics cards (each name once). Windows lists
+// one entry per screen output, so a card can show up several times.
+func DisplayAdapters() []string {
 	type displayDevice struct {
 		Cb           uint32
 		DeviceName   [32]uint16
@@ -411,26 +412,29 @@ func DisplayAdapterName() string {
 		DeviceID     [128]uint16
 		DeviceKey    [128]uint16
 	}
-	var best string
-	for i := uint32(0); i < 8; i++ {
+	var out []string
+	seen := map[string]bool{}
+	for i := uint32(0); i < 32; i++ {
 		var dd displayDevice
 		dd.Cb = uint32(unsafe.Sizeof(dd))
 		r, _, _ := w32.EnumDisplayDevicesW.Call(0, uintptr(i), uintptr(unsafe.Pointer(&dd)), 0)
 		if r == 0 {
 			break
 		}
-		name := windows.UTF16ToString(dd.DeviceString[:])
+		name := strings.TrimSpace(windows.UTF16ToString(dd.DeviceString[:]))
 		low := strings.ToLower(name)
-		if strings.Contains(low, "basic") || strings.Contains(low, "remote") || name == "" {
+		if name == "" || strings.Contains(low, "basic") || strings.Contains(low, "remote") || seen[name] {
 			continue
 		}
-		if best == "" || strings.Contains(low, "nvidia") || strings.Contains(low, "radeon") ||
-			strings.Contains(low, "arc") {
-			best = name
-		}
+		seen[name] = true
+		out = append(out, name)
 	}
-	return best
+	return out
 }
+
+// DisplayAdapterName returns the main graphics card: a gaming card wins over
+// the graphics built into the processor.
+func DisplayAdapterName() string { return BestAdapter(DisplayAdapters()) }
 
 // CPUName reads the processor name from the registry.
 func CPUName() (name, vendor, identifier string) {

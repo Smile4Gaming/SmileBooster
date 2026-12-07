@@ -13,7 +13,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,7 +40,6 @@ func randRead(b []byte) (int, error) { return rand.Read(b) }
 // everything works offline.
 
 const (
-	whisperRepo  = "https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest"
 	whisperModel = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
 	modelName    = "ggml-large-v3-turbo-q5_0.bin"
 )
@@ -65,9 +66,15 @@ func whisperExe(dataDir string) (string, bool) {
 
 func modelPath(dataDir string) string { return filepath.Join(whisperDir(dataDir), "models", modelName) }
 
-// hasNVIDIA says the GPU build of Whisper can be used.
+// hasNVIDIA says the GPU build of Whisper can be used: any NVIDIA card counts,
+// even when the processor's own graphics are listed after it.
 func hasNVIDIA() bool {
-	return strings.Contains(strings.ToUpper(winsys.DisplayAdapterName()), "NVIDIA")
+	for _, n := range winsys.DisplayAdapters() {
+		if strings.Contains(strings.ToUpper(n), "NVIDIA") {
+			return true
+		}
+	}
+	return false
 }
 
 func whisperState(dataDir string) map[string]any {
@@ -87,13 +94,6 @@ func whisperCancel() {
 		whisperJob.cancel()
 	}
 	whisperJob.mu.Unlock()
-}
-
-type ghAsset struct {
-	Name   string `json:"name"`
-	URL    string `json:"browser_download_url"`
-	Size   int64  `json:"size"`
-	Digest string `json:"digest"` // "sha256:..." on newer releases
 }
 
 // download saves url to dst, reporting progress; size and sha256 are checked
@@ -220,12 +220,16 @@ func (a *app) whisperDownload(gpu bool) {
 			return
 		}
 		config.Logf("%s %v", i18n.T("تحميل أداة الترجمة ما كمل:"), err)
-		a.emit("st_whisper", map[string]any{"error": i18n.T("التحميل ما كمل. تأكد من الإنترنت وجرّب مرة ثانية."), "state": whisperState(a.dataDir)})
+		msg := i18n.T("ما قدرنا ننزّل أداة الكتابة. التفاصيل بالسجل.")
+		if netProblem(err) {
+			msg = i18n.T("التحميل ما كمل. تأكد من الإنترنت وجرّب مرة ثانية.")
+		}
+		a.emit("st_whisper", map[string]any{"error": msg, "state": whisperState(a.dataDir)})
 	}
 	dir := whisperDir(a.dataDir)
 	if exe, _ := whisperExe(a.dataDir); exe == "" {
 		a.emit("st_whisper", map[string]any{"step": "program"})
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, whisperRepo, nil)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, whisperReleases, nil)
 		req.Header.Set("User-Agent", config.AppName+"/"+config.Version)
 		req.Header.Set("Accept", "application/vnd.github+json")
 		resp, err := http.DefaultClient.Do(req)
@@ -233,30 +237,29 @@ func (a *app) whisperDownload(gpu bool) {
 			fail(err)
 			return
 		}
-		var rel struct {
-			Assets []ghAsset `json:"assets"`
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			fail(fmt.Errorf("GitHub: %s", resp.Status))
+			return
 		}
-		err = json.NewDecoder(resp.Body).Decode(&rel)
+		var rels []ghRelease
+		err = json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&rels)
 		resp.Body.Close()
 		if err != nil {
 			fail(err)
 			return
 		}
-		want := regexp.MustCompile(`^whisper-bin-x64\.zip$`)
-		sub := "cpu"
-		if gpu {
-			want = regexp.MustCompile(`^whisper-cublas-12[\d.]*-bin-x64\.zip$`)
-			sub = "gpu"
-		}
-		var asset *ghAsset
-		for i := range rel.Assets {
-			if want.MatchString(rel.Assets[i].Name) {
-				asset = &rel.Assets[i]
-			}
-		}
-		if asset == nil || !strings.HasPrefix(asset.URL, "https://github.com/ggml-org/whisper.cpp/") {
-			fail(errors.New("no Windows build in the latest whisper.cpp release"))
+		asset, gotGPU := pickWhisper(rels, gpu)
+		if asset == nil {
+			fail(errors.New("no Windows build in the recent whisper.cpp releases"))
 			return
+		}
+		if gpu && !gotGPU {
+			config.Logf("%s", i18n.T("نسخة كرت الشاشة من أداة الكتابة مو موجودة، بننزّل نسخة المعالج."))
+		}
+		sub := "cpu"
+		if gotGPU {
+			sub = "gpu"
 		}
 		zipPath := filepath.Join(dir, asset.Name)
 		err = download(ctx, asset.URL, zipPath, asset.Size, strings.TrimPrefix(asset.Digest, "sha256:"), func(d, t int64) {
@@ -266,6 +269,7 @@ func (a *app) whisperDownload(gpu bool) {
 			fail(err)
 			return
 		}
+		a.emit("st_whisper", map[string]any{"step": "unpack"})
 		_ = os.RemoveAll(filepath.Join(dir, sub))
 		err = unzip(zipPath, filepath.Join(dir, sub))
 		_ = os.Remove(zipPath)
@@ -290,6 +294,15 @@ func (a *app) whisperDownload(gpu bool) {
 	}
 	config.Logf("%s", i18n.T("أداة الترجمة جاهزة"))
 	a.emit("st_whisper", map[string]any{"ready": true, "state": whisperState(a.dataDir)})
+}
+
+// netProblem says the download failed on the way (no connection, cut off),
+// as opposed to GitHub having nothing usable.
+func netProblem(err error) bool {
+	var ue *url.Error
+	var ne net.Error
+	return errors.As(err, &ue) || errors.As(err, &ne) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		strings.Contains(err.Error(), "download: incomplete")
 }
 
 // checkModel makes sure the file is a whisper.cpp model ("ggml" magic).

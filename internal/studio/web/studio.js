@@ -1121,7 +1121,7 @@ function renderTools(body) {
 function whisperPanel(W) {
   const busy = S.capJob.dl;
   return `<div class="foot c-warn" style="margin:8px 0">${T('أول مرة: البرنامج يحتاج ينزّل أداة الكتابة (Whisper) ونموذج اللغة مرة وحدة، وبعدها يشتغل بدون إنترنت.', 'First time: the program needs to download the writing tool (Whisper) and its language model once; after that it works offline.')}</div>
-    ${W.nvidia ? `<label class="chk"><input type="radio" name="wg" value="1" checked> ${T('على كرت الشاشة (أسرع، تحميل حوالي 1 جيجا)', 'On the graphics card (faster, about 1 GB to download)')}</label>
+    ${W.nvidia ? `<label class="chk"><input type="radio" name="wg" value="1" checked> ${T('على كرت الشاشة (أسرع، تحميل حوالي 1.3 جيجا)', 'On the graphics card (faster, about 1.3 GB to download)')}</label>
     <label class="chk"><input type="radio" name="wg" value="0"> ${T('على المعالج (تحميل حوالي 600 ميغا)', 'On the processor (about 600 MB to download)')}</label>` : `<div class="foot">${T('بيشتغل على المعالج (تحميل حوالي 600 ميغا).', 'It runs on the processor (about 600 MB to download).')}</div>`}
     <div class="row" style="margin-top:6px"><button class="btn small primary" ${busy ? 'disabled' : ''} onclick="getWhisper()">${T('نزّلها الحين', 'Download now')}</button>${busy ? `<button class="btn small ghost" onclick="call('stWhisperCancel')">${T('وقّف', 'Stop')}</button>` : ''}</div>`;
 }
@@ -1625,6 +1625,7 @@ window.stEvent = (name, d) => {
       if (d.state) S.whisper = d.state;
       if (d.ready) { S.capJob = { busy: false, need: false, msg: '' }; toast(T('أداة الكتابة جاهزة ✓', 'The writing tool is ready ✓')); runCaptions(); return; }
       if (d.error || d.cancelled) { S.capJob.dl = false; S.capJob.msg = d.error || T('وقّفنا التحميل.', 'Download stopped.'); }
+      else if (d.step === 'unpack') { S.capJob.msg = T('نفك ملفات الأداة...', 'Unpacking the tool...'); }
       else if (d.total) { S.capJob.pct = d.done / d.total; S.capJob.msg = (d.step === 'model' ? T('نموذج اللغة: ', 'Language model: ') : T('البرنامج: ', 'Program: ')) + `${Math.round(d.done / 1048576)} / ${Math.round(d.total / 1048576)} MB`; }
       if (S.rail === 'tools') renderRail();
       break;
