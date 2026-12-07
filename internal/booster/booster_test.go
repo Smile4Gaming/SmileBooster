@@ -3,6 +3,7 @@
 package booster
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -19,21 +20,43 @@ import (
 
 type child struct{ pid int }
 
-// spawn starts a detached copy of /bin/sleep named `name` (not our child process,
-// like a real app started by the user).
+// sleeper is a tiny program built once for the tests, so they don't depend on
+// how the system's sleep command is made (newer Ubuntu ships a multi-call
+// coreutils binary that can't simply be copied under another name).
+var sleeper string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "sleeper")
+	if err != nil {
+		panic(err)
+	}
+	src := filepath.Join(dir, "main.go")
+	_ = os.WriteFile(src, []byte("package main\n\nimport \"time\"\n\nfunc main() { time.Sleep(300 * time.Second) }\n"), 0o644)
+	sleeper = filepath.Join(dir, "sleeper")
+	cmd := exec.Command("go", "build", "-o", sleeper, src)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOFLAGS=", "GO111MODULE=off")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		panic(fmt.Sprintf("building the test sleeper: %v\n%s", err, out))
+	}
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// spawn starts a detached copy of the sleeper named `name` (not our child
+// process, like a real app started by the user).
 func spawn(t *testing.T, dir, name string) *child {
 	t.Helper()
 	path := filepath.Join(dir, name)
 	if _, err := os.Stat(path); err != nil {
-		src, _ := os.Open("/bin/sleep")
+		src, _ := os.Open(sleeper)
 		dst, _ := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o755)
 		_, _ = io.Copy(dst, src)
 		src.Close()
 		dst.Close()
 	}
-	// argv[0] stays "sleep" so multi-call coreutils (uutils on newer Ubuntu)
-	// still act as sleep; the process name comes from the copied file's name.
-	out, err := exec.Command("bash", "-c", `exec -a sleep "$0" 300 >/dev/null 2>&1 & echo $!`, path).Output()
+	out, err := exec.Command("sh", "-c", `"$0" >/dev/null 2>&1 & echo $!`, path).Output()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +64,11 @@ func spawn(t *testing.T, dir, name string) *child {
 	c := &child{pid: pid}
 	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGCONT); _ = syscall.Kill(pid, syscall.SIGKILL) })
 	time.Sleep(150 * time.Millisecond)
+	if comm, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm"); err != nil {
+		t.Fatalf("the test program %s did not stay running: %v", name, err)
+	} else if got := strings.TrimSpace(string(comm)); got != name && !strings.HasPrefix(name, got) {
+		t.Fatalf("the test program runs as %q, not %q", got, name)
+	}
 	return c
 }
 
