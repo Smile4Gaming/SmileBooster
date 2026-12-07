@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smile Booster · S4G-APP</title>
+<meta name="claude:search" content="Download page for Smile Booster, a free Windows game booster, on the S4G-APP site. Visitors try a game mode switch on the app's screen, open each feature heading to read its details with a real screenshot, follow install steps and download. Clean black, white and red look with day and night modes and an English and Arabic switch.">
+<meta name="description" content="Smile Booster is a free game booster for Windows 10 and 11: game mode, temperatures, recording with your graphics card, instant replay, a studio, network fixes and PC care. No account, no ads.">
+<meta property="og:title" content="Smile Booster: free game booster for Windows">
+<meta property="og:description" content="Game mode, temperatures, recording, instant replay, a studio and network fixes. Free, no account, no ads.">
+<meta property="og:image" content="https://app.smileserver.uk/assets/og.jpg">
+<meta property="og:url" content="https://app.smileserver.uk/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="artifact-thumbnail" href="assets/og.jpg">
+<style>
+/* VOICE: friendly and plain, like a streamer explaining his own app.
+   IDEA: a light switch for your PC: the page shows the app's game mode and lets you flip it.
+   PICTURE: the real app window sitting on a flat red band, with a working game mode switch.
+   COLOUR and TYPE: black or white ground, the app's red as the one accent; Tektur for the name and numbers, Segoe UI for everything else.
+   LAYOUT: centred hero, then one long list of the app's sections that open in place, steps, news, questions. */
+@font-face{font-family:Tektur;src:url(assets/tektur.ttf) format("truetype");font-weight:400 700;font-display:swap}
+:root{color-scheme:dark;--bg:#000;--card:#0f0f10;--line:#262628;--ink:#f6f6f7;--mute:#a7a7ad;--red:#e01426;--red2:#ff3347;--redt:#ff5263;--band:#e01426;--onred:#fff;
+  --text:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",Tahoma,sans-serif;--disp:Tektur,var(--text)}
+:root[data-theme=light]{color-scheme:light;--bg:#fff;--card:#f6f4f4;--line:#e8e3e3;--ink:#0b0b0c;--mute:#5b5b61;--red:#d0101f;--red2:#b00c19;--redt:#c20f1d;--band:#d0101f}
+@media (prefers-color-scheme:light){:root:not([data-theme]){color-scheme:light;--bg:#fff;--card:#f6f4f4;--line:#e8e3e3;--ink:#0b0b0c;--mute:#5b5b61;--red:#d0101f;--red2:#b00c19;--redt:#c20f1d;--band:#d0101f}}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--text);overflow-x:clip;-webkit-font-smoothing:antialiased;transition:background .25s,color .25s}
+a{color:inherit}
+h1,h2,h3{margin:0;line-height:1.1;text-wrap:balance}
+h2{font-size:clamp(30px,4vw,44px);font-weight:750;letter-spacing:-.01em}
+.wrap{max-width:1160px;margin:0 auto;padding:0 max(4vw,18px)}
+.band{padding:clamp(60px,8vw,110px) 0}
+.lead{color:var(--mute);max-width:60ch;margin:12px 0 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);text-decoration:none;font:600 15.5px var(--text);cursor:pointer}
+.btn:hover{border-color:var(--red)}
+.btn.red{background:var(--red);border-color:transparent;color:var(--onred)}
+.btn.red:hover{background:var(--red2)}
+.ic{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/></symbol>
+  <symbol id="i-temp" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/></symbol>
+  <symbol id="i-ram" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="9" rx="1"/><path d="M7 16v3M11 16v3M15 16v3M7 10v3M11 10v3M15 10v3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"/><path d="M10 9l5 3-5 3z"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M17 9h4M3 15h4M17 15h4"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.6-1 1-2-.7-1.2 0-2.5 1.4-2.5H17a4 4 0 0 0 4-4C21 7 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".8" fill="currentColor"/></symbol>
+  <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 1-5-5L13 2"/><path d="M3 21l6-6"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5.3M4 12A8 8 0 0 1 18 6.7M18 3v4h-4M6 21v-4h4"/></symbol>
+</svg>
+
+<style>
+.top{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 96%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:8px;min-height:68px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font:700 18px/1 var(--disp);margin-inline-end:auto}
+.brand img{width:38px;height:38px}
+.nav{display:flex;gap:2px;margin-inline-end:8px}
+.nav a{padding:10px 12px;border-radius:999px;text-decoration:none;color:var(--mute);font-size:15px}
+.nav a:hover{color:var(--ink)}
+.sq{width:44px;height:44px;padding:0}
+.top .btn.red{min-height:44px}
+@media(max-width:900px){.nav{display:none}}
+@media(max-width:520px){.top .btn.red span,.top #langBtn span{display:none}.top .btn.red,#langBtn{width:44px;padding:0}}
+</style>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="assets/logo.webp" alt="" width="38" height="38">S4G-APP</a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#features" data-t="navFeat">Features</a>
+      <a href="#install" data-t="navInst">Install</a>
+      <a href="#new" data-t="navNew">What's new</a>
+      <a href="#faq" data-t="navFaq">Questions</a>
+    </nav>
+    <button class="btn sq" id="themeBtn" type="button" aria-label="Day or night mode"><svg class="ic"><use id="themeIc" href="#i-sun"/></svg></button>
+    <button class="btn" id="langBtn" type="button" aria-label="Switch language"><svg class="ic"><use href="#i-globe"/></svg><span id="langLbl">العربية</span></button>
+    <a class="btn red dl" href="https://github.com/Smile4Gaming/SmileBooster/releases/latest/download/SmileBoosterSetup.exe"><svg class="ic"><use href="#i-dl"/></svg><span data-t="dlShort">Download</span></a>
+  </div>
+</header>
+
+<style>
+.hero{text-align:center;padding-top:clamp(32px,4.5vw,60px);background:linear-gradient(to bottom,var(--bg) 0,var(--bg) calc(100% - clamp(170px,22vw,300px)),var(--band) calc(100% - clamp(170px,22vw,300px)))}
+.hero .logo{width:104px;height:104px}
+.name{font:700 clamp(40px,7vw,82px)/1 var(--disp);margin:18px 0 0;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);text-shadow:0 0 18px rgba(255,43,63,.75),0 0 2px rgba(255,43,63,.9)}
+:root[data-theme=light] .name{text-shadow:0 0 14px rgba(224,20,38,.35)}
+.tag{margin:10px 0 0;font-size:clamp(16px,1.8vw,19px);color:var(--redt);font-weight:600}
+.hero h1{font-size:clamp(18px,2.1vw,22px);font-weight:450;color:var(--mute);margin:16px auto 0;max-width:40ch;line-height:1.45}
+.get{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:28px}
+.get .btn.red{min-height:56px;padding:0 32px;font-size:18px}
+.meta{color:var(--mute);font-size:14.5px}
+.meta b{color:var(--ink);font:600 15px var(--disp)}
+.try{display:inline-flex;align-items:center;gap:14px;margin-top:30px;padding:8px 8px 8px 20px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:15px}
+[dir=rtl] .try{padding:8px 20px 8px 8px}
+.sw{position:relative;width:64px;height:36px;border-radius:999px;border:0;background:#3a3a3e;cursor:pointer;transition:background .2s}
+.sw::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:28px;height:28px;border-radius:50%;background:#fff;transition:transform .25s cubic-bezier(.3,.8,.3,1)}
+.sw[aria-checked=true]{background:var(--red)}
+.sw[aria-checked=true]::after{transform:translateX(28px)}
+[dir=rtl] .sw[aria-checked=true]::after{transform:translateX(-28px)}
+#tryMsg{color:var(--mute);min-width:0}
+#tryMsg b{color:var(--ink)}
+.win{position:relative;margin:22px auto 0;max-width:1060px;border-radius:14px 14px 0 0;overflow:hidden;border:1px solid var(--line);border-bottom:0;background:#000;box-shadow:0 -20px 80px -40px rgba(0,0,0,.6)}
+.bar{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;background:#0d0d0e;border-bottom:1px solid #1f1f22;font-size:12px;color:#a7a7ad;direction:ltr}
+.bar img{width:16px;height:16px;border-radius:50%}
+.bar i{margin-left:auto;font-style:normal;letter-spacing:6px}
+.shotbox{position:relative;aspect-ratio:1600/1000}
+.shotbox img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;transition:opacity .45s}
+#imgOn{opacity:0}
+.on #imgOn{opacity:1}
+</style>
+<section class="hero">
+  <div class="wrap">
+    <img class="logo" src="assets/logo.webp" alt="Smile4Gaming logo" width="120" height="120">
+    <div class="name">Smile Booster</div>
+    <p class="tag" data-t="tag">Boost your games and watch your temperatures</p>
+    <h1 data-t="h1">A free game booster for Windows. It pauses what slows your game, records your best moments and keeps an eye on your PC.</h1>
+    <div class="get">
+      <a class="btn red dl" href="https://github.com/Smile4Gaming/SmileBooster/releases/latest/download/SmileBoosterSetup.exe"><svg class="ic"><use href="#i-dl"/></svg><span data-t="dlBig">Download for Windows</span></a>
+      <div class="meta"><span data-t="ver">Version</span> <b id="ver">2.8.0</b> · <span id="size">64 MB</span> · <span data-t="os">Windows 10 and 11</span> · <span data-t="free">Free</span></div>
+    </div>
+    <div class="try"><span id="tryMsg" data-t="try">Try it: turn on game mode</span><button class="sw" id="sw" type="button" role="switch" aria-checked="false" aria-label="Game mode"></button></div>
+    <div class="win" id="win">
+      <div class="bar"><img src="assets/icon.png" alt="">Smile Booster<i>– ▢ ✕</i></div>
+      <div class="shotbox">
+        <img id="imgOff" data-shot="homeoff" src="assets/shots/homeoff_en.webp" alt="Smile Booster home page with game mode off" width="1600" height="1000">
+        <img id="imgOn" data-shot="home" src="assets/shots/home_en.webp" alt="Smile Booster home page with game mode on" width="1600" height="1000" loading="lazy">
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.feat .head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}
+.list{margin-top:34px;border-top:1px solid var(--line)}
+.item{border-bottom:1px solid var(--line)}
+.item>button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:16px;align-items:center;padding:20px 4px;cursor:pointer}
+.item>button:focus-visible{outline:2px solid var(--red);outline-offset:-2px;border-radius:8px}
+.badge{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--card);color:var(--redt);transition:background .2s,color .2s}
+.badge .ic{width:24px;height:24px}
+.item b{display:block;font-size:clamp(18px,2vw,21px);font-weight:700}
+.item small{display:block;color:var(--mute);font-size:15px;margin-top:2px}
+.chev{width:24px;height:24px;color:var(--mute);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s}
+.item:hover .badge,.item.open .badge{background:var(--red);color:#fff}
+.item.open .chev{transform:rotate(180deg);color:var(--ink)}
+.body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .35s ease}
+.item.open .body{grid-template-rows:1fr}
+.body>div{overflow:hidden}
+.inner{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,48px);align-items:start;padding:4px 4px 28px calc(48px + 20px)}
+[dir=rtl] .inner{padding:4px calc(48px + 20px) 28px 4px}
+.inner.solo{grid-template-columns:minmax(0,1fr)}
+.ticks{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.ticks li{display:flex;gap:10px;align-items:flex-start;max-width:60ch}
+.ticks .ic{color:var(--redt);margin-top:3px}
+.inner img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:#000}
+@media(max-width:820px){.inner,[dir=rtl] .inner{grid-template-columns:minmax(0,1fr);padding:0 4px 26px}.inner img{order:-1}}
+</style>
+<section class="band feat" id="features">
+  <div class="wrap">
+    <div class="head">
+      <div><h2 data-t="featH">Everything in the app</h2><p class="lead" data-t="featSub">Tap a heading to see what that part of Smile Booster does.</p></div>
+      <button class="btn" id="allBtn" type="button" data-t="openAll">Open all</button>
+    </div>
+    <div class="list" id="list"></div>
+  </div>
+</section>
+
+<style>
+.inst{background:var(--card)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,64px);align-items:start;margin-top:34px}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s;display:grid;gap:20px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:40px minmax(0,1fr);gap:14px}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--red);color:#fff;font:700 17px var(--disp)}
+.steps p{margin:7px 0 0}
+kbd{font:600 14px var(--text);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 7px;white-space:nowrap}
+.ss{background:#0a5bb5;border-radius:6px;padding:26px 26px 18px;color:#fff;direction:ltr;text-align:left;font-family:"Segoe UI",system-ui,sans-serif}
+.ss h3{font:300 25px/1.2 "Segoe UI Light","Segoe UI",system-ui,sans-serif;margin-bottom:12px}
+.ss p{font-size:14px;margin:0 0 10px}
+.ss .mi{display:inline-block;text-decoration:underline;font-weight:600;outline:2px dashed #fff;outline-offset:4px}
+.ss .row{display:flex;justify-content:flex-end;gap:8px;margin-top:22px}
+.ss .row span{border:2px solid #fff;padding:6px 18px;font-size:14px}
+.ss .row .run{background:#fff;color:#0a5bb5;font-weight:600}
+.note{color:var(--mute);font-size:15px;margin:14px 0 0}
+.req{margin:36px 0 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:12px 28px;font-size:15.5px}
+.req dt{font-weight:650}
+.req dd{margin:0;color:var(--mute)}
+@media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.req{grid-template-columns:minmax(0,1fr);gap:2px}.req dd{margin-bottom:10px}}
+</style>
+<section class="band inst" id="install">
+  <div class="wrap">
+    <h2 data-t="instH">How to install</h2>
+    <div class="grid2">
+      <div>
+        <ol class="steps">
+          <li><p data-t="s1">Download <b>SmileBoosterSetup.exe</b> with the red button.</p></li>
+          <li><p data-t="s2">Open it. If Windows shows <b>“Windows protected your PC”</b>, click <kbd>More info</kbd>, then <kbd>Run anyway</kbd>.</p></li>
+          <li><p data-t="s3">Click <kbd>Yes</kbd> when Windows asks for administrator permission.</p></li>
+          <li><p data-t="s4">Pick your options: install folder, desktop shortcut, start with Windows, and the PawnIO driver for CPU temperature. Then click <kbd>Install</kbd> and <kbd>Finish</kbd>.</p></li>
+        </ol>
+        <dl class="req">
+          <dt data-t="r1t">Windows</dt><dd data-t="r1">Windows 10 (version 2004 or newer) or Windows 11, 64-bit</dd>
+          <dt data-t="r2t">Permission</dt><dd data-t="r2">Administrator, asked once during install</dd>
+          <dt>WebView2</dt><dd data-t="r3">Already in Windows 11 and updated Windows 10. If it's missing, the app opens Microsoft's download page</dd>
+          <dt data-t="r4t">Disk space</dt><dd data-t="r4">About 200 MB, plus space for your recordings</dd>
+          <dt data-t="r5t">Graphics card</dt><dd data-t="r5">Recording works with NVIDIA, AMD and Intel. Digital vibrance is NVIDIA only</dd>
+          <dt data-t="r6t">Internet</dt><dd data-t="r6">Only for the network test, the speed test and updates</dd>
+        </dl>
+      </div>
+      <div>
+        <div class="ss" role="img" aria-label="The Windows SmartScreen message, with More info and Run anyway">
+          <h3>Windows protected your PC</h3>
+          <p>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</p>
+          <p class="mi">More info</p>
+          <div class="row"><span class="run">Run anyway</span><span>Don't run</span></div>
+        </div>
+        <p class="note" data-t="ssNote">This blue message shows because the app isn't signed with a paid certificate. The full source code is public on GitHub, and every release lists the file's SHA-256 so you can check it.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.newh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.newh a{color:var(--mute);font-size:15px}
+.chg{list-style:none;margin:30px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 44px}
+.chg li{display:flex;gap:12px;padding:13px 0;border-top:1px solid var(--line);color:var(--mute);font-size:16px}
+.chg li.hide{display:none}
+.chg .ic{color:var(--redt);margin-top:3px}
+#moreNew{margin-top:22px}
+</style>
+<section class="band" id="new">
+  <div class="wrap">
+    <div class="newh"><h2><span data-t="newH">What's new in</span> <span id="newVer" style="font-family:var(--disp)">2.8.0</span></h2><a href="https://github.com/Smile4Gaming/SmileBooster/releases" data-t="allRel">All releases on GitHub</a></div>
+    <ul class="chg" id="chg"></ul>
+    <button class="btn" id="moreNew" type="button" data-t="showAll">Show everything</button>
+  </div>
+</section>
+
+<style>
+.faq{background:var(--card)}
+.qs{margin-top:30px;max-width:860px}
+.qs details{border-top:1px solid var(--line)}
+.qs details:last-child{border-bottom:1px solid var(--line)}
+.qs summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px;align-items:center;min-height:64px;font-weight:650;font-size:17.5px}
+.qs summary::-webkit-details-marker{display:none}
+.qs summary::after{content:"+";font:400 26px/1 var(--disp);color:var(--redt);flex:none}
+.qs details[open] summary::after{content:"–"}
+.qs p{margin:0 0 20px;color:var(--mute);max-width:70ch}
+code{font:15px Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 6px;overflow-wrap:anywhere}
+</style>
+<section class="band faq" id="faq">
+  <div class="wrap">
+    <h2 data-t="faqH">Questions</h2>
+    <div class="qs">
+      <details><summary data-t="q1">Is it really free?</summary><p data-t="a1">Yes. No account, no ads and no trial. The whole app is free, and its code is public on GitHub.</p></details>
+      <details><summary data-t="q2">Can it get me banned in games with anti-cheat?</summary><p data-t="a2">It doesn't inject into games, and it never reads or changes game memory or game files. It records the screen the same way OBS does, so it's safe with anti-cheat like BattlEye.</p></details>
+      <details><summary data-t="q3">My antivirus warns about it. Why?</summary><p data-t="a3">It's a new app without a paid signature, and it pauses programs and installs a temperature driver (PawnIO). Some antivirus programs warn about that. You can read the full source code on GitHub and check the file's SHA-256 in the release notes.</p></details>
+      <details><summary data-t="q4">Does it collect any data?</summary><p data-t="a4">No. The network page contacts Cloudflare for the speed test and ipinfo.io to show your internet provider. The app checks GitHub for new versions (you can turn that off) and NVIDIA's site for new drivers.</p></details>
+      <details><summary data-t="q5">How do updates work?</summary><p data-t="a5">The app tells you when a new version is out. Press <kbd>Update now</kbd> on its home page and it installs itself. Your settings stay as they are.</p></details>
+      <details><summary data-t="q6">How do I uninstall it?</summary><p data-t="a6">Open <kbd>Settings</kbd> → <kbd>Apps</kbd> → <kbd>Installed apps</kbd> → <kbd>Smile Booster</kbd> → <kbd>Uninstall</kbd>.</p></details>
+      <details><summary data-t="q7">Where are my settings and logs?</summary><p><span data-t="a7">They're kept in</span> <code dir="ltr">%APPDATA%\SmileBooster</code></p></details>
+    </div>
+  </div>
+</section>
+
+<style>
+.foot{background:var(--band);color:#fff;padding:44px 0 50px}
+.foot .wrap{display:flex;justify-content:space-between;align-items:center;gap:22px;flex-wrap:wrap}
+.who{display:flex;align-items:center;gap:14px}
+.who img{width:64px;height:64px}
+.who b{display:block;font:700 18px var(--disp)}
+.who span{opacity:.85;font-size:14.5px}
+.social{display:flex;gap:4px 20px;flex-wrap:wrap}
+.social a{text-decoration:none;padding:10px 0;font-size:15.5px;font-weight:600}
+.social a:hover{text-decoration:underline;text-underline-offset:4px}
+.foot :focus-visible{outline-color:#fff}
+</style>
+<footer class="foot">
+  <div class="wrap">
+    <div class="who"><img src="assets/logo.webp" alt="Smile4Gaming logo" width="64" height="64"><p style="margin:0"><b>Smile4Gaming</b><span data-t="made">Made by Hussain in Kuwait · © 2026</span></p></div>
+    <nav class="social" aria-label="Smile4Gaming channels">
+      <a href="https://www.twitch.tv/smile4gaming10">Twitch</a>
+      <a href="https://www.youtube.com/@Smile4Gaming10">YouTube</a>
+      <a href="https://www.tiktok.com/@smile4gmaing10">TikTok</a>
+      <a href="https://linktr.ee/smile4gaming">Linktree</a>
+      <a href="https://streamelements.com/smile4gaming10/tip" data-t="tip">Support me</a>
+      <a href="https://github.com/Smile4Gaming/SmileBooster">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+{
+const DL = 'https://github.com/Smile4Gaming/SmileBooster/releases/latest/download/SmileBoosterSetup.exe';
+const API = 'https://api.github.com/repos/Smile4Gaming/SmileBooster/releases/latest';
+const LOG = 'https://raw.githubusercontent.com/Smile4Gaming/SmileBooster/main/internal/selfupdate/changelog.json';
+
+const AR = {
+  navFeat: 'المميزات', navInst: 'التثبيت', navNew: 'شنو الجديد', navFaq: 'أسئلة', dlShort: 'تحميل',
+  tag: 'سرّع ألعابك وراقب الحرارة',
+  h1: 'برنامج مجاني لتسريع الألعاب على الويندوز. يوقف اللي يبطّئ لعبتك، ويصوّر أحلى لقطاتك، ويراقب جهازك.',
+  dlBig: 'حمّل للويندوز', ver: 'نسخة', os: 'ويندوز 10 و 11', free: 'مجاني',
+  try: 'جرّبه: شغّل وضع اللعب', tryOn: '<b>وضع اللعب شغّال</b>: 7 برامج موقفة، وتحرر 1.8 جيجا رام',
+  featH: 'كل شي في البرنامج', featSub: 'اضغط على أي عنوان عشان تشوف شنو يسوي هالقسم في Smile Booster.', openAll: 'افتح الكل', closeAll: 'سكّر الكل',
+  instH: 'طريقة التثبيت',
+  s1: 'نزّل ملف <b>SmileBoosterSetup.exe</b> من الزر الأحمر.',
+  s2: 'افتحه. لو طلعت رسالة <b>“Windows protected your PC”</b>، اضغط <kbd>More info</kbd> بعدين <kbd>Run anyway</kbd>.',
+  s3: 'اضغط <kbd>Yes</kbd> لما الويندوز يطلب صلاحية المسؤول.',
+  s4: 'اختار الخيارات: مكان التثبيت، اختصار على سطح المكتب، التشغيل مع الويندوز، وتعريف PawnIO لقراءة حرارة المعالج. بعدين اضغط <kbd>Install</kbd> و <kbd>Finish</kbd>.',
+  r1t: 'الويندوز', r1: 'ويندوز 10 (إصدار 2004 أو أحدث) أو ويندوز 11، نسخة 64 بت',
+  r2t: 'الصلاحية', r2: 'صلاحية المسؤول، يطلبها مرة وحدة وقت التثبيت',
+  r3: 'موجود أصلاً في ويندوز 11 وويندوز 10 المحدّث. لو ناقص، البرنامج يفتح لك صفحة التحميل من مايكروسوفت',
+  r4t: 'المساحة', r4: 'تقريباً 200 ميغا، وزيادة لمقاطع التصوير',
+  r5t: 'كرت الشاشة', r5: 'التصوير يشتغل مع NVIDIA و AMD و Intel. التشبع الرقمي لكروت NVIDIA بس',
+  r6t: 'الإنترنت', r6: 'بس لفحص الشبكة واختبار السرعة والتحديثات',
+  ssNote: 'هالرسالة الزرقا تطلع لأن البرنامج مو موقّع بشهادة مدفوعة. الكود كامل موجود على GitHub، وكل إصدار مكتوب فيه بصمة الملف (SHA-256) عشان تتأكد منه.',
+  newH: 'شنو الجديد في', allRel: 'كل الإصدارات على GitHub', showAll: 'شوف الكل', showLess: 'أقل',
+  faqH: 'أسئلة',
+  q1: 'البرنامج مجاني صدق؟', a1: 'إي. بدون حساب ولا إعلانات ولا فترة تجربة. البرنامج كله مجاني، والكود حقه موجود على GitHub.',
+  q2: 'ممكن يتبندني في الألعاب اللي فيها منع غش؟', a2: 'البرنامج ما يدخل داخل الألعاب، وما يقرا ولا يغيّر ذاكرة اللعبة أو ملفاتها. ويصوّر الشاشة بنفس طريقة OBS، فهو آمن مع أنظمة منع الغش مثل BattlEye.',
+  q3: 'برنامج الحماية عندي يحذّر منه، ليش؟', a3: 'لأنه برنامج جديد ومو موقّع بشهادة مدفوعة، ويوقف برامج ويثبّت تعريف لقراءة الحرارة (PawnIO). بعض برامج الحماية تحذّر من هالشي. تقدر تشوف الكود كامل على GitHub وتتأكد من بصمة الملف في صفحة الإصدار.',
+  q4: 'يجمع أي بيانات؟', a4: 'لا. صفحة الشبكة بس تتصل بـ Cloudflare لاختبار السرعة و ipinfo.io عشان تعرض اسم شركة الإنترنت. والبرنامج يشيّك على GitHub إذا فيه نسخة جديدة (تقدر تطفيها)، وعلى موقع NVIDIA إذا فيه تعريف جديد.',
+  q5: 'شلون التحديث؟', a5: 'البرنامج يعلمك لما تنزل نسخة جديدة. اضغط <kbd>حدّث الحين</kbd> في صفحته الرئيسية ويثبّت نفسه. وإعداداتك تبقى مثل ما هي.',
+  q6: 'شلون أشيله من جهازي؟', a6: 'افتح <kbd>Settings</kbd> ← <kbd>Apps</kbd> ← <kbd>Installed apps</kbd> ← <kbd>Smile Booster</kbd> ← <kbd>Uninstall</kbd>.',
+  q7: 'وين تنحفظ الإعدادات والسجل؟', a7: 'محفوظة في',
+  made: 'من صنع حسين في الكويت · © 2026', tip: 'ادعمني'
+};
+const EN2 = { tryOn: '<b>Game mode is on</b>: 7 apps paused, 1.8 GB of RAM freed', closeAll: 'Close all', showLess: 'Show less' };
+
+// The app's sections: heading, one line, then the details shown when the heading is opened.
+const F = [
+  { ic: 'power', shot: 'home',
+    en: ['Game mode', 'Pauses the apps that slow your game, and brings them back after.', ['Turns on by itself when a game starts, or with one press', 'You choose which background apps get paused', 'Discord, OBS and Windows’ own processes are never touched', 'Lower priority for background apps and the High performance power plan while you play', 'Finds games from Steam, Epic, Xbox, Riot, EA, Ubisoft, GOG and Rockstar']],
+    ar: ['وضع اللعب', 'يوقف البرامج اللي تبطّئ لعبتك، ويرجّعها بعدين.', ['يشتغل بروحه لما تبدأ اللعبة، أو بضغطة وحدة', 'أنت تختار أي برامج بالخلفية تتوقف', 'الدسكورد و OBS وبرامج الويندوز نفسه ما تنلمس أبداً', 'أولوية أقل للبرامج اللي بالخلفية، ووضع الطاقة العالي وقت اللعب', 'يعرف الألعاب من Steam و Epic و Xbox و Riot و EA و Ubisoft و GOG و Rockstar']] },
+  { ic: 'temp', shot: 'temps',
+    en: ['Temperatures and overlay', 'CPU and GPU temperature, load and FPS, live.', ['Processor and graphics card temperature and load, and the game’s FPS', 'A neon overlay on top of your game: pick its place, size and see-through level', 'Show it only while gaming, or all the time', 'Colours change when your PC gets hot', 'Ctrl+Shift+O shows or hides it, Ctrl+Shift+M moves it']],
+    ar: ['الحرارة والنافذة العائمة', 'حرارة المعالج وكرت الشاشة والضغط والفريمات، لحظة بلحظة.', ['حرارة المعالج وكرت الشاشة والضغط عليهم، وفريمات اللعبة', 'نافذة عائمة بأرقام نيون فوق اللعبة: تختار مكانها وحجمها وشفافيتها', 'تطلع بس وقت اللعب، أو على طول', 'الألوان تتغيّر لما يسخن جهازك', 'Ctrl+Shift+O يطلّعها ويخفيها، و Ctrl+Shift+M يحركها']] },
+  { ic: 'ram', shot: null,
+    en: ['RAM', 'Frees memory the way ISLC does.', ['Clears the standby list so games don’t stutter when free RAM runs out', 'Can run by itself as soon as a game starts', 'Smart clearing while gaming: only when the cache is big and free RAM is low', 'Doesn’t empty other apps’ memory, which would slow Windows down']],
+    ar: ['الرام', 'يفضّي الرام مثل برنامج ISLC.', ['يمسح الذاكرة الاحتياطية (Standby) عشان اللعبة ما تقطّع لما تخلص الرام الفاضية', 'يقدر يشتغل بروحه أول ما تبدأ اللعبة', 'تفضية ذكية وقت اللعب: بس لما الكاش يكبر والرام الفاضية تقل', 'ما يفضّي ذاكرة البرامج الثانية، لأن هذا يبطّئ الويندوز']] },
+  { ic: 'trash', shot: null,
+    en: ['Clean temp files', 'Frees space on your drive, safely.', ['Temp files, old Windows updates, caches, old driver installers and Windows logs', 'Shows the size first, then you pick what to clean', 'Files in use and new files are skipped', 'Finds empty folders left by removed programs, and you choose what goes']],
+    ar: ['تنظيف الملفات المؤقتة', 'يفضّي مساحة في الهارديسك، بأمان.', ['الملفات المؤقتة وتحديثات الويندوز القديمة والكاش وملفات تثبيت التعريفات القديمة وسجلات الويندوز', 'يوريك الحجم أول، وبعدين أنت تختار شنو ينمسح', 'الملفات المستخدمة والملفات الجديدة ما تنلمس', 'يلقى المجلدات الفاضية اللي خلّتها برامج انشالت، وأنت تختار شنو ينمسح']] },
+  { ic: 'rec', shot: 'record',
+    en: ['Recording', 'Records with your graphics card, no OBS needed.', ['Game, mic and Discord each on their own track, up to 200% volume each', 'H.265, H.264 or AV1, at 30, 60 or 120 frames a second', 'Your webcam in the corner you choose', 'Lowers the game sound while you talk', 'Your own shortcuts, markers for great moments, and Stream Deck buttons', 'Records the screen and never touches the game, so it’s safe with BattlEye']],
+    ar: ['التصوير', 'يصوّر بكرت الشاشة بدون OBS.', ['اللعبة والمايك والدسكورد كل واحد بتراك لحاله، وترفع كل واحد لين 200%', 'H.265 أو H.264 أو AV1، على 30 أو 60 أو 120 فريم', 'كاميرتك بالزاوية اللي تختارها', 'يوطّي صوت اللعبة لما تتكلم', 'اختصاراتك بنفسك، وعلامات للقطات الحلوة، وأزرار للستريم دك', 'يصوّر الشاشة وما يلمس اللعبة، فهو آمن مع BattlEye']] },
+  { ic: 'replay', shot: null,
+    en: ['Instant replay', 'Saves what just happened.', ['Keeps the last minutes of play in the background', 'Saves them when you say your word, press a shortcut or a Stream Deck key', 'Your word is recognised on your PC, without the internet', 'You choose how strict the word check is']],
+    ar: ['الإعادة الفورية', 'يحفظ اللي صار قبل شوي.', ['يحتفظ بآخر دقائق من اللعب بالخلفية', 'يحفظها لما تقول كلمتك، أو تضغط اختصار، أو زر بالستريم دك', 'كلمتك يعرفها البرنامج على جهازك بدون إنترنت', 'أنت تختار شكثر يدقق على الكلمة']] },
+  { ic: 'film', shot: 'studio',
+    en: ['Library and studio', 'Every clip in one place, and a studio to edit it.', ['“Today’s clips” gathered after each gaming session', 'A quick trim that keeps the full quality', 'Cuts, speed, transitions, moving text, over 200 stickers, sound effects, and music that goes quiet when you talk', 'Removes dead time, writes captions from your mic without the internet, and zooms with the mouse', 'A vertical 9:16 version and cover pictures, saved on the graphics card for YouTube, TikTok or Discord']],
+    ar: ['المكتبة والاستوديو', 'كل مقاطعك بمكان واحد، واستوديو تعدّل فيه.', ['«مقاطع اليوم» تتجمع بعد كل جلسة لعب', 'قص سريع بدون ما تنقص الجودة', 'قص وسرعة وانتقالات ونصوص متحركة وأكثر من 200 ملصق ومؤثرات صوتية، وموسيقى توطى لما تتكلم', 'يحذف الفراغات، ويكتب كلامك من المايك بدون إنترنت، وتكبير يتبع الماوس', 'نسخة طولية 9:16 وصورة غلاف، والحفظ على كرت الشاشة لليوتيوب أو التيك توك أو الدسكورد']] },
+  { ic: 'palette', shot: 'colors',
+    en: ['Display colors', 'Like the NVIDIA Control Panel, saved as profiles.', ['Brightness, contrast, gamma and digital vibrance (vibrance on NVIDIA cards)', 'Switch profiles from the app, next to the clock, or with a Stream Deck key', 'Brings in the profiles you already have in Windows Color Management', 'Changes the screen only, never the game']],
+    ar: ['ألوان الشاشة', 'مثل لوحة تحكم NVIDIA، ومحفوظة كبروفايلات.', ['السطوع والتباين والجاما والتشبع الرقمي (التشبع لكروت NVIDIA)', 'تتنقل بين البروفايلات من البرنامج، أو جنب الساعة، أو بزر الستريم دك', 'يسحب البروفايلات اللي عندك أصلاً في إدارة الألوان بالويندوز', 'يغيّر الشاشة بس، وما يلمس اللعبة']] },
+  { ic: 'wifi', shot: 'network',
+    en: ['Network', 'Find out why your ping jumps, and fix it.', ['Checks ping, jitter, packet loss, DNS speed and network card settings', 'One-click fixes, with a copy of your settings saved first so you can go back', 'A speed test on Cloudflare’s servers', 'Line watch: tells you if drops come from your home network or your internet provider', 'Ping to game servers']],
+    ar: ['الشبكة', 'اعرف ليش البنج يقفز، وصلّحه.', ['يفحص البنج والتذبذب وضياع البيانات وسرعة الـ DNS وإعدادات كرت الشبكة', 'إصلاحات بضغطة، ونسخة من إعداداتك تنحفظ أول عشان ترجع لها', 'اختبار سرعة على سيرفرات Cloudflare', 'مراقبة الخط: تقول لك إذا التقطيع من شبكة البيت ولا من شركة الإنترنت', 'البنج لسيرفرات الألعاب']] },
+  { ic: 'wrench', shot: 'maint',
+    en: ['Maintenance and pre-stream check', 'Keeps your PC ready without you thinking about it.', ['Scheduled maintenance on the day and time you choose, with a simple report', 'If the PC was off at that time, it runs as soon as it starts, and waits while you play or record', 'A pre-stream check makes sure everything is ready before you go live', 'An alert when a new NVIDIA driver is out', 'Repairs Windows files with DISM and SFC']],
+    ar: ['الصيانة والفحص قبل الستريم', 'يخلي جهازك جاهز بدون ما تفكر فيه.', ['صيانة تلقائية باليوم والوقت اللي تختاره، مع تقرير بسيط', 'لو الجهاز كان مطفي بهالوقت، يشتغل أول ما يشتغل الجهاز، وينتظر إذا أنت تلعب أو تصوّر', 'فحص قبل الستريم يتأكد إن كل شي جاهز قبل لا تبث', 'تنبيه لما ينزل تعريف NVIDIA جديد', 'يصلّح ملفات الويندوز بـ DISM و SFC']] },
+  { ic: 'chip', shot: 'care',
+    en: ['PC specs and health', 'Know your parts and how they’re doing.', ['Your PC parts and their serial numbers, saved to a file if you want', 'How much life your drives have left, and their hours of use', 'Whether your RAM runs at its rated speed (XMP or EXPO)', 'Processor and graphics card temperatures at rest and under load']],
+    ar: ['مواصفات الجهاز وصحته', 'اعرف قطع جهازك وشلون حالها.', ['قطع جهازك وأرقامها التسلسلية، وتقدر تحفظها بملف', 'شكثر باقي من عمر الهارديسكات، وكم ساعة اشتغلت', 'هل الرام تشتغل على سرعتها الحقيقية (XMP أو EXPO)', 'حرارة المعالج وكرت الشاشة وهو مرتاح ووقت الضغط']] },
+  { ic: 'shield', shot: 'guard',
+    en: ['Protection', 'A security check for your whole PC.', ['Looks for malware, suspicious browser extensions, hidden startup items and changes to Discord and games', 'The scan only reads: nothing is fixed without your OK, and every fix can be undone', 'Warnings you already know can be ignored so they don’t come back', 'Check any file with Windows Defender, its signature and its VirusTotal fingerprint']],
+    ar: ['الحماية', 'فحص أمان لجهازك كله.', ['يدوّر على الفيروسات وإضافات المتصفح المشبوهة والبرامج المخفية اللي تشتغل مع الويندوز والتغييرات على الدسكورد والألعاب', 'الفحص يقرا بس: ما ينصلّح شي بدون موافقتك، وكل إصلاح تقدر ترجع عنه', 'التنبيهات اللي تعرفها تقدر تتجاهلها عشان ما ترجع تطلع', 'تفحص أي ملف بـ Windows Defender مع توقيعه وبصمته لـ VirusTotal']] },
+  { ic: 'sliders', shot: 'optimizer',
+    en: ['PC optimizer', 'A lighter Windows, and you can always undo.', ['Suggests startup apps, services and tasks to turn off', 'Nothing is deleted, and you can put everything back as it was', 'A performance check: screen refresh rate, RAM speed, whether your game is on your fastest drive, and graphics card settings']],
+    ar: ['تحسين الجهاز', 'ويندوز أخف، وتقدر ترجع عن أي شي.', ['يقترح برامج وخدمات ومهام توقفها من التشغيل مع الويندوز', 'ما ينمسح شي، وتقدر ترجّع كل شي مثل ما كان', 'فحص أداء: سرعة تحديث الشاشة، وسرعة الرام، وهل لعبتك على أسرع هارديسك، وإعدادات كرت الشاشة']] },
+  { ic: 'sync', shot: null,
+    en: ['Updates and settings', 'Your apps and Smile Booster stay up to date.', ['Updates your other programs from their official source through winget', 'Smile Booster checks for new versions and installs them with one click, or by itself if you want', 'English and Arabic, switched with one button', 'Back up your settings to a file and bring them back later']],
+    ar: ['التحديثات والإعدادات', 'برامجك و Smile Booster دايماً محدّثة.', ['يحدّث برامجك الثانية من مصدرها الرسمي عن طريق winget', 'Smile Booster يشيّك إذا فيه نسخة جديدة ويثبّتها بضغطة، أو بروحه إذا تبي', 'عربي وإنجليزي، تحوّل بينهم بزر واحد', 'تحفظ نسخة من إعداداتك بملف وترجّعها بعدين']] }
+];
+
+let CHG = { version: '2.8.0', items: [
+  ['A studio in its own window: cuts, speed, transitions, moving text, over 200 stickers, sound effects and music, saved on the graphics card.', 'استوديو مونتاج بنافذة لحاله: قص وسرعة وانتقالات ونصوص متحركة وأكثر من 200 ملصق ومؤثرات صوتية وموسيقى، والحفظ على كرت الشاشة.'],
+  ['Quick trim without losing quality, automatic dead-time removal, and a vertical 9:16 version for TikTok and Reels.', 'قص سريع بدون ما تنقص الجودة، وحذف الفراغات تلقائياً، ونسخة طولية 9:16 للتيك توك والريلز.'],
+  ['Automatic captions from the mic track without the internet, zoom that follows the mouse, and a cover picture from any frame.', 'ترجمة الكلام تلقائياً من تراك المايك بدون إنترنت، وتكبير يتبع الماوس، وصورة غلاف من أي لقطة.'],
+  ['A library with all your clips, which gathers “today’s clips” after each gaming session.', 'مكتبة فيها كل مقاطعك، وتجمع «مقاطع اليوم» بعد كل جلسة لعب.'],
+  ['Instant replay: save the last minutes of play with a word in your voice, a keyboard shortcut or a Stream Deck key.', 'الإعادة الفورية: احفظ آخر دقائق من اللعب بكلمة بصوتك، أو باختصار من الكيبورد، أو بزر الستريم دك.'],
+  ['Recording: each track’s level as it records (up to 200%), a screen preview, your camera in the corner you choose, game sound lowered when you talk, and AV1.', 'في التصوير: مستوى صوت كل تراك وهو يتسجّل ويرتفع لين 200%، ومعاينة للشاشة، وكاميرتك بالزاوية اللي تختارها، وتوطية صوت اللعبة لما تتكلم، ودعم AV1.'],
+  ['A pre-stream check, and an alert when a new NVIDIA driver is out.', 'فحص قبل الستريم، وتنبيه لما ينزل تعريف NVIDIA جديد.'],
+  ['Scheduled maintenance at the time you choose with a report, and Windows file repair in one click (DISM and SFC).', 'صيانة تلقائية بالموعد اللي تختاره مع تقرير، وإصلاح ملفات ويندوز بضغطة (DISM و SFC).'],
+  ['Deeper cleaning (old driver installers and Windows logs) and removal of the empty folders you pick.', 'تنظيف أعمق (ملفات تثبيت التعريفات القديمة وسجلات ويندوز) ومسح المجلدات الفاضية اللي تختارها.'],
+  ['Check any file with Windows Defender, its signature and its VirusTotal fingerprint.', 'فحص أي ملف بـ Windows Defender مع توقيعه وبصمته لـ VirusTotal.'],
+  ['A new speed dial, and a line watch that tells you whether the problem is at home or with your internet provider.', 'مقياس سرعة جديد، ومراقبة الخط تقول لك إذا المشكلة من البيت ولا من شركة الإنترنت.'],
+  ['PC health: drive life, whether the fast RAM profile (XMP/EXPO) is on, and processor and graphics card temperatures at rest and under load.', 'صحة الجهاز: عمر الهارديسكات، هل وضع الرام السريع (XMP/EXPO) شغّال، وحرارة المعالج والكرت وهو مرتاح ووقت الضغط.'],
+  ['Lower priority for background apps while playing, and the tray icon colour shows what the program is doing.', 'أولوية أقل للبرامج اللي بالخلفية وقت اللعب، ولون أيقونة البرنامج يتغيّر حسب اللي يسويه.'],
+  ['The log can be searched, filtered and exported, and the program can update itself if you want.', 'السجل صار فيه بحث وتصنيف وتصدير، والبرنامج يقدر يحدّث نفسه بروحه إذا تبي.'],
+  ['An “Update” tab that shows what’s new, and a “Support” tab.', 'تبويب «تحديث» يوريك شنو الجديد، وتبويب «الدعم».']
+] };
+
+let lang = 'en', verNow = '2.8.0', sizeMB = 64, showAllNew = false;
+const open = new Set([0]);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tick = '<svg class="ic"><use href="#i-check"/></svg>';
+const tr = (k) => (lang === 'ar' ? AR[k] : EN2[k]) || '';
+
+function renderList() {
+  $('list').innerHTML = F.map((f, i) => {
+    const t = f[lang], on = open.has(i);
+    const img = f.shot ? `<img src="assets/shots/${f.shot}_${lang}.webp" alt="${esc(t[0])}" width="1600" height="1000" loading="lazy">` : '';
+    return `<div class="item${on ? ' open' : ''}" data-i="${i}">
+      <button type="button" aria-expanded="${on}" aria-controls="b${i}" id="h${i}"><span class="badge"><svg class="ic"><use href="#i-${f.ic}"/></svg></span><span><b>${esc(t[0])}</b><small>${esc(t[1])}</small></span><svg class="chev"><use href="#i-chev"/></svg></button>
+      <div class="body" id="b${i}" role="region" aria-labelledby="h${i}"><div><div class="inner${img ? '' : ' solo'}"><ul class="ticks">${t[2].map((x) => `<li>${tick}<span>${esc(x)}</span></li>`).join('')}</ul>${img}</div></div></div></div>`;
+  }).join('');
+  $('allBtn').textContent = open.size === F.length ? (lang === 'ar' ? AR.closeAll : EN2.closeAll) : (lang === 'ar' ? AR.openAll : 'Open all');
+}
+function renderNew() {
+  $('newVer').textContent = CHG.version;
+  $('chg').innerHTML = CHG.items.map((x, i) => `<li class="${!showAllNew && i >= 6 ? 'hide' : ''}">${tick}<span>${esc(lang === 'ar' ? x[1] : x[0])}</span></li>`).join('');
+  $('moreNew').hidden = CHG.items.length <= 6;
+  $('moreNew').textContent = showAllNew ? (lang === 'ar' ? AR.showLess : EN2.showLess) : (lang === 'ar' ? AR.showAll : 'Show everything');
+}
+function renderMeta() {
+  $('ver').textContent = verNow;
+  $('size').textContent = lang === 'ar' ? `${sizeMB} ميغا` : `${sizeMB} MB`;
+}
+function renderTry() {
+  const on = $('sw').getAttribute('aria-checked') === 'true';
+  $('win').classList.toggle('on', on);
+  $('tryMsg').innerHTML = on ? tr('tryOn') : (lang === 'ar' ? AR.try : $('tryMsg').dataset.en);
+}
+function setLang(l) {
+  lang = l === 'ar' ? 'ar' : 'en';
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  for (const el of document.querySelectorAll('[data-t]')) {
+    if (el.dataset.en === undefined) el.dataset.en = el.innerHTML;
+    el.innerHTML = lang === 'ar' && AR[el.dataset.t] ? AR[el.dataset.t] : el.dataset.en;
+  }
+  for (const im of document.querySelectorAll('img[data-shot]')) im.src = `assets/shots/${im.dataset.shot}_${lang}.webp`;
+  $('langLbl').textContent = lang === 'ar' ? 'English' : 'العربية';
+  renderList(); renderNew(); renderMeta(); renderTry();
+  try { localStorage.setItem('s4g-lang', lang); } catch (e) {}
+}
+function isLight() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === 'light' : matchMedia('(prefers-color-scheme: light)').matches;
+}
+function paintThemeBtn() { $('themeIc').setAttribute('href', isLight() ? '#i-moon' : '#i-sun'); }
+
+$('list').addEventListener('click', (e) => {
+  const b = e.target.closest('.item>button'); if (!b) return;
+  const i = +b.parentElement.dataset.i;
+  open.has(i) ? open.delete(i) : open.add(i);
+  const it = b.parentElement, on = open.has(i);
+  it.classList.toggle('open', on); b.setAttribute('aria-expanded', on);
+  $('allBtn').textContent = open.size === F.length ? tr('closeAll') : (lang === 'ar' ? AR.openAll : 'Open all');
+});
+$('allBtn').addEventListener('click', () => {
+  if (open.size === F.length) open.clear(); else F.forEach((_, i) => open.add(i));
+  renderList();
+});
+$('moreNew').addEventListener('click', () => { showAllNew = !showAllNew; renderNew(); });
+$('sw').addEventListener('click', () => { const s = $('sw'); s.setAttribute('aria-checked', s.getAttribute('aria-checked') !== 'true'); renderTry(); });
+$('langBtn').addEventListener('click', () => setLang(lang === 'ar' ? 'en' : 'ar'));
+$('themeBtn').addEventListener('click', () => {
+  const next = isLight() ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('s4g-theme', next); } catch (e) {}
+  paintThemeBtn();
+});
+
+let savedLang = null, savedTheme = null;
+try { savedLang = localStorage.getItem('s4g-lang'); savedTheme = localStorage.getItem('s4g-theme'); } catch (e) {}
+if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.dataset.theme = savedTheme;
+paintThemeBtn();
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', paintThemeBtn);
+setLang(savedLang === 'ar' ? 'ar' : 'en'); // English first; Arabic only when the visitor picked it before
+for (const a of document.querySelectorAll('a.dl')) a.href = DL;
+
+// Live version, size and change list from GitHub; the built-in values stay if GitHub can't be reached.
+fetch(API).then((r) => r.ok ? r.json() : null).then((j) => {
+  if (!j || !j.tag_name) return;
+  verNow = String(j.tag_name).replace(/^v/, '');
+  const a = (j.assets || []).find((x) => x.name === 'SmileBoosterSetup.exe');
+  if (a && a.size) sizeMB = Math.round(a.size / 1048576);
+  renderMeta();
+  return fetch(LOG).then((r) => r.ok ? r.json() : null).then((list) => {
+    const e = Array.isArray(list) ? list.find((x) => x.version === verNow) : null;
+    if (e && Array.isArray(e.items) && e.items.length) {
+      CHG = { version: e.version, items: e.items.map((x) => [String(x.en || ''), String(x.ar || x.en || '')]) };
+      renderNew();
+    }
+  });
+}).catch(() => {});
+}
+</script>
+</body>
+</html>
