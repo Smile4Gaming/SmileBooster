@@ -1027,6 +1027,25 @@ function Test-KnownSafeScript($fi) {
     } catch {}
     return $false
 }
+# Uninstallers made with NSIS (a very common free installer maker) copy themselves to %TEMP%\~nsu*.tmp\
+# (as Un.exe, Un_A.exe or the older Au_.exe) and run from there, so they can delete their own original file.
+# These copies are often left behind after a program is removed or updated. A file counts as one only when
+# everything matches: the name, the ~nsu folder sitting right inside a temp folder, a normal size, and the
+# NSIS mark inside the file. Anything else is checked like any other file.
+function Test-NsisUninstallCopy($fi) {
+    try {
+        if ($fi.Name -notmatch '^(Un|Un_[A-Z]|[A-Z]u_)\.exe$') { return $false }
+        if ($fi.Directory.Name -notmatch '^~nsu[0-9A-Z]{0,2}\.tmp$') { return $false }
+        $parent = $fi.Directory.Parent.FullName.TrimEnd('\')
+        $temps = @($env:TEMP, $env:TMP, [IO.Path]::GetTempPath(), (Join-Path $env:LOCALAPPDATA 'Temp'), (Join-Path $env:SystemRoot 'Temp')) |
+            Where-Object { $_ } | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\') }
+        if ($temps -notcontains $parent) { return $false }
+        if ($fi.Length -lt 20KB -or $fi.Length -gt 20MB) { return $false }
+        $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($fi.FullName))
+        return ($text.IndexOf('NullsoftInst', [StringComparison]::Ordinal) -ge 0)
+    } catch {}
+    return $false
+}
 try {
     $peRx = '(?i)\.(exe|scr|com|pif|cpl|dll)$'
     $scriptRx = '(?i)\.(vbs|vbe|js|jse|wsf|hta|ps1|bat|cmd|jar)$'
@@ -1063,6 +1082,8 @@ try {
             $rnd = (Test-RandomName $fi.Name) -or (Test-RandomName $fi.Directory.Name)
             $relDepth = ($full.Substring($r.Path.Length).Trim('\') -split '\\').Count - 1
             $sev = $null; $why = ''
+            $title = (T 'ملف مشبوه' 'Suspicious file')
+            $adv = (T 'إذا تعرف الملف (مثلاً برنامج نزلته بنفسك)، خله. إذا ما تعرفه، انقله للحجر.' 'If you know the file (for example a program you downloaded yourself), keep it. If you don''t, move it to quarantine.')
             if ($fi.Name -match $dblRx) {
                 $sev = 'high'; $why = (T 'الملف يتظاهر إنه مستند أو صورة، بس هو في الحقيقة برنامج (امتداد مزدوج). هذي حيلة مشهورة.' 'The file pretends to be a document or a picture, but it''s actually a program (double extension). This is a famous trick.')
             } elseif ($r.Kind -eq 'downloads') {
@@ -1077,15 +1098,20 @@ try {
                 if ($isDll -and -not $rnd -and -not $hidden -and $r.Kind -ne 'temp') { continue }
                 $sg = Get-FileSig $full
                 if ($sg.Signed) { continue }
-                if ($fi.Extension -match '(?i)^\.(scr|pif|com)$') { $sev = 'high'; $why = (T 'نوع ملف تنفيذي نادر الاستخدام (يستخدمه المخترقين للتمويه)، وغير موقّع.' 'A rarely used executable file type (attackers use it to disguise themselves), and unsigned.') }
+                if (-not $hidden -and -not $rnd -and $sg.Status -ne 'HashMismatch' -and (Test-NsisUninstallCopy $fi)) {
+                    $sev = 'low'
+                    $title = (T 'بقايا من حذف برنامج' 'Leftover from removing a program')
+                    $why = (T 'هذي نسخة مؤقتة يسويها برنامج الحذف لما تشيل برنامج أو لما برنامج يتحدث. بعد ما يخلص، أحياناً تبقى في المجلد المؤقت. الأداة شيّكت على اسمها ومكانها ومحتواها، وكلها تطابق.' 'A temporary copy an uninstaller makes when you remove a program or when a program updates. When it finishes, it is sometimes left in the temp folder. Its name, place and content were checked, and they all match.')
+                    $adv = (T 'ما يحتاجها أي برنامج. تقدر تنقلها للحجر بأمان، أو تتركها.' 'No program needs it. You can safely move it to quarantine, or leave it.')
+                } elseif ($fi.Extension -match '(?i)^\.(scr|pif|com)$') { $sev = 'high'; $why = (T 'نوع ملف تنفيذي نادر الاستخدام (يستخدمه المخترقين للتمويه)، وغير موقّع.' 'A rarely used executable file type (attackers use it to disguise themselves), and unsigned.') }
                 else { $sev = 'medium'; $why = (T 'برنامج جديد غير موقّع من أي شركة، في مجلد مستخدم أو مجلد مؤقت.' 'A new program not signed by any company, in a user folder or a temp folder.') }
                 if ($sg.Status -eq 'HashMismatch') { $sev = 'high'; $why = (T 'توقيع الملف مكسور، يعني الملف تعدّل بعد ما وقّعته الشركة.' 'The file''s signature is broken, which means the file was changed after the company signed it.') }
                 if ($rnd -or $hidden) { $sev = 'high'; $why = $why + (T ' والملف مخفي أو اسمه أو اسم مجلده عشوائي.' ' The file is hidden, or its name or folder name is random.') }
             }
             if (-not $sev) { continue }
             $flagged++
-            Add-Finding -Sev $sev -Cat files -Title (T 'ملف مشبوه' 'Suspicious file') -Why $why `
-                -Advice (T 'إذا تعرف الملف (مثلاً برنامج نزلته بنفسك)، خله. إذا ما تعرفه، انقله للحجر.' 'If you know the file (for example a program you downloaded yourself), keep it. If you don''t, move it to quarantine.') `
+            Add-Finding -Sev $sev -Cat files -Title $title -Why $why `
+                -Advice $adv `
                 -Item ($full + $NL + 'created: ' + $fi.CreationTime.ToString('yyyy-MM-dd HH:mm') + '  size: ' + [Math]::Round($fi.Length / 1KB) + ' KB') `
                 -Data @{ Path = $full; SHA256 = (Get-Sha256 $full); Created = $fi.CreationTime.ToString('s'); Hidden = $hidden } `
                 -Fix @{ Type = 'quarantine_file'; Path = $full; StopProcess = $true } -FixAr (T 'نقل الملف للحجر' 'Move the file to quarantine')
@@ -1498,12 +1524,69 @@ try {
         }
         return $null
     }
+    # Who signed each startup entry, task and service, saved with the snapshot so the next scan can tell
+    # a real update (same company) from something new that only looks like one.
+    $signers = @{}
+    foreach ($it in @($Inv.startup)) { if ($it) { $signers["$($it.Where)|$($it.Name)|$($it.Command)"] = [string]$it.Signer } }
+    foreach ($it in @($Inv.tasks)) { if ($it) { $signers["$($it.Task)|$($it.Command)"] = [string]$it.Signer } }
+    foreach ($it in @($Inv.services)) { if ($it) { $signers["$($it.Name)|$($it.Path)"] = [string]$it.Signer } }
+    # Programs that update themselves keep their files in a folder named after the version, for example
+    # ...\Chrome\Application\158.0.8127.107\, ...\Dropbox\Client\281.4.5455\ or Discord's ...\app-1.0.9200\.
+    # After an update only that number changes, so for the comparison it is taken out. For startup entries,
+    # tasks and services only a version folder in a path counts (never an address like \\10.0.0.5\);
+    # program names (shown for information only) lose any version number.
+    function Get-VersionlessKey([string]$Kind, [string]$S) {
+        if ($Kind -eq 'programs') { return [regex]::Replace($S, '(?<![0-9A-Za-z.])v?\d+(?:\.\d+){1,4}(?![0-9A-Za-z.])', '#') }
+        return [regex]::Replace($S, '(?<=[^\\]\\|[-_ ])v?\d+(?:\.\d+){1,4}(?=\\)', '#')
+    }
+    function Get-InvItem([string]$Kind, [string]$X) {
+        switch ($Kind) {
+            'startup' { return (@($Inv.startup | Where-Object { "$($_.Where)|$($_.Name)|$($_.Command)" -eq $X }) | Select-Object -First 1) }
+            'tasks' { return (@($Inv.tasks | Where-Object { "$($_.Task)|$($_.Command)" -eq $X }) | Select-Object -First 1) }
+            'services' { return (@($Inv.services | Where-Object { "$($_.Name)|$($_.Path)" -eq $X }) | Select-Object -First 1) }
+        }
+        return $null
+    }
+    # Returns the old line that $X replaced when $X is the same thing after an update, otherwise $null.
+    # Startup entries, tasks and services count as updated only when the new file is signed by a company and
+    # runs in a normal way, and (when the last scan saved it) the company is the same one as before.
+    function Find-UpdatedFrom([string]$Kind, [string]$X, $Gone, $Used, $OldSigners) {
+        $kx = Get-VersionlessKey $Kind $X
+        if ($kx -ceq $X) { return $null }
+        $sx = ''
+        if ($Kind -ne 'programs') {
+            $it = Get-InvItem $Kind $X
+            if (-not $it -or [string]$it.Risk -ne 'ok' -or -not [string]$it.Signer) { return $null }
+            $sx = [string]$it.Signer
+        }
+        foreach ($o in @($Gone)) {
+            if (-not $o -or $Used.Contains($o)) { continue }
+            if ((Get-VersionlessKey $Kind $o) -ne $kx) { continue }
+            if ($sx) { $so = [string](DictGet $OldSigners $o); if ($so -and $so -ne $sx) { continue } }
+            return $o
+        }
+        return $null
+    }
+    # Only these kinds can change by a normal update. Certificates, accounts, shares and Defender
+    # exclusions are always compared exactly.
+    $updKinds = @('startup', 'tasks', 'services', 'programs')
     if ($prev -and (DictGet $prev '_complete') -eq $true) {
+        $oldSigners = DictGet $prev '_signers'
         foreach ($k in @($snap.Keys)) {
             $old = @(DictGet $prev $k | ForEach-Object { [string]$_ })
             $new = @($snap[$k])
+            $gone = @($old | Where-Object { $new -notcontains $_ })
+            $usedOld = New-Object 'System.Collections.Generic.HashSet[string]'
             foreach ($x in $new) {
                 if ($old -notcontains $x) {
+                    $was = $null
+                    if ($updKinds -contains $k) { try { $was = Find-UpdatedFrom $k $x $gone $usedOld $oldSigners } catch { $was = $null } }
+                    if ($was) {
+                        # The same program after an update: listed in the changes table, not raised as a problem.
+                        [void]$usedOld.Add($was)
+                        $Changes.Add([pscustomobject][ordered]@{ Kind = $k; KindAr = $labels[$k]; Change = 'updated'; Item = $x; Old = $was })
+                        continue
+                    }
                     $Changes.Add([pscustomobject][ordered]@{ Kind = $k; KindAr = $labels[$k]; Change = 'added'; Item = $x })
                     if ($sevNew[$k] -eq 'info') { continue }
                     # Your own tools (Smile Booster, Smile4Gaming channel tools) are listed in the changes table but not raised as a problem.
@@ -1515,10 +1598,11 @@ try {
                         -Why (T 'هذا الشي ما كان موجود في الفحص اللي قبل. إذا أنت اللي ضفته، عادي.' 'This wasn''t there in the previous scan. If you added it, it''s fine.') -Item $x -Fix $cfFix -FixAr $cfAr
                 }
             }
-            foreach ($x in $old) { if ($new -notcontains $x) { $Changes.Add([pscustomobject][ordered]@{ Kind = $k; KindAr = $labels[$k]; Change = 'removed'; Item = $x }) } }
+            foreach ($x in $gone) { if (-not $usedOld.Contains($x)) { $Changes.Add([pscustomobject][ordered]@{ Kind = $k; KindAr = $labels[$k]; Change = 'removed'; Item = $x }) } }
         }
         $Inv.previousScan = [string](DictGet $prev '_time')
     }
+    $snap._signers = $signers
     $snap._time = $ScanStart.ToString('s')
     $snap._complete = $true
 } catch { Write-Err 'changes' $_ }
@@ -1530,7 +1614,7 @@ $sorted = @($script:Findings | Sort-Object @{ Expression = { $script:SevRank[$_.
 $counts = [ordered]@{ critical = 0; high = 0; medium = 0; low = 0; info = 0 }
 foreach ($f in $sorted) { $counts[$f.Severity]++ }
 $Meta = [ordered]@{
-    Tool = 'PCGuard'; Version = '1.2'; Computer = $env:COMPUTERNAME; User = $env:USERNAME
+    Tool = 'PCGuard'; Version = '1.3'; Computer = $env:COMPUTERNAME; User = $env:USERNAME
     Windows = [string](Get-CimInstance Win32_OperatingSystem).Caption; Build = [Environment]::OSVersion.Version.ToString()
     Started = $ScanStart.ToString('s'); Finished = (Get-Date).ToString('s'); Minutes = [Math]::Round(((Get-Date) - $ScanStart).TotalMinutes, 1)
     Counts = $counts; ReportFolder = $OutDir; DefenderQuickScan = ($DefenderNormal -and -not $NoDefenderScan)

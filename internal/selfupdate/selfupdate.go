@@ -7,6 +7,7 @@ package selfupdate
 import (
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -217,4 +219,75 @@ func Cleanup(dir string) {
 	for _, p := range old {
 		_ = os.Remove(p)
 	}
+}
+
+// ---------------------------------------------------------------- what's new
+
+//go:embed changelog.json
+var changelogJSON []byte
+
+// ChangeItem is one line of what a version brought, in both languages.
+type ChangeItem struct {
+	AR string `json:"ar"`
+	EN string `json:"en"`
+}
+
+// ChangeEntry is what one version brought.
+type ChangeEntry struct {
+	Version string       `json:"version"`
+	LabelAR string       `json:"label_ar,omitempty"` // shown instead of the number, e.g. "2.4.0 وقبل"
+	LabelEN string       `json:"label_en,omitempty"`
+	Items   []ChangeItem `json:"items"`
+}
+
+func parseChangelog(b []byte) ([]ChangeEntry, error) {
+	var out []ChangeEntry
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil, err
+	}
+	sort.SliceStable(out, func(i, j int) bool { return Newer(out[i].Version, out[j].Version) })
+	return out, nil
+}
+
+// Changelog is the history built into this copy of the program, newest first.
+func Changelog() []ChangeEntry {
+	out, _ := parseChangelog(changelogJSON)
+	return out
+}
+
+// FetchChangelog reads the history of a published version from GitHub.
+func FetchChangelog(ctx context.Context, version, current string) ([]ChangeEntry, error) {
+	if verRx.FindStringSubmatch(version) == nil {
+		return nil, errors.New("bad version")
+	}
+	url := "https://raw.githubusercontent.com/" + Repo + "/v" + version + "/internal/selfupdate/changelog.json"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "SmileBooster/"+current)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("changelog: %s", resp.Status)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	return parseChangelog(b)
+}
+
+// Between keeps the versions newer than from, up to and including to.
+func Between(list []ChangeEntry, from, to string) []ChangeEntry {
+	var out []ChangeEntry
+	for _, e := range list {
+		if Newer(e.Version, from) && !Newer(e.Version, to) {
+			out = append(out, e)
+		}
+	}
+	return out
 }

@@ -15,7 +15,7 @@ import (
 
 const AppName = "SmileBooster"
 const AppTitle = "Smile Booster"
-const Version = "2.7.1"
+const Version = "2.8.0"
 
 // LegacyAppName is the old name (Game Booster 2.0); its settings are moved over once.
 const LegacyAppName = "GameBooster"
@@ -73,6 +73,8 @@ type Settings struct {
 	PowerPlanSwitch  bool   `json:"power_plan_switch"`
 	HPSchemeGUID     string `json:"hp_scheme_guid"`
 	GamePriorityHigh bool   `json:"game_priority_high"`
+	// background apps get below-normal priority while a game runs
+	BackgroundLowPriority bool `json:"background_low_priority"`
 
 	CleanMinAgeHours float64  `json:"clean_min_age_hours"`
 	CleanSelected    []string `json:"clean_selected"`
@@ -118,8 +120,18 @@ type Settings struct {
 	UpdateCheckOff bool   `json:"update_check_off,omitempty"`
 	UpdateNotified string `json:"update_notified,omitempty"`
 	UpdatePending  string `json:"update_pending,omitempty"`
-	Notify         bool   `json:"notify"`
-	PawnIOAsked    bool   `json:"pawnio_asked"`
+	UpdateAuto     bool   `json:"update_auto,omitempty"` // install new versions by itself (when not playing or recording)
+	// NVIDIA driver alert: off switch, the version already announced or hidden,
+	// and NVIDIA's ids for this card (looked up once)
+	NvCheckOff  bool           `json:"nv_check_off,omitempty"`
+	NvNotified  string         `json:"nv_notified,omitempty"`
+	NvDismissed string         `json:"nv_dismissed,omitempty"`
+	NvPSID      int            `json:"nv_psid,omitempty"`
+	NvPFID      int            `json:"nv_pfid,omitempty"`
+	Maint       MaintSettings  `json:"maint"`
+	Replay      ReplaySettings `json:"replay"`
+	Notify      bool           `json:"notify"`
+	PawnIOAsked bool           `json:"pawnio_asked"`
 }
 
 // ColorAdjust is one screen colour setting. Per channel (red, green, blue):
@@ -192,6 +204,15 @@ type RecTrack struct {
 	Name   string `json:"name"`
 	Kind   string `json:"kind"`
 	Target string `json:"target"`
+	Volume *int   `json:"volume,omitempty"` // percent, 0..200 (nil = 100)
+}
+
+// Gain is the track's volume as a factor (1 = as captured).
+func (t RecTrack) Gain() float32 {
+	if t.Volume == nil {
+		return 1
+	}
+	return float32(*t.Volume) / 100
 }
 
 // RecSettings are the recording options.
@@ -201,10 +222,19 @@ type RecSettings struct {
 	FPS     int        `json:"fps"`
 	Height  int        `json:"height"`  // output height, 0 = same as the screen
 	Quality string     `json:"quality"` // high | balanced | small
-	Codec   string     `json:"codec"`   // hevc | h264
+	Codec   string     `json:"codec"`   // hevc | h264 | av1
 	Cursor  bool       `json:"cursor"`
 	Mix     bool       `json:"mix"` // first track = all sources mixed (CapCut/TikTok read only the first)
 	Tracks  []RecTrack `json:"tracks"`
+	Duck    int        `json:"duck"` // lower game/music by this % while the mic talks (0 = off)
+	Cam     RecCam     `json:"cam"`
+}
+
+// RecCam is the webcam placed on recordings.
+type RecCam struct {
+	Device string `json:"device"` // DirectShow camera name ("" = no camera)
+	Pos    string `json:"pos"`    // tl | tr | bl | br | ml | mr
+	Size   int    `json:"size"`   // % of the picture's width
 }
 
 // DefaultRec is the factory recording setup: game sound (everything except
@@ -235,10 +265,20 @@ func (r *RecSettings) normalize() {
 		r.Quality = "balanced"
 	}
 	switch r.Codec {
-	case "hevc", "h264":
+	case "hevc", "h264", "av1":
 	default:
 		r.Codec = "hevc"
 	}
+	r.Duck = min(max(r.Duck, 0), 80)
+	switch r.Cam.Pos {
+	case "tl", "tr", "bl", "br", "ml", "mr":
+	default:
+		r.Cam.Pos = "br"
+	}
+	if r.Cam.Size == 0 {
+		r.Cam.Size = 22
+	}
+	r.Cam.Size = min(max(r.Cam.Size, 12), 40)
 	var t []RecTrack
 	for _, k := range r.Tracks {
 		k.Name = strings.TrimSpace(k.Name)
@@ -255,6 +295,10 @@ func (r *RecSettings) normalize() {
 		}
 		if k.Name == "" {
 			k.Name = fmt.Sprintf("Track %d", len(t)+1)
+		}
+		if k.Volume != nil {
+			v := min(max(*k.Volume, 0), 200)
+			k.Volume = &v
 		}
 		if len(t) < 5 { // a mix plus up to 5 sources keeps files friendly for editors
 			t = append(t, k)
@@ -279,6 +323,7 @@ func Defaults(hasBattery bool) Settings {
 		AutoPurgeFreeMB:         1024,
 		AutoPurgeCooldownSec:    30,
 		PowerPlanSwitch:         !hasBattery,
+		BackgroundLowPriority:   true,
 		CleanMinAgeHours:        1,
 		CleanSelected:           []string{"user_temp", "all_users_temp", "windows_temp", "crash_reports"},
 		OverlayEnabled:          true,
@@ -297,6 +342,8 @@ func Defaults(hasBattery bool) Settings {
 		TempHotGPU:              87,
 		SensorIntervalSec:       1,
 		Rec:                     DefaultRec(),
+		Maint:                   MaintSettings{Days: []int{5}, Time: "04:00", Tasks: []string{"clean", "guard", "network"}},
+		Replay:                  ReplaySettings{Seconds: 60, UseHotkey: true, Hotkey: "Ctrl+Alt+S", Sensitivity: 2},
 		HotkeysEnabled:          true,
 		MinimizeToTray:          true,
 		Notify:                  true,
@@ -311,6 +358,42 @@ type Store struct {
 }
 
 // Open loads settings from path (or defaults when missing/broken).
+// MaintSettings is the scheduled maintenance the owner sets up.
+type MaintSettings struct {
+	On    bool     `json:"on"`
+	Days  []int    `json:"days"`           // 0 = Sunday ... 6 = Saturday
+	Time  string   `json:"time"`           // "04:00"
+	Tasks []string `json:"tasks"`          // clean | guard | network | apps
+	Last  string   `json:"last,omitempty"` // when it last ran (RFC 3339)
+}
+
+// ReplaySettings is instant replay: a rolling buffer of the last seconds that
+// is saved when the owner says his word, presses a shortcut or a Stream Deck key.
+type ReplaySettings struct {
+	On          bool   `json:"on"`
+	Seconds     int    `json:"seconds"`      // 30 | 60 | 120 | 300
+	OutsideGame bool   `json:"outside_game"` // keep it running outside games too
+	UseHotkey   bool   `json:"use_hotkey"`
+	Hotkey      string `json:"hotkey"`
+	Voice       bool   `json:"voice"`       // the word he taught it (voice.json)
+	Sensitivity int    `json:"sensitivity"` // 1 strict .. 3 loose
+}
+
+func (r *ReplaySettings) normalize() {
+	switch r.Seconds {
+	case 30, 60, 120, 300:
+	default:
+		r.Seconds = 60
+	}
+	if r.Sensitivity < 1 || r.Sensitivity > 3 {
+		r.Sensitivity = 2
+	}
+	if hotkey.Normalize(r.Hotkey) == "" {
+		r.Hotkey = "Ctrl+Alt+S"
+	}
+	r.Hotkey = hotkey.Normalize(r.Hotkey)
+}
+
 // SavedLang returns the language saved in settings.json in dir ("en" when none):
 // the uninstaller and the installer use it before any window opens.
 func SavedLang(dir string) string {
@@ -339,6 +422,15 @@ func Open(path string, defaults Settings) *Store {
 }
 
 func (s *Settings) normalize() {
+	if s.Maint.Time == "" {
+		s.Maint.Time = "04:00"
+	}
+	if s.Maint.Days == nil {
+		s.Maint.Days = []int{5}
+	}
+	if s.Maint.Tasks == nil {
+		s.Maint.Tasks = []string{"clean", "guard", "network"}
+	}
 	if s.Lang != "ar" {
 		s.Lang = "en"
 	}
@@ -349,6 +441,7 @@ func (s *Settings) normalize() {
 		s.MarkerHotkey = "Ctrl+Alt+B"
 	}
 	s.RecHotkey, s.MarkerHotkey = hotkey.Normalize(s.RecHotkey), hotkey.Normalize(s.MarkerHotkey)
+	s.Replay.normalize()
 	if s.ColorActive == nil {
 		s.ColorActive = map[string]string{}
 	}

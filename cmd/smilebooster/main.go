@@ -17,6 +17,7 @@ import (
 
 	"gamebooster/internal/config"
 	"gamebooster/internal/install"
+	"gamebooster/internal/studio"
 	"gamebooster/internal/ui"
 	"gamebooster/internal/w32"
 	"gamebooster/internal/winsys"
@@ -64,15 +65,21 @@ func main() {
 		}
 	}()
 
+	// the clip studio runs as its own window and process
+	if v, ok := flagValue(args, "--studio"); ok {
+		studio.Run(v, has(args, "--trim"))
+		return
+	}
+
 	// Stream Deck / shortcuts: SmileBooster.exe --color "Profile name" | normal | next
 	if v, ok := flagValue(args, "--color"); ok {
 		ui.ColorCommand(v)
 		return
 	}
 
-	// Stream Deck: SmileBooster.exe --rec toggle | marker
+	// Stream Deck: SmileBooster.exe --rec toggle | marker | replay
 	if v, ok := flagValue(args, "--rec"); ok {
-		if v != "marker" {
+		if v != "marker" && v != "replay" {
 			v = "toggle"
 		}
 		if ui.SendCommand("rec", v) {

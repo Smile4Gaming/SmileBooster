@@ -216,11 +216,11 @@ footer{margin-top:40px;color:var(--muted);font-size:13px}
     [void]$sb.Append('<details><summary>تغييرات من آخر فحص</summary>')
     if ($Inv.previousScan) { [void]$sb.Append('<p>مقارنة مع فحص يوم <b dir="ltr">' + (& $enc ($Inv.previousScan -replace 'T', ' ')) + '</b></p>') }
     else { [void]$sb.Append('<p class="muted">هذا أول فحص، فما فيه شي نقارن معه. الفحص الجاي بيبين لك أي شي جديد انضاف.</p>') }
-    $chRows = @($Changes | ForEach-Object { [ordered]@{ What = $_.KindAr; Change = $(if ($_.Change -eq 'added') { 'انضاف' } else { 'انحذف' }); Item = $_.Item } })
+    $chRows = @($Changes | ForEach-Object { [ordered]@{ What = $_.KindAr; Change = $(if ($_.Change -eq 'added') { 'انضاف' } elseif ($_.Change -eq 'updated') { 'تحدّث' } else { 'انحذف' }); Item = $_.Item } })
     [void]$sb.Append((New-HtmlTable $chRows ([ordered]@{ What = 'النوع'; Change = 'التغيير'; Item = 'التفاصيل' }) 'ما فيه تغييرات.'))
     [void]$sb.Append('</details>')
 
-    [void]$sb.Append('<footer>PCGuard 1.2 — الفحص يقرا فقط وما يغيّر شي في جهازك. ملفات التقرير لـ Claude: report.json و findings.json</footer>')
+    [void]$sb.Append('<footer>PCGuard 1.3 — الفحص يقرا فقط وما يغيّر شي في جهازك. ملفات التقرير لـ Claude: report.json و findings.json</footer>')
     [void]$sb.Append('</div></body></html>')
     return $sb.ToString()
 }

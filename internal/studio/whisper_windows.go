@@ -1,0 +1,421 @@
+//go:build windows
+
+package studio
+
+import (
+	"archive/zip"
+	"bufio"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"gamebooster/internal/config"
+	"gamebooster/internal/i18n"
+	"gamebooster/internal/winsys"
+)
+
+func randRead(b []byte) (int, error) { return rand.Read(b) }
+
+// Captions are written by Whisper (whisper.cpp, MIT licence), which runs on
+// this PC: the program and its language model are downloaded the first time
+// (from whisper.cpp's GitHub releases and its Hugging Face page), then
+// everything works offline.
+
+const (
+	whisperRepo  = "https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest"
+	whisperModel = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
+	modelName    = "ggml-large-v3-turbo-q5_0.bin"
+)
+
+func whisperDir(dataDir string) string { return filepath.Join(dataDir, "whisper") }
+
+// whisperExe finds whisper-cli.exe in the downloaded program (GPU build first).
+func whisperExe(dataDir string) (string, bool) {
+	for _, sub := range []string{"gpu", "cpu"} {
+		var found string
+		_ = filepath.WalkDir(filepath.Join(whisperDir(dataDir), sub), func(p string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && strings.EqualFold(d.Name(), "whisper-cli.exe") {
+				found = p
+				return filepath.SkipAll
+			}
+			return nil
+		})
+		if found != "" {
+			return found, sub == "gpu"
+		}
+	}
+	return "", false
+}
+
+func modelPath(dataDir string) string { return filepath.Join(whisperDir(dataDir), "models", modelName) }
+
+// hasNVIDIA says the GPU build of Whisper can be used.
+func hasNVIDIA() bool {
+	return strings.Contains(strings.ToUpper(winsys.DisplayAdapterName()), "NVIDIA")
+}
+
+func whisperState(dataDir string) map[string]any {
+	exe, gpu := whisperExe(dataDir)
+	return map[string]any{"ready": exe != "" && fileOK(modelPath(dataDir)), "gpu": gpu, "nvidia": hasNVIDIA(),
+		"program": exe != "", "model": fileOK(modelPath(dataDir))}
+}
+
+var whisperJob struct {
+	mu     sync.Mutex
+	cancel context.CancelFunc
+}
+
+func whisperCancel() {
+	whisperJob.mu.Lock()
+	if whisperJob.cancel != nil {
+		whisperJob.cancel()
+	}
+	whisperJob.mu.Unlock()
+}
+
+type ghAsset struct {
+	Name   string `json:"name"`
+	URL    string `json:"browser_download_url"`
+	Size   int64  `json:"size"`
+	Digest string `json:"digest"` // "sha256:..." on newer releases
+}
+
+// download saves url to dst, reporting progress; size and sha256 are checked
+// when known.
+func download(ctx context.Context, url, dst string, size int64, sum string, progress func(done, total int64)) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", config.AppName+"/"+config.Version)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("download: %s", resp.Status)
+	}
+	total := resp.ContentLength
+	if size > 0 && total > 0 && total != size {
+		return errors.New("download: unexpected size")
+	}
+	_ = os.MkdirAll(filepath.Dir(dst), 0o755)
+	tmp := dst + ".part"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	h := sha256.New()
+	var done int64
+	buf := make([]byte, 1<<20)
+	last := time.Time{}
+	for {
+		n, rerr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, err := f.Write(buf[:n]); err != nil {
+				f.Close()
+				return err
+			}
+			h.Write(buf[:n])
+			done += int64(n)
+			if time.Since(last) > 250*time.Millisecond {
+				progress(done, total)
+				last = time.Now()
+			}
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			f.Close()
+			_ = os.Remove(tmp)
+			return rerr
+		}
+	}
+	f.Close()
+	if total > 0 && done != total {
+		_ = os.Remove(tmp)
+		return errors.New("download: incomplete")
+	}
+	if sum != "" && !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), sum) {
+		_ = os.Remove(tmp)
+		return errors.New("download: the file doesn't match its checksum")
+	}
+	return os.Rename(tmp, dst)
+}
+
+func unzip(src, dir string) error {
+	z, err := zip.OpenReader(src)
+	if err != nil {
+		return err
+	}
+	defer z.Close()
+	for _, f := range z.File {
+		p := filepath.Join(dir, filepath.FromSlash(f.Name))
+		if !strings.HasPrefix(filepath.Clean(p), filepath.Clean(dir)+string(os.PathSeparator)) {
+			continue // a path that leaves the folder
+		}
+		if f.FileInfo().IsDir() {
+			_ = os.MkdirAll(p, 0o755)
+			continue
+		}
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		r, err := f.Open()
+		if err != nil {
+			return err
+		}
+		w, err := os.Create(p)
+		if err != nil {
+			r.Close()
+			return err
+		}
+		_, err = io.Copy(w, r)
+		r.Close()
+		w.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// whisperDownload gets the Whisper program (GPU build on NVIDIA cards) and
+// the language model.
+func (a *app) whisperDownload(gpu bool) {
+	ctx, cancel := context.WithCancel(context.Background())
+	whisperJob.mu.Lock()
+	if whisperJob.cancel != nil {
+		whisperJob.mu.Unlock()
+		cancel()
+		return
+	}
+	whisperJob.cancel = cancel
+	whisperJob.mu.Unlock()
+	defer func() {
+		whisperJob.mu.Lock()
+		whisperJob.cancel = nil
+		whisperJob.mu.Unlock()
+		cancel()
+	}()
+	fail := func(err error) {
+		if errors.Is(err, context.Canceled) {
+			a.emit("st_whisper", map[string]any{"cancelled": true, "state": whisperState(a.dataDir)})
+			return
+		}
+		config.Logf("%s %v", i18n.T("تحميل أداة الترجمة ما كمل:"), err)
+		a.emit("st_whisper", map[string]any{"error": i18n.T("التحميل ما كمل. تأكد من الإنترنت وجرّب مرة ثانية."), "state": whisperState(a.dataDir)})
+	}
+	dir := whisperDir(a.dataDir)
+	if exe, _ := whisperExe(a.dataDir); exe == "" {
+		a.emit("st_whisper", map[string]any{"step": "program"})
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, whisperRepo, nil)
+		req.Header.Set("User-Agent", config.AppName+"/"+config.Version)
+		req.Header.Set("Accept", "application/vnd.github+json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			fail(err)
+			return
+		}
+		var rel struct {
+			Assets []ghAsset `json:"assets"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&rel)
+		resp.Body.Close()
+		if err != nil {
+			fail(err)
+			return
+		}
+		want := regexp.MustCompile(`^whisper-bin-x64\.zip$`)
+		sub := "cpu"
+		if gpu {
+			want = regexp.MustCompile(`^whisper-cublas-12[\d.]*-bin-x64\.zip$`)
+			sub = "gpu"
+		}
+		var asset *ghAsset
+		for i := range rel.Assets {
+			if want.MatchString(rel.Assets[i].Name) {
+				asset = &rel.Assets[i]
+			}
+		}
+		if asset == nil || !strings.HasPrefix(asset.URL, "https://github.com/ggml-org/whisper.cpp/") {
+			fail(errors.New("no Windows build in the latest whisper.cpp release"))
+			return
+		}
+		zipPath := filepath.Join(dir, asset.Name)
+		err = download(ctx, asset.URL, zipPath, asset.Size, strings.TrimPrefix(asset.Digest, "sha256:"), func(d, t int64) {
+			a.emit("st_whisper", map[string]any{"step": "program", "done": d, "total": t})
+		})
+		if err != nil {
+			fail(err)
+			return
+		}
+		_ = os.RemoveAll(filepath.Join(dir, sub))
+		err = unzip(zipPath, filepath.Join(dir, sub))
+		_ = os.Remove(zipPath)
+		if err != nil {
+			fail(err)
+			return
+		}
+	}
+	if !fileOK(modelPath(a.dataDir)) {
+		a.emit("st_whisper", map[string]any{"step": "model"})
+		err := download(ctx, whisperModel, modelPath(a.dataDir), 0, "", func(d, t int64) {
+			a.emit("st_whisper", map[string]any{"step": "model", "done": d, "total": t})
+		})
+		if err == nil {
+			err = checkModel(modelPath(a.dataDir))
+		}
+		if err != nil {
+			_ = os.Remove(modelPath(a.dataDir))
+			fail(err)
+			return
+		}
+	}
+	config.Logf("%s", i18n.T("أداة الترجمة جاهزة"))
+	a.emit("st_whisper", map[string]any{"ready": true, "state": whisperState(a.dataDir)})
+}
+
+// checkModel makes sure the file is a whisper.cpp model ("ggml" magic).
+func checkModel(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	b := make([]byte, 4)
+	if _, err := io.ReadFull(f, b); err != nil || string(b) != "lmgg" {
+		return errors.New("not a whisper model")
+	}
+	return nil
+}
+
+var reProgress = regexp.MustCompile(`progress\s*=\s*(\d+)%`)
+
+// captions writes what was said on one track (whole clip), then places the
+// lines on the final video.
+func (a *app) captions(p *Project, track int, lang string) {
+	exe, gpu := whisperExe(a.dataDir)
+	if exe == "" || !fileOK(modelPath(a.dataDir)) {
+		a.emit("st_captions", map[string]any{"need": true, "state": whisperState(a.dataDir)})
+		return
+	}
+	if track < 0 || track >= len(p.Tracks) {
+		track = max(p.MicTrack(), 0)
+	}
+	if len(p.Tracks) == 0 {
+		a.emit("st_captions", map[string]any{"error": i18n.T("المقطع ما فيه صوت.")})
+		return
+	}
+	ctx, ok := a.begin()
+	if !ok {
+		return
+	}
+	defer a.end()
+	wav := filepath.Join(a.cache, fmt.Sprintf("speech%d.wav", p.Tracks[track].Stream))
+	a.emit("st_captions", map[string]any{"step": "audio"})
+	if !fileOK(wav) {
+		if _, err := a.ffmpeg(ctx, []string{"-hide_banner", "-loglevel", "error", "-y", "-i", a.info.File, "-map", fmt.Sprintf("0:a:%d", p.Tracks[track].Stream),
+			"-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav}, 0, nil); err != nil {
+			a.emit("st_captions", map[string]any{"error": err.Error()})
+			return
+		}
+	}
+	if lang != "en" && lang != "auto" {
+		lang = "ar"
+	}
+	base := filepath.Join(a.cache, "captions")
+	_ = os.Remove(base + ".srt")
+	args := []string{"-m", modelPath(a.dataDir), "-f", wav, "-l", lang, "-osrt", "-of", base, "-pp", "-ml", "42", "-sow",
+		"-t", strconv.Itoa(max(2, min(8, runtime.NumCPU()-1)))}
+	if !gpu {
+		args = append(args, "-ng")
+	}
+	err := runTool(ctx, exe, args, func(line string) {
+		if m := reProgress.FindStringSubmatch(line); m != nil {
+			v, _ := strconv.Atoi(m[1])
+			a.emit("st_captions", map[string]any{"step": "words", "pct": float64(v) / 100})
+		}
+	})
+	if err != nil && gpu && ctx.Err() == nil { // the GPU build failed on this card: try on the processor
+		err = runTool(ctx, exe, append(args, "-ng"), nil)
+	}
+	if err != nil {
+		if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+			a.emit("st_captions", map[string]any{"cancelled": true})
+			return
+		}
+		config.Logf("%s %v", i18n.T("الترجمة ما كملت:"), err)
+		a.emit("st_captions", map[string]any{"error": i18n.T("الترجمة ما كملت. التفاصيل بالسجل.")})
+		return
+	}
+	b, err := os.ReadFile(base + ".srt")
+	if err != nil {
+		a.emit("st_captions", map[string]any{"error": err.Error()})
+		return
+	}
+	src := ParseSRT(string(b))
+	a.emit("st_captions", map[string]any{"done": true, "source": src, "lines": p.CaptionsToOutput(src)})
+}
+
+// runTool runs a helper program hidden; onLine gets each line it prints.
+func runTool(ctx context.Context, exe string, args []string, onLine func(string)) error {
+	c := exec.CommandContext(ctx, exe, args...)
+	c.Dir = filepath.Dir(exe) // its DLLs sit next to it
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	pr, pw := io.Pipe()
+	c.Stdout, c.Stderr = pw, pw
+	var tail []string
+	done := make(chan struct{})
+	go func() {
+		sc := bufio.NewScanner(pr)
+		sc.Split(scanLinesCR)
+		for sc.Scan() {
+			l := sc.Text()
+			if onLine != nil {
+				onLine(l)
+			}
+			tail = append(tail, l)
+			if len(tail) > 5 {
+				tail = tail[1:]
+			}
+		}
+		close(done)
+	}()
+	err := c.Run()
+	pw.Close()
+	<-done
+	if err != nil {
+		return fmt.Errorf("%v: %s", err, strings.Join(tail, " | "))
+	}
+	return nil
+}
+
+// scanLinesCR splits on \n or \r (progress lines often end with \r).
+func scanLinesCR(data []byte, atEOF bool) (int, []byte, error) {
+	for i, b := range data {
+		if b == '\n' || b == '\r' {
+			return i + 1, data[:i], nil
+		}
+	}
+	if atEOF && len(data) > 0 {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
+}

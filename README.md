@@ -21,11 +21,14 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 
 - **Game mode**: pauses the background apps you pick while you play, and brings them back when you stop. Discord and OBS are never touched.
 - **Temperatures and FPS**: CPU and GPU temperature, load and FPS, with a neon overlay on top of your game.
-- **Recording without OBS**: records with your graphics card, with each sound on its own track (game, mic, Discord). You choose the shortcut, and there are ready-made Stream Deck buttons.
+- **Recording without OBS**: records with your graphics card, with each sound on its own track (game, mic, Discord), a live level and volume (up to 200%) for each, your webcam in the corner you choose, and H.265, H.264 or AV1. You choose the shortcut, and there are ready-made Stream Deck buttons.
+- **Instant replay**: keeps the last minutes of play and saves them when you say your word, press a shortcut or a Stream Deck key. The word is recognised on your PC, without the internet.
+- **Library and studio**: all your clips in one place, a quick trim that keeps the quality, and a studio in its own window: cuts, speed, transitions, moving text, over 200 stickers, sound effects, music that ducks under your voice, dead-time removal, captions from your mic (Whisper, downloaded once, runs offline), zoom that follows the mouse, a vertical 9:16 version and cover pictures. Exports on the graphics card for YouTube, TikTok or Discord.
 - **Screen colors**: brightness, contrast, gamma and digital vibrance like the NVIDIA Control Panel, saved as profiles you switch from the app, the tray or a Stream Deck. It can also bring in the profiles you already have in Windows Color Management.
 - **Cleaning and RAM**: temporary files, old Windows updates and caches, and freeing standby memory like ISLC.
-- **Network**: ping, jitter and DNS check, one-click fixes you can undo, and a speed test.
-- **PC optimizer and protection scan**: suggests startup apps and services to turn off (with undo), and runs a security check with a report. Warnings you know can be ignored so they don't come back.
+- **Network**: ping, jitter and DNS check, one-click fixes you can undo, a speed test, and a line watch that shows whether drops come from your home network or your internet provider.
+- **Before you stream**: a pre-stream check, an alert for new NVIDIA drivers, scheduled maintenance with a report, Windows file repair (DISM and SFC), drive life, RAM speed (XMP/EXPO) and temperatures at rest and under load.
+- **PC optimizer and protection scan**: suggests startup apps and services to turn off (with undo), and runs a security check with a report. Warnings you know can be ignored so they don't come back. Any file can be checked with Windows Defender, its signature and its VirusTotal fingerprint.
 - **App updates**: updates your programs quietly through winget.
 - **Updates itself**: tells you when a new version is out and installs it with one click.
 - **Two languages**: English and Arabic.
@@ -58,7 +61,7 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 - To see the overlay on top of a game, set the game's display mode to **Borderless** or **Windowed Fullscreen**.
 - Some antivirus programs may warn about a new, unsigned app that pauses programs and installs a temperature driver. The full source code is here for anyone to check.
 - Smile Booster does not inject into games and does not read or change game memory or game files. It records the screen the same way OBS does.
-- No account, no ads and no data collection. The network page contacts Cloudflare (speed test) and ipinfo.io (to show your internet provider). The app checks GitHub twice a day for a new version; you can turn this off on the About page.
+- No account, no ads and no data collection. The network page contacts Cloudflare (speed test) and ipinfo.io (to show your internet provider). The app checks GitHub twice a day for a new version (you can turn this off on the Update page) and NVIDIA's site once a day for a new driver. Captions download Whisper from GitHub and its model from Hugging Face the first time you use them.
 - Settings, logs and tools are kept in `%APPDATA%\SmileBooster`.
 
 ---
@@ -71,11 +74,14 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 
 - **وضع اللعب**: يوقف البرامج اللي تختارها بالخلفية وقت اللعب، ويرجّعها لما تخلص. الدسكورد وOBS ما ينلمسون أبداً.
 - **الحرارة والفريمات**: حرارة المعالج وكرت الشاشة والضغط عليهم والفريمات، مع نافذة عائمة بأرقام نيون فوق اللعبة.
-- **التصوير بدون OBS**: يصوّر بكرت الشاشة، وكل صوت بتراك منفصل (اللعبة، المايك، الدسكورد). الاختصار تختاره بنفسك، وفيه أزرار جاهزة للستريم دك.
+- **التصوير بدون OBS**: يصوّر بكرت الشاشة، وكل صوت بتراك منفصل (اللعبة، المايك، الدسكورد) مع مستوى صوت كل تراك وتقدر ترفعه لين 200%، وكاميرتك بالزاوية اللي تختارها، وبصيغة H.265 أو H.264 أو AV1. الاختصار تختاره بنفسك، وفيه أزرار جاهزة للستريم دك.
+- **الإعادة الفورية**: يحتفظ بآخر دقائق من اللعب ويحفظها لما تقول كلمتك، أو تضغط اختصار، أو زر بالستريم دك. والكلمة يعرفها البرنامج على جهازك بدون إنترنت.
+- **المكتبة والاستوديو**: كل مقاطعك بمكان واحد، وقص سريع بدون ما تنقص الجودة، واستوديو بنافذة لحاله: قص وسرعة وانتقالات ونصوص متحركة وأكثر من 200 ملصق ومؤثرات صوتية وموسيقى تنزل لما تتكلم، وحذف الفراغات، وترجمة كلامك من المايك (أداة Whisper تنزل مرة وحدة وتشتغل بدون إنترنت)، وتكبير يتبع الماوس، ونسخة طولية 9:16، وصورة غلاف. والحفظ على كرت الشاشة لليوتيوب أو التيك توك أو الدسكورد.
 - **ألوان الشاشة**: السطوع والتباين والجاما والتشبع الرقمي مثل لوحة تحكم NVIDIA، تحفظها بروفايلات وتتنقل بينها من البرنامج أو جنب الساعة أو من الستريم دك. ويقدر يسحب البروفايلات الموجودة عندك في إدارة الألوان بالويندوز.
 - **التنظيف والرام**: الملفات المؤقتة وتحديثات الويندوز القديمة والكاش، وتفضية الرام مثل برنامج ISLC.
-- **الشبكة**: فحص البنج والتذبذب والـ DNS، وإصلاحات بضغطة تقدر ترجع عنها، واختبار سرعة.
-- **تحسين الجهاز والحماية**: يقترح برامج وخدمات توقفها من التشغيل مع الويندوز (مع رجوع)، وفحص أمان بتقرير. والتنبيهات اللي تعرفها تقدر تتجاهلها عشان ما ترجع تطلع.
+- **الشبكة**: فحص البنج والتذبذب والـ DNS، وإصلاحات بضغطة تقدر ترجع عنها، واختبار سرعة، ومراقبة الخط تقول لك إذا التقطيع من شبكة البيت ولا من شركة الإنترنت.
+- **قبل الستريم**: فحص قبل البث، وتنبيه لما ينزل تعريف NVIDIA جديد، وصيانة تلقائية بتقرير، وإصلاح ملفات ويندوز (DISM و SFC)، وعمر الهارديسكات وسرعة الرام (XMP/EXPO) والحرارة وهو مرتاح ووقت الضغط.
+- **تحسين الجهاز والحماية**: يقترح برامج وخدمات توقفها من التشغيل مع الويندوز (مع رجوع)، وفحص أمان بتقرير. والتنبيهات اللي تعرفها تقدر تتجاهلها عشان ما ترجع تطلع. وتقدر تفحص أي ملف بـ Windows Defender مع توقيعه وبصمته لـ VirusTotal.
 - **تحديث البرامج**: يحدّث برامجك بهدوء عن طريق winget.
 - **يحدّث نفسه**: يعلمك لما تنزل نسخة جديدة، ويثبّتها بضغطة وحدة.
 - **لغتين**: العربي والإنجليزي.
@@ -108,7 +114,7 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 - عشان النافذة العائمة تطلع فوق اللعبة، خل وضع العرض في اللعبة **Borderless** أو **Windowed Fullscreen**.
 - بعض برامج الحماية ممكن تحذّر من البرنامج لأنه جديد ومب موقّع، ولأنه يوقف برامج ويثبّت تعريف الحرارة. الكود كامل موجود هني وأي أحد يقدر يشيّك عليه.
 - البرنامج ما يدخل داخل الألعاب، وما يقرا ولا يغيّر ذاكرة اللعبة أو ملفاتها. ويصوّر الشاشة بنفس طريقة OBS.
-- ما فيه حساب ولا إعلانات ولا جمع بيانات. صفحة الشبكة بس تتصل بـ Cloudflare (اختبار السرعة) و ipinfo.io (عشان تعرض اسم شركة الإنترنت). والبرنامج يشيّك على GitHub مرتين باليوم إذا فيه نسخة جديدة، وتقدر تطفي هالشي من صفحة «عني».
+- ما فيه حساب ولا إعلانات ولا جمع بيانات. صفحة الشبكة بس تتصل بـ Cloudflare (اختبار السرعة) و ipinfo.io (عشان تعرض اسم شركة الإنترنت). والبرنامج يشيّك على GitHub مرتين باليوم إذا فيه نسخة جديدة (تقدر تطفيها من صفحة «تحديث»)، وعلى موقع NVIDIA مرة باليوم إذا فيه تعريف جديد. والترجمة تنزّل أداة Whisper من GitHub ونموذجها من Hugging Face أول مرة تستخدمها.
 - الإعدادات والسجل والأدوات محفوظة في `%APPDATA%\SmileBooster`.
 
 </div>
@@ -144,14 +150,18 @@ Output: `dist/SmileBoosterSetup.exe` (the installer) and `dist/SmileBooster.exe`
 
 Tests: `go test ./...` (with `GOFLAGS=-mod=mod GOPROXY=off`).
 
-Stream Deck and shortcuts: `SmileBooster.exe --color "Profile name"`, `--color normal`, `--color next`, `--rec toggle`, `--rec marker`.
+Stream Deck and shortcuts: `SmileBooster.exe --color "Profile name"`, `--color normal`, `--color next`, `--rec toggle`, `--rec marker`, `--rec replay` (save the instant replay). The studio opens with `--studio "clip.mp4"` (add `--trim` for the quick trim).
 
 ```
 cmd/smilebooster  the program
 cmd/setup         the installer (program, PawnIO, FFmpeg, logo)
 internal/booster  game mode, game detection, pause/resume, cleaning
 internal/sensors  temperatures (PawnIO, NVML, D3DKMT) and load
-internal/recorder recording (ddagrab + hardware encoders, WASAPI audio tracks)
+internal/recorder recording (ddagrab + hardware encoders, WASAPI audio tracks), instant replay, webcam, mouse trail
+internal/studio   the clip studio: project, FFmpeg export (zoom, transitions, overlays, captions, 9:16), local media server, Whisper
+internal/voice    the offline word spotter for instant replay (MFCC + DTW)
+internal/maint    scheduled maintenance
+internal/nvdriver NVIDIA driver check
 internal/pctools  network check and fixes, speed test, PC optimizer, protection scan
 internal/display  screen colours: gamma ramps, NVIDIA vibrance, ICC profiles (Color Management)
 internal/hotkey   recording shortcuts

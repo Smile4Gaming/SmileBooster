@@ -1,0 +1,455 @@
+package studio
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"strconv"
+	"strings"
+)
+
+// xfadeName maps the transitions offered in the studio to FFmpeg's xfade.
+var xfadeName = map[string]string{
+	"fade": "fade", "fadeblack": "fadeblack", "whip": "smoothleft", "zoom": "zoomin",
+	"glitch": "pixelize", "dissolve": "dissolve", "slide": "slideleft",
+}
+
+// OverlayMedia is what the page drew for one overlay.
+type OverlayMedia struct {
+	ID   string
+	List string // concat list of drawn frames (PNG), times from the overlay's start
+	GIF  string // or an animated picture the owner added
+	W, H int    // size of the frames in pixels
+}
+
+// ExportOpts are the choices for one export.
+type ExportOpts struct {
+	OW, OH      int // final size
+	FPS         int
+	Encoder     string // e.g. h264_nvenc
+	NoB         bool
+	Quality     string  // high | balanced | small
+	TargetMB    float64 // fit under this size (Discord); 0 = by quality
+	HWDecode    bool    // decode on the graphics card
+	Overlays    []OverlayMedia
+	CaptionList string // concat list of caption pictures (OW x CaptionH), from 0
+	CaptionY    int
+	GraphFile   string // the filter graph is written here (too long for a command line)
+	GraphFlag   string // "-/filter_complex" (FFmpeg 7+) or "-filter_complex_script"
+	Out         string
+	VideoArgs   func(enc, q string, fps, h int, noB bool) []string
+}
+
+func f3(v float64) string { return strconv.FormatFloat(v, 'f', 3, 64) }
+
+// atempo changes speed without changing pitch (each step 0.5 .. 2).
+func atempo(s float64) string {
+	var parts []string
+	for s > 2.0001 {
+		parts = append(parts, "atempo=2")
+		s /= 2
+	}
+	for s < 0.4999 {
+		parts = append(parts, "atempo=0.5")
+		s /= 0.5
+	}
+	if math.Abs(s-1) > 0.001 {
+		parts = append(parts, "atempo="+f3(s))
+	}
+	return strings.Join(parts, ",")
+}
+
+func even(v float64) int { return int(math.Round(v/2)) * 2 }
+
+// ErrNothing means there is nothing left to export.
+var ErrNothing = errors.New("nothing to export")
+
+// BuildExport writes the filter graph to o.GraphFile and returns FFmpeg's
+// arguments. Video: decoded (on the graphics card when asked), zoom, pieces
+// with speed and transitions, 9:16, size, overlays, captions; encoded with
+// the chosen (graphics card) encoder. Sound: each source with its volume and
+// mutes, music ducked under the mic, sound effects, then a limiter.
+func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
+	p.Normalize()
+	n := len(p.Segments)
+	if n == 0 {
+		return nil, ErrNothing
+	}
+	fps := o.FPS
+	if fps <= 0 {
+		fps = p.FPS
+	}
+	var g []string
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"}
+	if o.HWDecode {
+		args = append(args, "-hwaccel", "auto")
+	}
+	args = append(args, "-i", p.Source)
+	nextIn := 1
+
+	// ---- video: zoom, then the pieces
+	src := fmt.Sprintf("[0:v]setpts=PTS-STARTPTS,fps=%d", p.FPS)
+	if z := PerspectiveFilter(zoom, p.FPS); z != "" {
+		src += "," + z
+	}
+	vIn := []string{}
+	if n == 1 {
+		src += "[sv0]"
+		vIn = append(vIn, "[sv0]")
+	} else {
+		src += fmt.Sprintf(",split=%d", n)
+		for i := 0; i < n; i++ {
+			src += fmt.Sprintf("[sv%d]", i)
+			vIn = append(vIn, fmt.Sprintf("[sv%d]", i))
+		}
+	}
+	g = append(g, src)
+	for i, s := range p.Segments {
+		g = append(g, fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d,format=yuv420p[v%d]",
+			vIn[i], f3(s.In), f3(s.Out), f3(s.Speed), fps, i))
+	}
+	vj := joinPieces(&g, p, "v", "", false)
+
+	// ---- picture size / 9:16
+	vb := "[vb]"
+	switch {
+	case p.Vertical.On:
+		g = append(g, verticalFilter(p, vj, o.OW, o.OH)+vb)
+	case o.OW != p.Width || o.OH != p.Height:
+		g = append(g, fmt.Sprintf("%sscale=%d:%d:flags=bicubic,setsar=1%s", vj, o.OW, o.OH, vb))
+	default:
+		g = append(g, vj+"null"+vb)
+	}
+
+	// ---- overlays
+	cur := vb
+	byID := map[string]OverlayMedia{}
+	for _, m := range o.Overlays {
+		byID[m.ID] = m
+	}
+	for j, ov := range p.Overlays {
+		m, ok := byID[ov.ID]
+		if !ok || (m.List == "" && m.GIF == "") {
+			continue
+		}
+		in := nextIn
+		nextIn++
+		chain := ""
+		if m.GIF != "" {
+			args = append(args, "-ignore_loop", "0", "-i", m.GIF)
+			chain = fmt.Sprintf("[%d:v]scale=%d:-2,format=rgba,setpts=PTS-STARTPTS+%s/TB", in, even(ov.W*float64(o.OW)), f3(ov.Start))
+		} else {
+			args = append(args, "-f", "concat", "-safe", "0", "-i", m.List)
+			chain = fmt.Sprintf("[%d:v]format=rgba,setpts=PTS-STARTPTS+%s/TB", in, f3(ov.Start))
+		}
+		d := animDur(ov)
+		if ov.In == "fade" || (m.GIF != "" && ov.In == "pop") {
+			chain += fmt.Sprintf(",fade=t=in:st=%s:d=%s:alpha=1", f3(ov.Start), f3(d))
+		}
+		if ov.Out == "fade" || (m.GIF != "" && ov.Out == "pop") {
+			chain += fmt.Sprintf(",fade=t=out:st=%s:d=%s:alpha=1", f3(ov.End-d), f3(d))
+		}
+		lbl := fmt.Sprintf("[ov%d]", j)
+		g = append(g, chain+lbl)
+		cx, cy := ov.X*float64(o.OW), ov.Y*float64(o.OH)
+		x := fmt.Sprintf("%s-overlay_w/2", f3(cx))
+		y := fmt.Sprintf("%s-overlay_h/2", f3(cy))
+		x, y = slideExpr(ov, x, y, float64(o.OW), float64(o.OH), d)
+		next := fmt.Sprintf("[vo%d]", j)
+		g = append(g, fmt.Sprintf("%s%soverlay=x='%s':y='%s':eval=frame:eof_action=pass:enable='between(t,%s,%s)'%s",
+			cur, lbl, x, y, f3(ov.Start), f3(ov.End), next))
+		cur = next
+	}
+	if o.CaptionList != "" && p.Captions.On && len(p.Captions.Lines) > 0 {
+		in := nextIn
+		nextIn++
+		args = append(args, "-f", "concat", "-safe", "0", "-i", o.CaptionList)
+		g = append(g, fmt.Sprintf("[%d:v]format=rgba,setpts=PTS-STARTPTS[capv]", in))
+		g = append(g, fmt.Sprintf("%s[capv]overlay=x=0:y=%d:eof_action=pass[vcap]", cur, o.CaptionY))
+		cur = "[vcap]"
+	}
+	g = append(g, cur+"format=yuv420p[vout]")
+
+	// ---- sound: every source through the pieces
+	var voice []string
+	mic := p.MicTrack()
+	micOut := ""
+	for k, t := range p.Tracks {
+		if t.Mute || t.Volume == 0 {
+			if k == mic {
+				mic = -1
+			}
+			continue
+		}
+		head := fmt.Sprintf("[0:a:%d]asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo", t.Stream)
+		if n > 1 {
+			head += fmt.Sprintf(",asplit=%d", n)
+			for i := 0; i < n; i++ {
+				head += fmt.Sprintf("[t%dr%d]", k, i)
+			}
+		} else {
+			head += fmt.Sprintf("[t%dr0]", k)
+		}
+		g = append(g, head)
+		for i, s := range p.Segments {
+			vol := float64(t.Volume) / 100
+			for _, m := range s.Mute {
+				if m == k {
+					vol = 0
+				}
+			}
+			chain := fmt.Sprintf("[t%dr%d]atrim=start=%s:end=%s,asetpts=PTS-STARTPTS", k, i, f3(s.In), f3(s.Out))
+			if a := atempo(s.Speed); a != "" {
+				chain += "," + a
+			}
+			chain += fmt.Sprintf(",volume=%s[t%da%d]", f3(vol), k, i)
+			g = append(g, chain)
+		}
+		out := joinPieces(&g, p, fmt.Sprintf("t%da", k), "", true)
+		if k == mic && (p.Duck > 0) && hasMusic(p) {
+			g = append(g, fmt.Sprintf("%sasplit=2[mic%d][micsc]", out, k))
+			out = fmt.Sprintf("[mic%d]", k)
+			micOut = "[micsc]"
+		}
+		voice = append(voice, out)
+	}
+	dur := p.OutDuration()
+	if len(voice) == 0 {
+		g = append(g, fmt.Sprintf("anullsrc=r=48000:cl=stereo,atrim=duration=%s[voice]", f3(dur)))
+	} else if len(voice) == 1 {
+		g = append(g, voice[0]+"anull[voice]")
+	} else {
+		g = append(g, strings.Join(voice, "")+fmt.Sprintf("amix=inputs=%d:normalize=0:duration=longest:dropout_transition=0[voice]", len(voice)))
+	}
+
+	// ---- music and sound effects
+	var music, sfx []string
+	for j, a := range p.Audio {
+		in := nextIn
+		nextIn++
+		args = append(args, "-i", a.File)
+		c := fmt.Sprintf("[%d:a]atrim=start=%s:duration=%s,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=%s",
+			in, f3(a.In), f3(a.Len), f3(float64(a.Volume)/100))
+		if a.FadeIn > 0 {
+			c += ",afade=t=in:d=" + f3(a.FadeIn)
+		}
+		if a.FadeOut > 0 {
+			c += fmt.Sprintf(",afade=t=out:st=%s:d=%s", f3(a.Len-a.FadeOut), f3(a.FadeOut))
+		}
+		ms := int(math.Round(a.Start * 1000))
+		c += fmt.Sprintf(",adelay=delays=%d:all=1,apad=whole_dur=%s", ms, f3(dur))
+		lbl := fmt.Sprintf("[au%d]", j)
+		g = append(g, c+lbl)
+		if a.Kind == "music" {
+			music = append(music, lbl)
+		} else {
+			sfx = append(sfx, lbl)
+		}
+	}
+	mixIn := []string{"[voice]"}
+	if len(music) > 0 {
+		bus := "[music]"
+		if len(music) == 1 {
+			g = append(g, music[0]+"anull"+bus)
+		} else {
+			g = append(g, strings.Join(music, "")+fmt.Sprintf("amix=inputs=%d:normalize=0:duration=longest%s", len(music), bus))
+		}
+		if micOut != "" {
+			// strong compression keyed by the mic; "mix" sets how far it goes down
+			g = append(g, fmt.Sprintf("%s%ssidechaincompress=threshold=0.02:ratio=20:attack=30:release=450:mix=%s[musicd]",
+				bus, micOut, f3(float64(p.Duck)/100)))
+			bus = "[musicd]"
+		}
+		mixIn = append(mixIn, bus)
+	}
+	mixIn = append(mixIn, sfx...)
+	if len(mixIn) == 1 {
+		g = append(g, "[voice]alimiter=limit=0.97:level=0[aout]")
+	} else {
+		g = append(g, strings.Join(mixIn, "")+fmt.Sprintf("amix=inputs=%d:normalize=0:duration=first:dropout_transition=0,alimiter=limit=0.97:level=0[aout]", len(mixIn)))
+	}
+
+	graph := strings.Join(g, ";\n")
+	if err := os.WriteFile(o.GraphFile, []byte(graph), 0o644); err != nil {
+		return nil, err
+	}
+	flag := o.GraphFlag
+	if flag == "" {
+		flag = "-/filter_complex"
+	}
+	args = append(args, flag, o.GraphFile, "-map", "[vout]", "-map", "[aout]")
+	args = append(args, encodeArgs(o, dur)...)
+	args = append(args, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", o.Out)
+	return args, nil
+}
+
+func hasMusic(p *Project) bool {
+	for _, a := range p.Audio {
+		if a.Kind == "music" {
+			return true
+		}
+	}
+	return false
+}
+
+// animDur is how long an overlay takes to come in or go out.
+func animDur(o Overlay) float64 { return math.Min(0.35, (o.End-o.Start)/3) }
+
+// slideExpr moves an overlay in from (or out to) one side.
+func slideExpr(o Overlay, x, y string, ow, oh, d float64) (string, string) {
+	off := func(kind string) (dx, dy float64) {
+		switch kind {
+		case "slide-left": // comes from the right, moving left
+			return ow * 0.3, 0
+		case "slide-right":
+			return -ow * 0.3, 0
+		case "slide-up":
+			return 0, oh * 0.3
+		case "slide-down":
+			return 0, -oh * 0.3
+		}
+		return 0, 0
+	}
+	ix, iy := off(o.In)
+	ox, oy := off(o.Out)
+	ox, oy = -ox, -oy // goes out the way it is heading
+	pin := fmt.Sprintf("pow(1-min(1,max(0,(t-%s)/%s)),2)", f3(o.Start), f3(d))
+	pout := fmt.Sprintf("pow(min(1,max(0,(t-%s)/%s)),2)", f3(o.End-d), f3(d))
+	if ix != 0 || ox != 0 {
+		x += fmt.Sprintf("+%s*%s+%s*%s", f3(ix), pin, f3(ox), pout)
+	}
+	if iy != 0 || oy != 0 {
+		y += fmt.Sprintf("+%s*%s+%s*%s", f3(iy), pin, f3(oy), pout)
+	}
+	return x, y
+}
+
+// joinPieces joins the labelled pieces [<pfx>0], [<pfx>1] ... in order: runs
+// without a transition are concatenated, transitions cross-fade. Returns the
+// label of the result.
+func joinPieces(g *[]string, p *Project, pfx, _ string, audio bool) string {
+	n := len(p.Segments)
+	lbl := func(i int) string { return fmt.Sprintf("[%s%d]", pfx, i) }
+	// xfade wants both sides in the same time base: concat changes it, so
+	// every block is put back on the frame grid
+	tb := map[bool]string{true: "anull", false: "settb=AVTB"}[audio]
+	cat := func(ins []string, out string) {
+		if len(ins) == 1 {
+			*g = append(*g, ins[0]+tb+out)
+			return
+		}
+		v, a := 1, 0
+		if audio {
+			v, a = 0, 1
+		}
+		*g = append(*g, strings.Join(ins, "")+fmt.Sprintf("concat=n=%d:v=%d:a=%d,%s", len(ins), v, a, tb)+out)
+	}
+	// blocks of pieces joined by plain cuts
+	var blocks [][]int
+	for i := 0; i < n; i++ {
+		if i == 0 || p.Segments[i].Trans != nil {
+			blocks = append(blocks, []int{i})
+		} else {
+			blocks[len(blocks)-1] = append(blocks[len(blocks)-1], i)
+		}
+	}
+	durs := make([]float64, len(blocks))
+	outs := make([]string, len(blocks))
+	for b, ids := range blocks {
+		var ins []string
+		for _, i := range ids {
+			ins = append(ins, lbl(i))
+			durs[b] += p.Segments[i].Dur()
+		}
+		outs[b] = fmt.Sprintf("[%sb%d]", pfx, b)
+		cat(ins, outs[b])
+	}
+	cur, curDur := outs[0], durs[0]
+	for b := 1; b < len(blocks); b++ {
+		t := p.Segments[blocks[b][0]].Trans
+		next := fmt.Sprintf("[%sx%d]", pfx, b)
+		if audio {
+			*g = append(*g, fmt.Sprintf("%s%sacrossfade=d=%s:c1=tri:c2=tri%s", cur, outs[b], f3(t.Dur), next))
+		} else {
+			*g = append(*g, fmt.Sprintf("%s%sxfade=transition=%s:duration=%s:offset=%s%s",
+				cur, outs[b], xfadeName[t.Type], f3(t.Dur), f3(curDur-t.Dur), next))
+		}
+		curDur += durs[b] - t.Dur
+		cur = next
+	}
+	return cur
+}
+
+// verticalFilter makes the 9:16 picture from the joined video.
+func verticalFilter(p *Project, in string, ow, oh int) string {
+	sw, sh := p.Width, p.Height
+	game := p.Vertical.Game
+	if game == nil {
+		game = &Rect{X: sw / 4, Y: 0, W: sw / 2, H: sh}
+	}
+	gcx, gcy := float64(game.X)+float64(game.W)/2, float64(game.Y)+float64(game.H)/2
+	// a crop of the source with the given aspect, around the game's centre
+	cropAround := func(aspect float64) string {
+		h := float64(sh)
+		w := h * aspect
+		if w > float64(sw) {
+			w = float64(sw)
+			h = w / aspect
+		}
+		x := math.Min(math.Max(gcx-w/2, 0), float64(sw)-w)
+		y := math.Min(math.Max(gcy-h/2, 0), float64(sh)-h)
+		return fmt.Sprintf("crop=%d:%d:%d:%d", even(w), even(h), even(x), even(y))
+	}
+	switch p.Vertical.Layout {
+	case "split":
+		c := p.Vertical.Cam
+		camH := even(math.Min(float64(ow)*float64(c.H)/float64(c.W), float64(oh)*0.42))
+		gameH := oh - camH
+		return fmt.Sprintf("%ssplit=2[vc1][vc2];[vc1]crop=%d:%d:%d:%d,scale=%d:%d,setsar=1[vtop];[vc2]%s,scale=%d:%d,setsar=1[vbot];[vtop][vbot]vstack=inputs=2",
+			in, c.W, c.H, c.X, c.Y, ow, camH, cropAround(float64(ow)/float64(gameH)), ow, gameH)
+	case "crop":
+		return fmt.Sprintf("%s%s,scale=%d:%d,setsar=1", in, cropAround(float64(ow)/float64(oh)), ow, oh)
+	}
+	// blur: the whole picture in the middle, a blurred copy behind it
+	fgH := even(float64(ow) * float64(sh) / float64(sw))
+	return fmt.Sprintf("%ssplit=2[vb1][vb2];[vb1]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=24:2,eq=brightness=-0.08,setsar=1[vbg];[vb2]scale=%d:%d,setsar=1[vfg];[vbg][vfg]overlay=(W-w)/2:(H-h)/2",
+		in, ow, oh, ow, oh, ow, fgH)
+}
+
+// encodeArgs are the video encoder options: by quality, or fitted to a size.
+func encodeArgs(o ExportOpts, dur float64) []string {
+	var a []string
+	if o.TargetMB > 0 && dur > 0 {
+		kbps := int(o.TargetMB*8*1024*0.92/dur) - 160 // room for the sound and the file itself
+		kbps = max(kbps, 250)
+		a = []string{"-c:v", o.Encoder, "-b:v", fmt.Sprintf("%dk", kbps), "-maxrate", fmt.Sprintf("%dk", kbps*13/10), "-bufsize", fmt.Sprintf("%dk", kbps*2)}
+		if strings.HasSuffix(o.Encoder, "_nvenc") {
+			a = append(a, "-preset", "p6", "-rc", "vbr", "-multipass", "fullres")
+		}
+		a = append(a, "-g", strconv.Itoa(o.FPS*2))
+	} else if o.VideoArgs != nil {
+		a = o.VideoArgs(o.Encoder, o.Quality, o.FPS, o.OH, o.NoB)
+	} else {
+		a = []string{"-c:v", o.Encoder}
+	}
+	if strings.HasPrefix(o.Encoder, "hevc") {
+		a = append(a, "-tag:v", "hvc1")
+	}
+	return append(a, "-r", strconv.Itoa(o.FPS))
+}
+
+// ConcatList writes an FFmpeg concat list: each picture shown for its time.
+// The last picture is listed twice (FFmpeg ignores the last duration).
+func ConcatList(path string, files []string, durs []float64) error {
+	var b strings.Builder
+	b.WriteString("ffconcat version 1.0\n")
+	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+	for i, f := range files {
+		fmt.Fprintf(&b, "file %s\nduration %s\n", q(f), strconv.FormatFloat(durs[i], 'f', 4, 64))
+	}
+	if len(files) > 0 {
+		fmt.Fprintf(&b, "file %s\n", q(files[len(files)-1]))
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o644)
+}

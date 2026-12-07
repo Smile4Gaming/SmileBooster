@@ -62,6 +62,7 @@ type Controller struct {
 	prevScheme     string
 	lastPurge      time.Time
 	boosted        map[uint32]bool
+	lowered        map[uint32]bool // background apps we moved to below-normal priority
 	since          time.Time
 	freedMB        float64
 	failed         []string
@@ -182,6 +183,52 @@ func (c *Controller) suspendSelected(snap proc.Snapshot) (int, []string) {
 	return c.Suspender.SuspendNames(names, c.exclusions(snap), snap)
 }
 
+// keepPriority are apps whose speed matters during a stream: never lowered.
+var keepPriority = map[string]bool{
+	"obs64.exe": true, "obs32.exe": true, "obs.exe": true, "streamlabs obs.exe": true, "streamlabs desktop.exe": true,
+	"discord.exe": true, "streamdeck.exe": true, "goxlr app.exe": true, "goxlrapp.exe": true, "tc-helicon goxlr app.exe": true,
+	"smilebooster.exe": true, "ffmpeg.exe": true, "msi.centralserver.exe": true, "msi center.exe": true, "nvidia app.exe": true,
+	"nvcontainer.exe": true, "explorer.exe": true, "voicemeeter.exe": true, "voicemeeterpro.exe": true, "voicemeeter8x64.exe": true,
+}
+
+// lowerBackground gives the programs open beside the game a lower priority,
+// so Windows hands the game the processor first. They keep running (unlike
+// freezing) and go back to normal when the game closes. The game itself and
+// streaming apps are never touched.
+func (c *Controller) lowerBackground(snap proc.Snapshot) {
+	if !c.store.Get().BackgroundLowPriority || c.plat.VisibleWindowPIDs == nil {
+		return
+	}
+	if c.lowered == nil {
+		c.lowered = map[uint32]bool{}
+	}
+	windowed := c.plat.VisibleWindowPIDs()
+	n := 0
+	for _, p := range snap {
+		if !windowed[p.PID] || c.games[p.PID] != "" || keepPriority[p.Name] || IsProtected(p.Name) || p.PID == proc.Self() || c.lowered[p.PID] {
+			continue
+		}
+		isGame := false
+		for _, g := range c.games {
+			isGame = isGame || g == p.Name
+		}
+		if !isGame && proc.LowerIfNormal(p.PID) {
+			c.lowered[p.PID] = true
+			n++
+		}
+	}
+	if n > 0 {
+		config.Logf(i18n.T("أولوية أقل لـ %d برنامج بالخلفية عشان اللعبة تاخذ المعالج أول"), n)
+	}
+}
+
+func (c *Controller) restoreBackground() {
+	for pid := range c.lowered {
+		proc.RestoreIfLowered(pid)
+	}
+	c.lowered = map[uint32]bool{}
+}
+
 func (c *Controller) boostPriority() {
 	if !c.store.Get().GamePriorityHigh {
 		return
@@ -263,6 +310,7 @@ func (c *Controller) activateLocked(games map[uint32]string, manual bool, snap p
 		}
 	}
 	c.boostPriority()
+	c.lowerBackground(snap)
 	return c.stateLocked(), true
 }
 
@@ -282,6 +330,7 @@ func (c *Controller) deactivateLocked() (State, bool) {
 		return c.stateLocked(), false
 	}
 	resumed := c.Suspender.ResumeAll()
+	c.restoreBackground()
 	if c.prevScheme != "" && c.plat.PowerSet != nil {
 		c.plat.PowerSet(c.prevScheme)
 		config.Logf("%s", i18n.T("خطة الطاقة رجعت مثل ما كانت"))

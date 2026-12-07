@@ -1,0 +1,1040 @@
+//go:build windows
+
+package studio
+
+import (
+	"context"
+	"crypto/sha1"
+	_ "embed"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	webview2 "github.com/jchv/go-webview2"
+
+	"gamebooster/internal/config"
+	"gamebooster/internal/i18n"
+	"gamebooster/internal/recorder"
+	"gamebooster/internal/ui"
+	"gamebooster/internal/w32"
+	"gamebooster/internal/winsys"
+)
+
+var (
+	//go:embed web/studio.html
+	pageHTML string
+	//go:embed web/studio.css
+	pageCSS string
+	//go:embed web/studio.js
+	pageJS string
+	//go:embed web/stickers.js
+	stickersJS string
+	//go:embed web/logo.png
+	logoPNG []byte
+	//go:embed web/tektur.ttf
+	fontTTF []byte
+)
+
+// app is one studio window (its own process, so a heavy export never slows the
+// main program and a crash here can't take it down).
+type app struct {
+	wv       webview2.WebView
+	srv      *Server
+	dataDir  string
+	store    *config.Store
+	lib      *recorder.Library
+	clip     recorder.Clip
+	info     Info
+	probe    Probe
+	cache    string
+	draft    string
+	trimMode bool
+	trail    *Trail
+
+	mu      sync.Mutex
+	proj    *Project
+	jobs    map[string]string // job -> folder
+	cancel  context.CancelFunc
+	busy    atomic.Bool
+	frameMu sync.Mutex
+	quit    atomic.Bool
+}
+
+// Run opens the studio for a clip and returns when its window is closed.
+func Run(file string, trim bool) {
+	a := &app{dataDir: config.Dir(), trimMode: trim, jobs: map[string]string{}}
+	a.store = config.Open(filepath.Join(a.dataDir, "settings.json"), config.Defaults(false))
+	i18n.SetLang(a.store.Get().Lang)
+	a.lib = recorder.NewLibrary(a.dataDir)
+	if c, ok := a.lib.Get(file); ok {
+		a.clip = c
+	} else {
+		a.clip = recorder.Clip{File: file, Title: strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))}
+	}
+	if _, err := os.Stat(file); err != nil || !recorder.EngineReady() {
+		w32.MessageBox(0, i18n.T("ما قدرنا نفتح المقطع. يمكن انحذف أو انتقل، أو محرّك الفيديو ناقص."), config.AppTitle, w32.MB_OK|w32.MB_ICONWARNING)
+		return
+	}
+	log, _ := recorder.RunFFmpeg(context.Background(), []string{"-hide_banner", "-i", file}, nil)
+	a.probe = ParseProbe(log)
+	a.info = Info{File: file, Duration: a.probe.Duration, Width: a.probe.Width, Height: a.probe.Height, FPS: a.probe.FPS}
+	if a.info.Duration <= 0 {
+		a.info.Duration = a.clip.Duration
+	}
+	if a.clip.FPS > 0 {
+		a.info.FPS = a.clip.FPS
+	}
+	for i, t := range a.probe.Audio {
+		switch {
+		case i < len(a.clip.Tracks) && len(a.clip.Tracks) == len(a.probe.Audio):
+			t = a.clip.Tracks[i]
+		case t == "":
+			t = fmt.Sprintf(i18n.T("تراك %d"), i+1)
+		}
+		a.info.Tracks = append(a.info.Tracks, t)
+	}
+	if len(a.clip.Kinds) == len(a.info.Tracks) {
+		a.info.Kinds = a.clip.Kinds
+	}
+	if c := a.clip.Cam; c != nil {
+		a.info.Cam = &Rect{X: c.X, Y: c.Y, W: c.W, H: c.H}
+	}
+	a.loadTrail()
+	a.cache = cacheDir(a.dataDir, file)
+	_ = os.MkdirAll(a.cache, 0o755)
+	go cleanCaches(filepath.Dir(a.cache), a.cache)
+	a.draft = DraftPath(a.dataDir, file)
+	if p, err := Load(a.draft, a.info); err == nil {
+		a.proj = p
+	} else {
+		a.proj = New(a.info)
+	}
+
+	srv, err := NewServer()
+	if err != nil {
+		w32.MessageBox(0, i18n.T("ما قدرنا نشغّل الاستوديو."), config.AppTitle, w32.MB_OK|w32.MB_ICONERROR)
+		return
+	}
+	a.srv = srv
+	defer srv.Close()
+	srv.Page = a.page
+	srv.UpDir = func(job string) string { a.mu.Lock(); defer a.mu.Unlock(); return a.jobs[job] }
+	srv.Frame = a.frame
+	srv.Add("src", file)
+
+	scale := 1.0
+	if p := w32.User32.NewProc("GetDpiForSystem"); p.Find() == nil {
+		if d, _, _ := p.Call(); d > 0 {
+			scale = float64(d) / 96
+		}
+	}
+	sw, _, _ := w32.GetSystemMetrics.Call(0)
+	sh, _, _ := w32.GetSystemMetrics.Call(1)
+	title := i18n.T("الاستوديو") + " — " + a.clip.Title
+	if trim {
+		title = i18n.T("قص سريع") + " — " + a.clip.Title
+	}
+	a.wv = webview2.NewWithOptions(webview2.WebViewOptions{
+		DataPath:  filepath.Join(localAppData(), config.AppName, "WebView2-Studio"),
+		AutoFocus: true,
+		WindowOptions: webview2.WindowOptions{
+			Title: title, Width: uint(min(int(1480*scale), int(float64(sw)*0.95))),
+			Height: uint(min(int(920*scale), int(float64(sh)*0.92))), IconId: 2, Center: true,
+		},
+	})
+	if a.wv == nil {
+		w32.MessageBox(0, i18n.T("تعذر تشغيل واجهة البرنامج (WebView2)."), config.AppTitle, w32.MB_OK|w32.MB_ICONERROR)
+		return
+	}
+	a.wv.SetSize(min(int(1100*scale), int(float64(sw)*0.95)), min(int(700*scale), int(float64(sh)*0.92)), webview2.HintMin)
+	a.bind()
+	a.wv.Navigate(srv.Base())
+	a.wv.Run()
+	a.quit.Store(true)
+	a.mu.Lock()
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.mu.Unlock()
+}
+
+func localAppData() string {
+	if v := os.Getenv("LOCALAPPDATA"); v != "" {
+		return v
+	}
+	return config.Dir()
+}
+
+func cacheDir(dataDir, file string) string {
+	key := strings.ToLower(file)
+	if st, err := os.Stat(file); err == nil {
+		key += fmt.Sprintf("|%d|%d", st.Size(), st.ModTime().Unix())
+	}
+	h := sha1.Sum([]byte(key))
+	return filepath.Join(dataDir, "studio", "cache", hex.EncodeToString(h[:8]))
+}
+
+// cleanCaches removes work files of clips not opened for two weeks.
+func cleanCaches(root, keep string) {
+	entries, _ := os.ReadDir(root)
+	for _, e := range entries {
+		p := filepath.Join(root, e.Name())
+		if info, err := e.Info(); err == nil && p != keep && time.Since(info.ModTime()) > 14*24*time.Hour {
+			_ = os.RemoveAll(p)
+		}
+	}
+}
+
+// loadTrail reads where the mouse was, in video pixels.
+func (a *app) loadTrail() {
+	if a.clip.Cursor == "" {
+		return
+	}
+	c, err := recorder.LoadCursor(a.clip.Cursor)
+	if err != nil || c.W <= 0 || c.H <= 0 {
+		return
+	}
+	sx, sy := float64(a.info.Width)/float64(c.W), float64(a.info.Height)/float64(c.H)
+	tr := &Trail{W: a.info.Width, H: a.info.Height, T: c.T}
+	for i := range c.T {
+		x, y := c.X[i], c.Y[i]
+		if x >= 0 {
+			x, y = int16(float64(x)*sx), int16(float64(y)*sy)
+		}
+		tr.X, tr.Y = append(tr.X, x), append(tr.Y, y)
+	}
+	a.trail = tr
+}
+
+// page is the studio page in the chosen language.
+func (a *app) page() []byte {
+	html := strings.Replace(pageHTML, "/*LOGO*/", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(logoPNG), 1)
+	css := strings.Replace(pageCSS, "/*FONT*/", "data:font/ttf;base64,"+base64.StdEncoding.EncodeToString(fontTTF), 1)
+	html = strings.Replace(html, "/*CSS*/", css, 1)
+	js := stickersJS + "\n" + pageJS
+	if i18n.English() {
+		html = strings.Replace(html, `<html lang="ar" dir="rtl">`, `<html lang="en" dir="ltr">`, 1)
+		dict := strings.ReplaceAll(string(i18n.DictJSON()), "</", `<\/`)
+		js = "window.I18N = " + dict + ";\n" + js
+	}
+	return []byte(strings.Replace(html, "/*JS*/", js, 1))
+}
+
+func (a *app) emit(name string, data any) {
+	if a.wv == nil || a.quit.Load() {
+		return
+	}
+	b, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
+	n, _ := json.Marshal(name)
+	a.wv.Dispatch(func() { a.wv.Eval("window.stEvent && window.stEvent(" + string(n) + "," + string(b) + ")") })
+}
+
+// ffmpeg runs the engine for a job, reporting progress (0..1) from its
+// -progress output against the expected length.
+func (a *app) ffmpeg(ctx context.Context, args []string, length float64, progress func(float64)) (string, error) {
+	return recorder.RunFFmpeg(ctx, args, func(line string) {
+		if progress == nil || length <= 0 {
+			return
+		}
+		if v, ok := strings.CutPrefix(line, "out_time_us="); ok {
+			if us, err := strconv.ParseFloat(v, 64); err == nil {
+				progress(math.Min(us/1e6/length, 1))
+			}
+		}
+	})
+}
+
+// ---------------------------------------------------------------- media
+
+// prepare makes what the timeline shows: each sound track as its own file
+// (for the preview), its waveform, and a strip of pictures.
+func (a *app) prepare() {
+	a.mu.Lock()
+	tracks := append([]Track(nil), a.proj.Tracks...)
+	a.mu.Unlock()
+	ctx := context.Background()
+	for k, t := range tracks {
+		out := filepath.Join(a.cache, fmt.Sprintf("a%d.m4a", t.Stream))
+		if !fileOK(out) {
+			tmp := out + ".part.m4a"
+			if _, err := a.ffmpeg(ctx, []string{"-hide_banner", "-loglevel", "error", "-y", "-i", a.info.File, "-map", fmt.Sprintf("0:a:%d", t.Stream), "-vn", "-c", "copy", tmp}, 0, nil); err == nil {
+				_ = os.Rename(tmp, out)
+			}
+		}
+		if fileOK(out) {
+			a.emit("st_media", map[string]any{"kind": "audio", "track": k, "url": a.srv.Add(fmt.Sprintf("a%d", t.Stream), out)})
+		}
+	}
+	count := int(math.Min(120, math.Max(12, a.info.Duration/2)))
+	strip := filepath.Join(a.cache, fmt.Sprintf("strip%d.jpg", count))
+	if !fileOK(strip) {
+		_, _ = a.ffmpeg(ctx, []string{"-hide_banner", "-loglevel", "error", "-y", "-hwaccel", "auto", "-i", a.info.File, "-map", "0:v:0",
+			"-vf", fmt.Sprintf("fps=%s,scale=160:90:force_original_aspect_ratio=increase,crop=160:90,tile=%dx1", f3(float64(count)/math.Max(a.info.Duration, 1)), count),
+			"-frames:v", "1", "-q:v", "5", strip}, 0, nil)
+	}
+	if fileOK(strip) {
+		a.emit("st_media", map[string]any{"kind": "strip", "url": a.srv.Add("strip", strip), "count": count})
+	}
+	for k, t := range tracks {
+		if w := a.wave(t.Stream); w != "" {
+			a.emit("st_wave", map[string]any{"track": k, "rate": 50, "data": w})
+		}
+	}
+}
+
+func fileOK(p string) bool { st, err := os.Stat(p); return err == nil && st.Size() > 0 }
+
+// wave is a track's loudness 50 times a second (0..255), as base64.
+func (a *app) wave(stream int) string {
+	raw := filepath.Join(a.cache, fmt.Sprintf("w%d.raw", stream))
+	if !fileOK(raw) {
+		if _, err := a.ffmpeg(context.Background(), []string{"-hide_banner", "-loglevel", "error", "-y", "-i", a.info.File,
+			"-map", fmt.Sprintf("0:a:%d", stream), "-ac", "1", "-ar", "2000", "-f", "s16le", raw}, 0, nil); err != nil {
+			return ""
+		}
+	}
+	f, err := os.Open(raw)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	var out []byte
+	buf := make([]int16, 40)
+	for {
+		if err := binary.Read(f, binary.LittleEndian, buf); err != nil {
+			break
+		}
+		peak := 0.0
+		for _, v := range buf {
+			peak = math.Max(peak, math.Abs(float64(v))/32768)
+		}
+		out = append(out, byte(math.Min(255, math.Sqrt(peak)*255)))
+	}
+	return base64.StdEncoding.EncodeToString(out)
+}
+
+// frame is a full-size picture of the clip at t (for the cover maker).
+func (a *app) frame(t float64) (string, error) {
+	a.frameMu.Lock()
+	defer a.frameMu.Unlock()
+	out := filepath.Join(a.cache, "frame.jpg")
+	_, err := a.ffmpeg(context.Background(), []string{"-hide_banner", "-loglevel", "error", "-y", "-ss", f3(math.Max(t, 0)), "-i", a.info.File,
+		"-frames:v", "1", "-q:v", "2", out}, 0, nil)
+	return out, err
+}
+
+// proxy makes a light H.264 copy for a smooth preview when the window can't
+// play the clip's own format (HEVC without Windows' codec, for example).
+func (a *app) proxy() {
+	out := filepath.Join(a.cache, "proxy.mp4")
+	if fileOK(out) {
+		a.emit("st_proxy", map[string]any{"url": a.srv.Add("proxy", out)})
+		return
+	}
+	enc, _, err := recorder.PickEncoder("h264")
+	if err != nil {
+		enc = "h264_mf"
+	}
+	tmp := filepath.Join(a.cache, "proxy.part.mp4")
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y", "-hwaccel", "auto", "-i", a.info.File,
+		"-map", "0:v:0", "-an", "-vf", "scale=-2:720", "-c:v", enc}
+	if strings.HasSuffix(enc, "_nvenc") {
+		args = append(args, "-preset", "p1", "-rc", "vbr", "-cq", "30", "-b:v", "0")
+	}
+	args = append(args, "-g", "15", "-bf", "0", "-movflags", "+faststart", tmp)
+	_, err = a.ffmpeg(context.Background(), args, a.info.Duration, func(p float64) { a.emit("st_proxy", map[string]any{"pct": p}) })
+	if err == nil {
+		err = os.Rename(tmp, out)
+	}
+	if err != nil {
+		a.emit("st_proxy", map[string]any{"error": err.Error()})
+		return
+	}
+	a.emit("st_proxy", map[string]any{"url": a.srv.Add("proxy", out)})
+}
+
+// ---------------------------------------------------------------- assets
+
+func (a *app) assetsDir() string { return filepath.Join(a.dataDir, "studio", "assets") }
+func (a *app) musicDir() string  { return filepath.Join(a.dataDir, "studio", "music") }
+func (a *app) sfxDir() string    { return filepath.Join(a.dataDir, "studio", "sfx") }
+
+var moods = []string{"hype", "calm", "tutorial", "action"}
+
+// serveable says a file may be given to the page: only the clip's own files
+// and the studio's folders.
+func (a *app) serveable(path string) bool {
+	p := strings.ToLower(filepath.Clean(path))
+	for _, d := range []string{a.assetsDir(), a.musicDir(), a.sfxDir()} {
+		if strings.HasPrefix(p, strings.ToLower(filepath.Clean(d))+string(os.PathSeparator)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) urlFor(path string) string {
+	if !a.serveable(path) || !fileOK(path) {
+		return ""
+	}
+	h := sha1.Sum([]byte(strings.ToLower(path)))
+	return a.srv.Add("as-"+hex.EncodeToString(h[:8])+strings.ToLower(filepath.Ext(path)), path)
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if e := out.Close(); err == nil {
+		err = e
+	}
+	return err
+}
+
+var audioExt = map[string]bool{".mp3": true, ".wav": true, ".m4a": true, ".ogg": true, ".flac": true, ".aac": true, ".opus": true}
+
+func (a *app) musicList() map[string][]map[string]string {
+	out := map[string][]map[string]string{}
+	for _, m := range moods {
+		dir := filepath.Join(a.musicDir(), m)
+		_ = os.MkdirAll(dir, 0o755)
+		entries, _ := os.ReadDir(dir)
+		var list []map[string]string
+		for _, e := range entries {
+			if e.IsDir() || !audioExt[strings.ToLower(filepath.Ext(e.Name()))] {
+				continue
+			}
+			p := filepath.Join(dir, e.Name())
+			list = append(list, map[string]string{"file": p, "name": strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())), "url": a.urlFor(p)})
+		}
+		sort.Slice(list, func(i, j int) bool { return list[i]["name"] < list[j]["name"] })
+		out[m] = list
+	}
+	return out
+}
+
+// ---------------------------------------------------------------- export
+
+// preset is one way to save.
+type preset struct {
+	w, h, fps int
+	codec     string
+	quality   string
+	targetMB  float64
+	suffix    string
+}
+
+func (a *app) presetFor(name string, vertical bool) (preset, bool) {
+	srcFPS := max(a.info.FPS, 24)
+	land := func(h int) (int, int) {
+		w := even(float64(h) * float64(a.info.Width) / float64(max(a.info.Height, 1)))
+		return w, h
+	}
+	var p preset
+	switch name {
+	case "yt1080":
+		p = preset{fps: min(srcFPS, 60), codec: "h264", quality: "high", suffix: "YouTube"}
+		p.w, p.h = land(1080)
+		if vertical {
+			p.w, p.h = 1080, 1920
+		}
+	case "yt4k":
+		p = preset{fps: min(srcFPS, 60), codec: "hevc", quality: "high", suffix: "YouTube 4K"}
+		p.w, p.h = land(2160)
+		if vertical {
+			p.w, p.h = 2160, 3840
+		}
+	case "light":
+		p = preset{fps: 30, codec: "h264", quality: "small", targetMB: 9.5, suffix: "Discord"}
+		p.w, p.h = land(720)
+		if vertical {
+			p.w, p.h = 720, 1280
+		}
+	case "social":
+		p = preset{fps: min(srcFPS, 60), codec: "h264", quality: "balanced", suffix: "TikTok"}
+		p.w, p.h = land(1080)
+		if vertical {
+			p.w, p.h = 1080, 1920
+		}
+	default:
+		return p, false
+	}
+	return p, true
+}
+
+func (a *app) outFolder() string {
+	if f := a.store.Get().Rec.Folder; f != "" {
+		return f
+	}
+	return filepath.Dir(a.info.File)
+}
+
+// newJob makes a work folder that the page can put drawn pictures in.
+func (a *app) newJob() (string, string) {
+	b := make([]byte, 6)
+	_, _ = io.ReadFull(cryptoRand{}, b)
+	id := "j" + hex.EncodeToString(b)
+	dir := filepath.Join(os.TempDir(), "SmileStudio", id)
+	_ = os.MkdirAll(dir, 0o755)
+	a.mu.Lock()
+	a.jobs[id] = dir
+	a.mu.Unlock()
+	return id, dir
+}
+
+func (a *app) jobDir(id string) string { a.mu.Lock(); defer a.mu.Unlock(); return a.jobs[id] }
+
+func (a *app) endJob(id string) {
+	a.mu.Lock()
+	dir := a.jobs[id]
+	delete(a.jobs, id)
+	a.mu.Unlock()
+	if dir != "" {
+		_ = os.RemoveAll(dir)
+	}
+}
+
+// begin claims the one-job-at-a-time slot.
+func (a *app) begin() (context.Context, bool) {
+	if !a.busy.CompareAndSwap(false, true) {
+		return nil, false
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.mu.Lock()
+	a.cancel = cancel
+	a.mu.Unlock()
+	return ctx, true
+}
+
+func (a *app) end() {
+	a.mu.Lock()
+	if a.cancel != nil {
+		a.cancel()
+		a.cancel = nil
+	}
+	a.mu.Unlock()
+	a.busy.Store(false)
+}
+
+// FrameList is drawn pictures with how long each shows.
+type FrameList struct {
+	Files []string  `json:"files"`
+	Durs  []float64 `json:"durs"`
+}
+
+// ExportMedia is what the page drew for an export.
+type ExportMedia struct {
+	Overlays map[string]FrameList `json:"overlays"`
+	Captions FrameList            `json:"captions"`
+	CapY     int                  `json:"cap_y"`
+}
+
+func (a *app) addClip(out string, dur float64, w, h int, codec string, tracks []string, edited bool, kinds []string, trail *recorder.CursorTrail) recorder.Clip {
+	c := recorder.Clip{File: out, Title: strings.TrimSuffix(filepath.Base(out), ".mp4"), Game: a.clip.Game,
+		Date: time.Now().Format("2006-01-02 15:04"), Duration: dur, Tracks: tracks, Codec: codec, Width: w, Height: h,
+		Edited: edited, Kinds: kinds, Cam: a.clip.Cam, FPS: a.info.FPS}
+	if st, err := os.Stat(out); err == nil {
+		c.Size = st.Size()
+	}
+	if trail != nil && !trail.Empty() {
+		if p := recorder.CursorFile(a.dataDir, out); trail.Save(p) == nil {
+			c.Cursor = p
+		}
+	}
+	a.lib.Add(c)
+	ui.NotifyRunning("lib", "refresh")
+	return c
+}
+
+func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
+	ctx, ok := a.begin()
+	if !ok {
+		a.emit("st_export", map[string]any{"error": i18n.T("فيه شغل ثاني قاعد يشتغل، انتظره يخلص.")})
+		return
+	}
+	defer a.end()
+	defer a.endJob(job)
+	dir := a.jobDir(job)
+	p.Source = a.info.File
+	p.Normalize()
+	folder := a.outFolder()
+	_ = os.MkdirAll(folder, 0o755)
+	if presetName == "copy" {
+		a.exportCopy(ctx, p, folder)
+		return
+	}
+	pr, ok := a.presetFor(presetName, p.Vertical.On)
+	if !ok || dir == "" {
+		a.emit("st_export", map[string]any{"error": "bad preset"})
+		return
+	}
+	enc, noB, err := recorder.PickEncoder(pr.codec)
+	if err != nil {
+		_, msg := encoderMessage(err)
+		a.emit("st_export", map[string]any{"error": msg})
+		return
+	}
+	o := ExportOpts{OW: pr.w, OH: pr.h, FPS: pr.fps, Encoder: enc, NoB: noB, Quality: pr.quality, TargetMB: pr.targetMB,
+		HWDecode: true, GraphFile: filepath.Join(dir, "graph.txt"), GraphFlag: "-/filter_complex", VideoArgs: recorder.VideoArgs}
+	for id, fl := range m.Overlays {
+		list := filepath.Join(dir, "ov_"+safeFile(id)+".txt")
+		if err := ConcatList(list, joinAll(dir, fl.Files), fl.Durs); err == nil && len(fl.Files) > 0 {
+			o.Overlays = append(o.Overlays, OverlayMedia{ID: id, List: list})
+		}
+	}
+	for _, ov := range p.Overlays { // pictures the owner added as moving GIFs
+		if ov.Kind == "image" && strings.EqualFold(filepath.Ext(ov.Src), ".gif") && a.serveable(ov.Src) {
+			o.Overlays = append(o.Overlays, OverlayMedia{ID: ov.ID, GIF: ov.Src})
+		}
+	}
+	if len(m.Captions.Files) > 0 {
+		list := filepath.Join(dir, "captions.txt")
+		if ConcatList(list, joinAll(dir, m.Captions.Files), m.Captions.Durs) == nil {
+			o.CaptionList, o.CaptionY = list, m.CapY
+		}
+	}
+	for i := range p.Audio { // only the studio's own sound files
+		if !a.serveable(p.Audio[i].File) {
+			p.Audio[i].File = ""
+		}
+	}
+	base := strings.TrimSuffix(filepath.Base(a.info.File), filepath.Ext(a.info.File))
+	out := recorder.UniquePath(filepath.Join(folder, base+" - "+pr.suffix+".mp4"))
+	o.Out = out + ".saving.mp4"
+	zoom := ZoomPath(a.trail, p.Zoom.Regions, p.Zoom.Level, p.Width, p.Height, p.Duration)
+	args, err := BuildExport(p, o, zoom)
+	if err != nil {
+		a.emit("st_export", map[string]any{"error": err.Error()})
+		return
+	}
+	dur := p.OutDuration()
+	start := time.Now()
+	_, err = a.ffmpeg(ctx, args, dur, func(f float64) {
+		eta := 0.0
+		if f > 0.02 {
+			eta = time.Since(start).Seconds() * (1 - f) / f
+		}
+		a.emit("st_export", map[string]any{"pct": f, "eta": eta})
+	})
+	if err != nil {
+		_ = os.Remove(o.Out)
+		if errors.Is(err, context.Canceled) {
+			a.emit("st_export", map[string]any{"cancelled": true})
+			return
+		}
+		config.Logf("%s %v", i18n.T("التصدير ما كمل:"), err)
+		a.emit("st_export", map[string]any{"error": i18n.T("التصدير ما كمل. التفاصيل بالسجل.")})
+		return
+	}
+	if err := os.Rename(o.Out, out); err != nil {
+		a.emit("st_export", map[string]any{"error": err.Error()})
+		return
+	}
+	codec := "h264"
+	if strings.HasPrefix(enc, "hevc") {
+		codec = "hevc"
+	}
+	c := a.addClip(out, dur, pr.w, pr.h, codec, []string{"Mix"}, true, []string{"mix"}, nil)
+	config.Logf(i18n.T("انحفظ المونتاج: %s"), out)
+	a.emit("st_export", map[string]any{"done": true, "clip": c, "secs": time.Since(start).Seconds()})
+}
+
+// exportCopy saves the kept pieces without making the picture again.
+func (a *app) exportCopy(ctx context.Context, p *Project, folder string) {
+	if !p.OnlyCuts() {
+		a.emit("st_export", map[string]any{"error": i18n.T("الحفظ بدون إعادة ضغط ينفع بس للقص. فيه تعديلات ثانية، اختار جودة ثانية.")})
+		return
+	}
+	base := strings.TrimSuffix(filepath.Base(a.info.File), filepath.Ext(a.info.File))
+	out := recorder.UniquePath(filepath.Join(folder, base+" - "+i18n.T("مونتاج")+".mp4"))
+	tmp := out + ".saving.mp4"
+	list := filepath.Join(a.cache, "copy.txt")
+	var b strings.Builder
+	b.WriteString("ffconcat version 1.0\n")
+	q := "'" + strings.ReplaceAll(a.info.File, "'", `'\''`) + "'"
+	for _, s := range p.Segments {
+		fmt.Fprintf(&b, "file %s\ninpoint %s\noutpoint %s\n", q, f3(s.In), f3(s.Out))
+	}
+	_ = os.WriteFile(list, []byte(b.String()), 0o644)
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y", "-f", "concat", "-safe", "0", "-i", list,
+		"-map", "0", "-c", "copy", "-avoid_negative_ts", "make_zero"}
+	if a.probe.VCodec == "hevc" {
+		args = append(args, "-tag:v", "hvc1")
+	}
+	args = append(args, "-movflags", "+faststart", tmp)
+	dur := p.OutDuration()
+	start := time.Now()
+	_, err := a.ffmpeg(ctx, args, dur, func(f float64) { a.emit("st_export", map[string]any{"pct": f}) })
+	if err == nil {
+		err = os.Rename(tmp, out)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		if errors.Is(err, context.Canceled) {
+			a.emit("st_export", map[string]any{"cancelled": true})
+			return
+		}
+		config.Logf("%s %v", i18n.T("التصدير ما كمل:"), err)
+		a.emit("st_export", map[string]any{"error": i18n.T("التصدير ما كمل. التفاصيل بالسجل.")})
+		return
+	}
+	c := a.addClip(out, dur, a.info.Width, a.info.Height, a.clip.Codec, a.info.Tracks, true, a.info.Kinds, nil)
+	a.emit("st_export", map[string]any{"done": true, "clip": c, "secs": time.Since(start).Seconds()})
+}
+
+// trim is the quick trim: one stretch, kept with every track.
+func (a *app) trim(in, out float64, exact bool) {
+	ctx, ok := a.begin()
+	if !ok {
+		return
+	}
+	defer a.end()
+	in, out = math.Max(0, in), math.Min(out, a.info.Duration)
+	if out-in < 0.3 {
+		a.emit("st_trim", map[string]any{"error": i18n.T("المقطع قصير جداً.")})
+		return
+	}
+	folder := filepath.Dir(a.info.File)
+	base := strings.TrimSuffix(filepath.Base(a.info.File), filepath.Ext(a.info.File))
+	dst := recorder.UniquePath(filepath.Join(folder, base+" ("+i18n.T("قص")+").mp4"))
+	tmp := dst + ".saving.mp4"
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"}
+	if exact {
+		args = append(args, "-hwaccel", "auto")
+	}
+	args = append(args, "-ss", f3(in), "-to", f3(out), "-i", a.info.File, "-map", "0")
+	codec := a.probe.VCodec
+	if exact {
+		want := map[string]string{"hevc": "hevc", "av1": "av1"}[codec]
+		if want == "" {
+			want = "h264"
+		}
+		enc, noB, err := recorder.PickEncoder(want)
+		if err != nil {
+			_, msg := encoderMessage(err)
+			a.emit("st_trim", map[string]any{"error": msg})
+			return
+		}
+		args = append(args, recorder.VideoArgs(enc, "high", a.info.FPS, a.info.Height, noB)...)
+		args = append(args, "-c:a", "aac", "-b:a", "192k")
+		codec = map[bool]string{true: "hevc", false: codec}[strings.HasPrefix(enc, "hevc")]
+	} else {
+		args = append(args, "-c", "copy", "-avoid_negative_ts", "make_zero")
+	}
+	if codec == "hevc" {
+		args = append(args, "-tag:v", "hvc1")
+	}
+	args = append(args, "-movflags", "+faststart", tmp)
+	_, err := a.ffmpeg(ctx, args, out-in, func(f float64) { a.emit("st_trim", map[string]any{"pct": f}) })
+	if err == nil {
+		err = os.Rename(tmp, dst)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		if errors.Is(err, context.Canceled) {
+			a.emit("st_trim", map[string]any{"cancelled": true})
+			return
+		}
+		config.Logf("%s %v", i18n.T("القص ما كمل:"), err)
+		a.emit("st_trim", map[string]any{"error": i18n.T("القص ما كمل. التفاصيل بالسجل.")})
+		return
+	}
+	var trail *recorder.CursorTrail
+	if a.clip.Cursor != "" {
+		if c, err := recorder.LoadCursor(a.clip.Cursor); err == nil {
+			w := c.Window(in, out)
+			trail = &w
+		}
+	}
+	codecName := map[string]string{"hevc": "hevc", "av1": "av1"}[codec]
+	if codecName == "" {
+		codecName = "h264"
+	}
+	c := a.addClip(dst, out-in, a.info.Width, a.info.Height, codecName, a.info.Tracks, true, a.info.Kinds, trail)
+	config.Logf(i18n.T("انحفظ المقطع المقصوص: %s"), dst)
+	a.emit("st_trim", map[string]any{"done": true, "clip": c})
+}
+
+func encoderMessage(err error) (string, string) {
+	if errors.Is(err, recorder.ErrNoEngine) {
+		return "no_engine", i18n.T("محرّك الفيديو مب موجود. ثبّت البرنامج من جديد.")
+	}
+	return "no_encoder", i18n.T("ما قدرنا نشغّل الضغط على كرت الشاشة. حدّث تعريف الكرت وجرّب مرة ثانية.")
+}
+
+func joinAll(dir string, files []string) []string {
+	out := make([]string, len(files))
+	for i, f := range files {
+		out[i] = filepath.Join(dir, safeFile(f))
+	}
+	return out
+}
+
+func safeFile(s string) string {
+	return strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' || r == '.' {
+			return r
+		}
+		return '_'
+	}, s)
+}
+
+// ---------------------------------------------------------------- analysis
+
+// silence finds what the silence remover would cut, inside the kept pieces.
+func (a *app) silence(p *Project, needStill bool, minLen float64) {
+	ctx, ok := a.begin()
+	if !ok {
+		return
+	}
+	defer a.end()
+	track := p.MicTrack()
+	if track < 0 && len(p.Tracks) > 0 {
+		track = 0
+	}
+	var quiet []Range
+	if track >= 0 {
+		a.emit("st_silence", map[string]any{"step": "audio"})
+		log, err := a.ffmpeg(ctx, []string{"-hide_banner", "-nostats", "-i", a.info.File, "-map", fmt.Sprintf("0:a:%d", p.Tracks[track].Stream),
+			"-af", fmt.Sprintf("silencedetect=noise=-38dB:d=%s", f3(minLen)), "-f", "null", "-"}, 0, nil)
+		if err != nil {
+			a.emit("st_silence", map[string]any{"error": err.Error()})
+			return
+		}
+		quiet = ParseDetect(log, a.info.Duration, false)
+	} else {
+		quiet = []Range{{From: 0, To: a.info.Duration}}
+	}
+	var still []Range
+	if needStill {
+		a.emit("st_silence", map[string]any{"step": "video"})
+		log, err := a.ffmpeg(ctx, []string{"-hide_banner", "-nostats", "-hwaccel", "auto", "-i", a.info.File, "-map", "0:v:0",
+			"-vf", fmt.Sprintf("scale=320:-2,freezedetect=n=0.004:d=%s", f3(minLen)), "-f", "null", "-"}, a.info.Duration,
+			func(f float64) { a.emit("st_silence", map[string]any{"step": "video", "pct": f}) })
+		if err != nil {
+			a.emit("st_silence", map[string]any{"error": err.Error()})
+			return
+		}
+		still = ParseDetect(log, a.info.Duration, true)
+	}
+	var kept []Range
+	for _, s := range p.Segments {
+		kept = append(kept, Range{From: s.In, To: s.Out})
+	}
+	cuts := intersect(DeadTime(quiet, still, needStill, minLen, 0.25, a.info.Duration), kept)
+	total := 0.0
+	for _, c := range cuts {
+		total += c.To - c.From
+	}
+	a.emit("st_silence", map[string]any{"done": true, "cuts": cuts, "total": total})
+}
+
+// cryptoRand reads random bytes for job names.
+type cryptoRand struct{}
+
+func (cryptoRand) Read(b []byte) (int, error) { return randRead(b) }
+
+// ---------------------------------------------------------------- bindings
+
+func (a *app) bind() {
+	b := func(name string, fn any) {
+		if err := a.wv.Bind(name, fn); err != nil {
+			config.Logf("bind %s: %v", name, err)
+		}
+	}
+	b("stInit", func() map[string]any {
+		a.mu.Lock()
+		p := a.proj
+		a.mu.Unlock()
+		urls := map[string]string{}
+		for _, o := range p.Overlays {
+			if o.Kind == "image" {
+				urls[o.Src] = a.urlFor(o.Src)
+			}
+		}
+		for _, au := range p.Audio {
+			urls[au.File] = a.urlFor(au.File)
+		}
+		go a.prepare()
+		cam := a.info.Cam
+		return map[string]any{
+			"project": p, "trim": a.trimMode, "urls": urls,
+			"clip": map[string]any{"file": a.info.File, "title": a.clip.Title, "game": a.clip.Game, "duration": a.info.Duration,
+				"w": a.info.Width, "h": a.info.Height, "fps": a.info.FPS, "codec": a.probe.VCodec, "tracks": a.info.Tracks,
+				"cam": cam, "markers": a.clip.Markers, "src": a.srv.Base() + "f/src"},
+			"cursor": a.trail != nil, "folder": a.outFolder(), "whisper": whisperState(a.dataDir),
+			"cpus": runtime.NumCPU(),
+		}
+	})
+	b("stSave", func(p Project) bool {
+		p.Source = a.info.File
+		p.Duration = a.info.Duration
+		p.Normalize()
+		a.mu.Lock()
+		a.proj = &p
+		a.mu.Unlock()
+		return p.Save(a.draft) == nil
+	})
+	b("stReset", func() *Project {
+		_ = os.Remove(a.draft)
+		p := New(a.info)
+		a.mu.Lock()
+		a.proj = p
+		a.mu.Unlock()
+		return p
+	})
+	b("stZoomPath", func(regions []Range, level float64) []ZoomPart {
+		return ZoomPath(a.trail, regions, level, a.info.Width, a.info.Height, a.info.Duration)
+	})
+	b("stAutoZoom", func() []Range { return AutoZoomRegions(a.trail, a.info.Duration) })
+	b("stProxy", func() { go a.proxy() })
+	b("stSilence", func(p Project, needStill bool, minLen float64) {
+		p.Source, p.Duration = a.info.File, a.info.Duration
+		p.Normalize()
+		go a.silence(&p, needStill, math.Max(minLen, 0.6))
+	})
+	b("stExportPlan", func(name string, vertical bool) map[string]any {
+		if name == "copy" {
+			id, _ := a.newJob()
+			return map[string]any{"ok": true, "job": id, "w": a.info.Width, "h": a.info.Height, "fps": a.info.FPS}
+		}
+		pr, ok := a.presetFor(name, vertical)
+		if !ok {
+			return map[string]any{"ok": false}
+		}
+		id, _ := a.newJob()
+		return map[string]any{"ok": true, "job": id, "w": pr.w, "h": pr.h, "fps": pr.fps}
+	})
+	b("stExportRun", func(job string, p Project, preset string, m ExportMedia) {
+		p.Duration = a.info.Duration
+		go a.export(job, &p, preset, m)
+	})
+	b("stCancel", func() {
+		a.mu.Lock()
+		if a.cancel != nil {
+			a.cancel()
+		}
+		a.mu.Unlock()
+	})
+	b("stJobEnd", func(job string) { a.endJob(job) })
+	b("stTrim", func(in, out float64, exact bool) { go a.trim(in, out, exact) })
+	b("stOpen", func(file string) {
+		if c, ok := a.lib.Get(file); ok {
+			winsys.OpenURL(c.File)
+		}
+	})
+	b("stReveal", func(file string) {
+		if c, ok := a.lib.Get(file); ok {
+			w32.ShellExecuteW.Call(0, w32.StrPtr("open"), w32.StrPtr("explorer.exe"), w32.StrPtr(`/select,"`+c.File+`"`), 0, w32.SW_SHOWNORMAL)
+		}
+	})
+	b("stOpenURL", func(url string) {
+		if strings.HasPrefix(url, "https://") {
+			winsys.OpenURL(url)
+		}
+	})
+	b("stCoverSave", func(job, name string) map[string]any {
+		dir := a.jobDir(job)
+		src := filepath.Join(dir, "cover.png")
+		if dir == "" || !fileOK(src) {
+			return map[string]any{"ok": false}
+		}
+		base := strings.TrimSuffix(filepath.Base(a.info.File), filepath.Ext(a.info.File))
+		out := recorder.UniquePath(filepath.Join(a.outFolder(), base+" - "+i18n.T("غلاف")+".png"))
+		err := copyFile(src, out)
+		a.endJob(job)
+		if err != nil {
+			return map[string]any{"ok": false}
+		}
+		w32.ShellExecuteW.Call(0, w32.StrPtr("open"), w32.StrPtr("explorer.exe"), w32.StrPtr(`/select,"`+out+`"`), 0, w32.SW_SHOWNORMAL)
+		return map[string]any{"ok": true, "file": out}
+	})
+	b("stImport", func(kind string) map[string]any {
+		desc, pat := i18n.T("صور"), "*.png;*.gif;*.jpg;*.jpeg;*.webp"
+		if kind == "audio" {
+			desc, pat = i18n.T("ملفات صوت"), "*.mp3;*.wav;*.m4a;*.ogg;*.flac;*.aac;*.opus"
+		}
+		src, ok := winsys.PickOpenFile(i18n.T("اختار ملف"), desc, pat)
+		if !ok {
+			return map[string]any{"ok": false}
+		}
+		h := sha1.Sum([]byte(strings.ToLower(src)))
+		dst := filepath.Join(a.assetsDir(), hex.EncodeToString(h[:6])+"-"+safeFile(filepath.Base(src)))
+		if err := copyFile(src, dst); err != nil {
+			return map[string]any{"ok": false}
+		}
+		return map[string]any{"ok": true, "file": dst, "name": strings.TrimSuffix(filepath.Base(src), filepath.Ext(src)), "url": a.urlFor(dst)}
+	})
+	b("stMusic", func() map[string][]map[string]string { return a.musicList() })
+	b("stMusicFolder", func(mood string) {
+		for _, m := range moods {
+			if m == mood {
+				dir := filepath.Join(a.musicDir(), m)
+				_ = os.MkdirAll(dir, 0o755)
+				winsys.OpenURL(dir)
+			}
+		}
+	})
+	b("stMusicImport", func(mood string) map[string]any {
+		ok := false
+		for _, m := range moods {
+			ok = ok || m == mood
+		}
+		if !ok {
+			return map[string]any{"ok": false}
+		}
+		src, picked := winsys.PickOpenFile(i18n.T("اختار ملف"), i18n.T("ملفات صوت"), "*.mp3;*.wav;*.m4a;*.ogg;*.flac;*.aac;*.opus")
+		if !picked {
+			return map[string]any{"ok": false}
+		}
+		dst := filepath.Join(a.musicDir(), mood, filepath.Base(src))
+		if err := copyFile(src, dst); err != nil {
+			return map[string]any{"ok": false}
+		}
+		return map[string]any{"ok": true, "music": a.musicList()}
+	})
+	b("stSFX", func() []map[string]any {
+		list, err := MakeSFX(a.sfxDir())
+		if err != nil {
+			return nil
+		}
+		for _, s := range list {
+			s["url"] = a.urlFor(s["file"].(string))
+		}
+		return list
+	})
+	b("stWhisperGet", func(gpu bool) { go a.whisperDownload(gpu) })
+	b("stWhisperCancel", func() { whisperCancel() })
+	b("stCaptions", func(p Project, track int, lang string) {
+		p.Source, p.Duration = a.info.File, a.info.Duration
+		p.Normalize()
+		go a.captions(&p, track, lang)
+	})
+}

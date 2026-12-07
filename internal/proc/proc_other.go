@@ -109,6 +109,8 @@ func GetUsage(pid uint32) (Usage, bool) {
 }
 
 func SetHighPriority(pid uint32) error { return nil }
+func LowerIfNormal(pid uint32) bool    { return false }
+func RestoreIfLowered(pid uint32)      {}
 func EmptyWorkingSet(pid uint32) bool  { return false }
 func Self() uint32                     { return uint32(os.Getpid()) }
 

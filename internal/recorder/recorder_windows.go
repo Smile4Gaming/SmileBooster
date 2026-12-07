@@ -4,6 +4,7 @@ package recorder
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"gamebooster/internal/i18n"
@@ -11,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -166,6 +169,9 @@ func PickEncoder(codec string) (name string, noB bool, err error) {
 	if codec == "hevc" {
 		order = append(append([]string{}, order[:len(order)-1]...), encoderOrder["h264"]...)
 	}
+	if codec == "av1" { // a hardware AV1 encoder, else on the processor
+		order = append([]string{}, order...)
+	}
 	for _, enc := range order {
 		if tryEncoder(enc, false) {
 			encCache[codec] = encChoice{enc, false}
@@ -212,6 +218,7 @@ type Recorder struct {
 	plan      Plan
 	monitor   Monitor
 	srcs      []*Source
+	chains    []*Chain // per track: volume, ducking and level
 	seg       *segment
 	parts     []string
 	partDur   []float64
@@ -223,10 +230,132 @@ type Recorder struct {
 	restarts  int
 	quickFail int
 	stopTick  chan struct{}
+	replay    *replayCfg   // set for the instant-replay recorder
+	trail     *CursorTrail // where the mouse is during the recording
+}
+
+// replayCfg is the instant-replay buffer: pieces kept in a temporary folder.
+type replayCfg struct {
+	seconds int
+	dir     string
+	saveMu  sync.Mutex
 }
 
 // New creates a recorder that keeps its clip list in dataDir.
 func New(dataDir string) *Recorder { return &Recorder{lib: NewLibrary(dataDir)} }
+
+// NewReplay creates the instant-replay recorder. It always captures into a
+// rolling buffer in dir and adds saved replays to the shared clip list.
+func NewReplay(lib *Library, dir string) *Recorder {
+	return &Recorder{lib: lib, replay: &replayCfg{dir: dir, seconds: 60}}
+}
+
+// StartReplay starts the rolling buffer that keeps the last seconds.
+func (r *Recorder) StartReplay(cfg config.RecSettings, seconds int, game string) error {
+	if r.replay == nil {
+		return errors.New("not a replay recorder")
+	}
+	_ = os.RemoveAll(r.replay.dir)
+	if err := os.MkdirAll(r.replay.dir, 0o755); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	r.replay.seconds = max(seconds, 10)
+	r.mu.Unlock()
+	// a real webcam opens for one program at a time: the buffer only uses a
+	// virtual one (OBS Virtual Camera), which many programs can share
+	if !strings.Contains(strings.ToLower(cfg.Cam.Device), "virtual") {
+		cfg.Cam.Device = ""
+	}
+	return r.Start(cfg, game)
+}
+
+// ErrReplayEmpty means the buffer has nothing to save yet.
+var ErrReplayEmpty = errors.New("replay buffer is empty")
+
+// SaveReplay saves the last seconds of the buffer as a clip, while the buffer
+// keeps running.
+func (r *Recorder) SaveReplay() (Clip, error) {
+	if r.replay == nil {
+		return Clip{}, errors.New("not a replay recorder")
+	}
+	r.replay.saveMu.Lock()
+	defer r.replay.saveMu.Unlock()
+	r.mu.Lock()
+	active, cfg, plan, game, secs, dir := r.active, r.cfg, r.plan, r.game, r.replay.seconds, r.replay.dir
+	var trail CursorTrail
+	kinds := TrackKinds(plan, cfg.Tracks)
+	if r.trail != nil {
+		now := r.elapsedLocked()
+		trail = r.trail.Window(now-float64(secs), now)
+	}
+	r.mu.Unlock()
+	if !active {
+		return Clip{}, ErrReplayEmpty
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "rp*_*.mkv"))
+	type fileAt struct {
+		path string
+		at   time.Time
+		size int64
+	}
+	var list []fileAt
+	for _, f := range files {
+		if st, err := os.Stat(f); err == nil && st.Size() > 0 {
+			list = append(list, fileAt{f, st.ModTime(), st.Size()})
+		}
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].at.Before(list[j].at) })
+	need := secs/ReplaySegment + 2
+	if len(list) > need {
+		list = list[len(list)-need:]
+	}
+	if len(list) == 0 {
+		return Clip{}, ErrReplayEmpty
+	}
+	var paths []string
+	for _, f := range list {
+		paths = append(paths, f.path)
+	}
+	stamp := time.Now()
+	listFile := filepath.Join(dir, "save.txt")
+	joined := filepath.Join(dir, "save.mkv")
+	_ = os.WriteFile(listFile, []byte(ConcatList(paths)), 0o644)
+	defer os.Remove(listFile)
+	defer os.Remove(joined)
+	if err := runFinish([]string{"-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", listFile, "-map", "0", "-c", "copy", joined}); err != nil {
+		return Clip{}, fmt.Errorf("replay join: %w", err)
+	}
+	if err := os.MkdirAll(cfg.Folder, 0o755); err != nil {
+		return Clip{}, ErrNoFolder
+	}
+	base := filepath.Join(cfg.Folder, BaseName(game, stamp)+" Replay")
+	out := UniquePath(base + ".mp4")
+	hevc := strings.HasPrefix(plan.Encoder, "hevc")
+	titles := plan.TrackTitles()
+	if err := finishTo(ReplayCutArgs(joined, secs, savingPath(base), hevc, titles), base, out); err != nil {
+		return Clip{}, fmt.Errorf("replay cut: %w", err)
+	}
+	w, h, _ := plan.outSize()
+	codec := clipCodec(plan.Encoder)
+	clip := Clip{File: out, Title: strings.TrimSuffix(filepath.Base(out), ".mp4"), Game: GameLabel(game), Replay: true,
+		Date: stamp.Format("2006-01-02 15:04"), Duration: float64(min(secs, len(list)*ReplaySegment)), Tracks: titles, Codec: codec, Width: w, Height: h,
+		Kinds: kinds, FPS: plan.FPS, Cam: plan.camRect()}
+	if st, err := os.Stat(out); err == nil {
+		clip.Size = st.Size()
+	}
+	if got := float64(min(secs, len(list)*ReplaySegment)); got < float64(secs) { // a short buffer: the trail starts later
+		trail = trail.Window(float64(secs)-got, float64(secs))
+	}
+	if !trail.Empty() {
+		if p := CursorFile(r.lib.Dir(), out); trail.Save(p) == nil {
+			clip.Cursor = p
+		}
+	}
+	r.lib.Add(clip)
+	config.Logf(i18n.T("انحفظت الإعادة الفورية: %s"), out)
+	return clip, nil
+}
 
 // Library is the clip list.
 func (r *Recorder) Library() *Library { return r.lib }
@@ -335,16 +464,30 @@ func (r *Recorder) start(cfg config.RecSettings, game string) error {
 	plan := Plan{LeadIn: leadIn, Output: mon.Output, SrcW: mon.W, SrcH: mon.H, Height: cfg.Height, FPS: cfg.FPS,
 		Encoder: enc, NoBFrame: noB, Quality: cfg.Quality, Cursor: cfg.Cursor, Mix: cfg.Mix}
 	plan.SoftScale = plan.NeedsSoftScale()
+	if cfg.Cam.Device != "" {
+		if err := CameraOK(cfg.Cam.Device); err == nil {
+			w, h, _ := plan.outSize()
+			x, y, cw, ch := CamRect(cfg.Cam.Pos, cfg.Cam.Size, w, h)
+			plan.Cam = &CamIn{Device: cfg.Cam.Device, X: x, Y: y, W: cw, H: ch}
+		} else {
+			config.Logf(i18n.T("الكاميرا «%s» ما اشتغلت (يمكن برنامج ثاني ماخذها)، فبيتصوّر بدونها"), cfg.Cam.Device)
+		}
+	}
 	for _, t := range cfg.Tracks {
 		plan.Audio = append(plan.Audio, AudioIn{Title: t.Name})
 	}
 	r.mu.Lock()
 	r.cfg, r.plan, r.monitor, r.game = cfg, plan, mon, game
 	r.base = filepath.Join(cfg.Folder, BaseName(game, time.Now()))
+	if r.replay != nil {
+		r.base = filepath.Join(r.replay.dir, "rp")
+	}
 	r.parts, r.partDur, r.partSize, r.markers = nil, nil, 0, nil
 	r.restarts, r.quickFail = 0, 0
 	r.began = time.Now()
 	r.srcs = nil
+	r.chains = NewChains(cfg.Tracks, cfg.Duck)
+	r.trail = &CursorTrail{W: mon.W, H: mon.H}
 	for i, t := range cfg.Tracks {
 		idx := i
 		r.srcs = append(r.srcs, StartSource(t.Kind, t.Target, func(at float64, f []float32) { r.deliver(idx, at, f) }))
@@ -360,6 +503,10 @@ func (r *Recorder) start(cfg config.RecSettings, game string) error {
 		return err
 	}
 	go r.ticker()
+	if r.replay != nil {
+		config.Logf(i18n.T("الإعادة الفورية شغّالة: تحفظ آخر %d ثانية (%s)"), r.replay.seconds, enc)
+		return nil
+	}
 	config.Logf(i18n.T("بدأ التسجيل: %s (%s، %dx%d، %d fps)"), filepath.Base(r.base), enc, mon.W, mon.H, cfg.FPS)
 	return nil
 }
@@ -378,7 +525,14 @@ func (r *Recorder) cleanupSources() {
 func (r *Recorder) deliver(idx int, at float64, frames []float32) {
 	r.mu.Lock()
 	seg := r.seg
+	var c *Chain
+	if idx < len(r.chains) {
+		c = r.chains[idx]
+	}
 	r.mu.Unlock()
+	if c != nil {
+		c.Process(frames, time.Now()) // the track's volume, ducking, and its level for the meter
+	}
 	if seg == nil || idx >= len(seg.tls) {
 		return
 	}
@@ -389,6 +543,61 @@ func (r *Recorder) deliver(idx int, at float64, frames []float32) {
 		seg.lat[idx] = lat
 	}
 	seg.tlMu.Unlock()
+}
+
+// Levels returns each track's loudest sample since the last call (0..1).
+func (r *Recorder) Levels() []float32 {
+	r.mu.Lock()
+	cs := r.chains
+	active := r.active
+	r.mu.Unlock()
+	if !active {
+		return nil
+	}
+	return Peaks(Meters(cs))
+}
+
+// SetGain changes one track's volume while recording.
+func (r *Recorder) SetGain(idx int, g float32) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if idx >= 0 && idx < len(r.chains) {
+		r.chains[idx].Meter.SetGain(g)
+	}
+}
+
+// LevelMonitor listens to the tracks without recording, so the Recording page
+// can show their levels before a recording starts.
+type LevelMonitor struct {
+	srcs   []*Source
+	chains []*Chain
+}
+
+// StartMonitor opens every track's sound source for the level bars.
+func StartMonitor(tracks []config.RecTrack, duckPercent int) *LevelMonitor {
+	m := &LevelMonitor{chains: NewChains(tracks, duckPercent)}
+	for i, t := range tracks {
+		c := m.chains[i]
+		m.srcs = append(m.srcs, StartSource(t.Kind, t.Target, func(_ float64, f []float32) { c.Process(f, time.Now()) }))
+	}
+	return m
+}
+
+// Levels returns each track's loudest sample since the last call.
+func (m *LevelMonitor) Levels() []float32 { return Peaks(Meters(m.chains)) }
+
+// SetGain changes one track's volume on the meter.
+func (m *LevelMonitor) SetGain(idx int, g float32) {
+	if idx >= 0 && idx < len(m.chains) {
+		m.chains[idx].Meter.SetGain(g)
+	}
+}
+
+// Stop closes the sound sources.
+func (m *LevelMonitor) Stop() {
+	for _, s := range m.srcs {
+		s.Stop()
+	}
 }
 
 // ticker keeps quiet sources moving (silence) and reports the status.
@@ -418,9 +627,43 @@ func (r *Recorder) ticker() {
 			}
 			seg.tlMu.Unlock()
 		}
+		if n%2 == 0 { // the mouse, 25 times a second
+			r.sampleCursor()
+		}
 		if n++; n%25 == 0 { // twice a second
 			r.emit()
 		}
+	}
+}
+
+var procGetCursorInfo = user32.NewProc("GetCursorInfo")
+
+type cursorInfo struct {
+	Size   uint32
+	Flags  uint32
+	Cursor uintptr
+	X, Y   int32
+}
+
+// sampleCursor notes where the mouse is (-1 when hidden, as in most shooters).
+func (r *Recorder) sampleCursor() {
+	ci := cursorInfo{Size: uint32(unsafe.Sizeof(cursorInfo{}))}
+	x, y := -1, -1
+	if ok, _, _ := procGetCursorInfo.Call(uintptr(unsafe.Pointer(&ci))); ok != 0 && ci.Flags&1 != 0 {
+		x, y = int(ci.X), int(ci.Y)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.trail == nil || r.seg == nil {
+		return
+	}
+	t := r.elapsedLocked()
+	if x >= 0 {
+		x, y = x-r.monitor.X, y-r.monitor.Y
+	}
+	r.trail.Add(t, x, y)
+	if r.replay != nil && len(r.trail.T)%500 == 0 {
+		r.trail.DropBefore(t - float64(r.replay.seconds) - 30)
 	}
 }
 
@@ -436,6 +679,12 @@ func (r *Recorder) startSegment() error {
 	r.mu.Unlock()
 
 	seg := &segment{n: n, file: PartPath(base, n), stderr: &tail{}, exited: make(chan struct{})}
+	r.mu.Lock()
+	if r.replay != nil { // a rolling set of short pieces instead of one file
+		seg.file = fmt.Sprintf("%s%d_%%03d.mkv", base, n)
+		plan.Segment, plan.Wrap = ReplaySegment, ReplayWrap(r.replay.seconds)
+	}
+	r.mu.Unlock()
 	stamp := time.Now().UnixNano()
 	for i := range plan.Audio {
 		name := fmt.Sprintf(`\\.\pipe\SmileBooster-rec-%d-%d-%d`, os.Getpid(), stamp, i)
@@ -634,10 +883,20 @@ func (r *Recorder) finish(cause error) {
 	parts, durs := r.parts, r.partDur
 	markers := append([]float64(nil), r.markers...)
 	base, plan, game, mon := r.base, r.plan, r.game, r.monitor
-	r.seg = nil
+	trail := r.trail
+	kinds := TrackKinds(plan, r.cfg.Tracks)
+	r.seg, r.trail = nil, nil
 	r.mu.Unlock()
 
-	clip, err := r.finalize(base, parts, durs, markers, plan, game, mon)
+	if r.replay != nil { // stopping the buffer throws it away; saves happen while it runs
+		r.mu.Lock()
+		r.saving = false
+		r.mu.Unlock()
+		_ = os.RemoveAll(r.replay.dir)
+		r.emit()
+		return
+	}
+	clip, err := r.finalize(base, parts, durs, markers, plan, game, mon, trail, kinds)
 	if cause != nil && (err == nil || errors.Is(err, ErrTooShort)) {
 		err = cause // say why it stopped (what was recorded is saved)
 	}
@@ -650,7 +909,7 @@ func (r *Recorder) finish(cause error) {
 	}
 }
 
-func (r *Recorder) finalize(base string, parts []string, durs []float64, markers []float64, plan Plan, game string, mon Monitor) (Clip, error) {
+func (r *Recorder) finalize(base string, parts []string, durs []float64, markers []float64, plan Plan, game string, mon Monitor, trail *CursorTrail, kinds []string) (Clip, error) {
 	total := 0.0
 	for _, d := range durs {
 		total += d
@@ -687,20 +946,204 @@ func (r *Recorder) finalize(base string, parts []string, durs []float64, markers
 		_ = os.Remove(p)
 	}
 	w, h, _ := plan.outSize()
-	codec := "h264"
-	if hevc {
-		codec = "hevc"
-	}
+	codec := clipCodec(plan.Encoder)
 	st, _ := os.Stat(out)
 	clip := Clip{File: out, Title: strings.TrimSuffix(filepath.Base(out), ".mp4"), Game: GameLabel(game),
 		Date: time.Now().Format("2006-01-02 15:04"), Duration: total, Markers: markers, Tracks: titles,
-		Codec: codec, Width: w, Height: h}
+		Codec: codec, Width: w, Height: h, Kinds: kinds, FPS: plan.FPS, Cam: plan.camRect()}
 	if st != nil {
 		clip.Size = st.Size()
+	}
+	if trail != nil && !trail.Empty() {
+		if p := CursorFile(r.lib.Dir(), out); trail.Save(p) == nil {
+			clip.Cursor = p
+		}
 	}
 	r.lib.Add(clip)
 	config.Logf(i18n.T("انحفظ التسجيل: %s (%.0f ثانية)"), out, total)
 	return clip, nil
+}
+
+// camRect is where the webcam sits in the recording (nil without one).
+func (p Plan) camRect() *Rect {
+	if p.Cam == nil {
+		return nil
+	}
+	return &Rect{X: p.Cam.X, Y: p.Cam.Y, W: p.Cam.W, H: p.Cam.H}
+}
+
+var (
+	camMu sync.Mutex
+	camAt = map[string]time.Time{} // when each camera last opened fine
+	reCam = regexp.MustCompile(`"([^"]+)"\s*\(video\)`)
+)
+
+// Cameras lists the webcams Windows offers (DirectShow names), including
+// virtual ones such as "OBS Virtual Camera".
+func Cameras() []string {
+	if !EngineReady() {
+		return nil
+	}
+	log, _ := RunFFmpeg(context.Background(), []string{"-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"}, nil)
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range reCam.FindAllStringSubmatch(log, -1) {
+		if !seen[m[1]] {
+			seen[m[1]] = true
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
+
+// CameraOK opens the camera for one frame (a camera another program holds
+// can't be opened). A camera that worked in the last two minutes isn't tried again.
+func CameraOK(name string) error {
+	camMu.Lock()
+	ok := time.Since(camAt[name]) < 2*time.Minute
+	camMu.Unlock()
+	if ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := RunFFmpeg(ctx, []string{"-hide_banner", "-loglevel", "error", "-f", "dshow", "-i", "video=" + name, "-frames:v", "1", "-f", "null", "-"}, nil); err != nil {
+		return err
+	}
+	camMu.Lock()
+	camAt[name] = time.Now()
+	camMu.Unlock()
+	return nil
+}
+
+// TrackKinds says what each audio track of a recording holds, in file order.
+func TrackKinds(plan Plan, tracks []config.RecTrack) []string {
+	var k []string
+	if plan.Mix && len(plan.Audio) > 1 {
+		k = append(k, "mix")
+	}
+	for i := range plan.Audio {
+		if i < len(tracks) {
+			k = append(k, tracks[i].Kind)
+		} else {
+			k = append(k, "")
+		}
+	}
+	return k
+}
+
+// RunFFmpeg runs the engine hidden and tied to this program (it can't outlive
+// it). onLine gets each line printed on standard output (the -progress
+// report). It returns what the engine printed on standard error (the end of
+// it when it is long), which analysis filters write their findings to.
+func RunFFmpeg(ctx context.Context, args []string, onLine func(string)) (string, error) {
+	c := hiddenCmd(FFmpegPath(), args...)
+	var errBuf capBuf
+	c.Stderr = &errBuf
+	out, err := c.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	if err := startTied(c); err != nil {
+		return "", err
+	}
+	done := make(chan struct{})
+	go func() {
+		sc := bufio.NewScanner(out)
+		for sc.Scan() {
+			if onLine != nil {
+				onLine(sc.Text())
+			}
+		}
+		close(done)
+	}()
+	stop := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			_ = c.Process.Kill()
+		case <-stop:
+		}
+	}()
+	<-done
+	err = c.Wait()
+	close(stop)
+	if ctx.Err() != nil {
+		return errBuf.String(), ctx.Err()
+	}
+	if err != nil {
+		return errBuf.String(), fmt.Errorf("%v: %s", err, lastLines(errBuf.String(), 3))
+	}
+	return errBuf.String(), nil
+}
+
+// capBuf keeps what a program prints, up to 8 MB (the rest is dropped).
+type capBuf struct {
+	mu sync.Mutex
+	b  []byte
+}
+
+func (c *capBuf) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if room := 8<<20 - len(c.b); room > 0 {
+		c.b = append(c.b, p[:min(len(p), room)]...)
+	}
+	return len(p), nil
+}
+
+func (c *capBuf) String() string { c.mu.Lock(); defer c.mu.Unlock(); return string(c.b) }
+
+// clipCodec names the video format for the clip list.
+func clipCodec(enc string) string {
+	switch {
+	case strings.HasPrefix(enc, "hevc"):
+		return "hevc"
+	case strings.HasPrefix(enc, "av1") || enc == "libsvtav1":
+		return "av1"
+	}
+	return "h264"
+}
+
+func init() {
+	// the clip list is shared with the studio, which runs as its own process
+	name, _ := windows.UTF16PtrFromString(`Local\SmileBoosterClipList`)
+	h, err := windows.CreateMutex(nil, false, name)
+	if err != nil {
+		return
+	}
+	crossLock = func() func() {
+		if r, _ := windows.WaitForSingleObject(h, 5000); r == windows.WAIT_OBJECT_0 || r == windows.WAIT_ABANDONED {
+			return func() { _ = windows.ReleaseMutex(h) }
+		}
+		return func() {}
+	}
+}
+
+// Thumb saves one frame of a clip (at seconds) as a small JPEG.
+func Thumb(file string, at float64, width int, out string) error {
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return err
+	}
+	c := hiddenCmd(FFmpegPath(), "-hide_banner", "-loglevel", "error", "-y", "-ss", fmt.Sprintf("%.2f", at), "-i", file,
+		"-frames:v", "1", "-vf", fmt.Sprintf("scale=%d:-2", width), "-q:v", "4", out)
+	t := &tail{}
+	c.Stderr = t
+	if err := startTied(c); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- c.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			return fmt.Errorf("%v: %s", err, lastLines(t.String(), 2))
+		}
+		return nil
+	case <-time.After(20 * time.Second):
+		_ = c.Process.Kill()
+		return errors.New("timeout")
+	}
 }
 
 // savingPath is where the MP4 is written until it is complete.

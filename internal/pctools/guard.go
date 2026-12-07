@@ -34,8 +34,9 @@ type GuardFinding struct {
 type GuardChange struct {
 	Kind   string `json:"kind"`
 	KindAr string `json:"kindAr"`
-	Change string `json:"change"` // added | removed
+	Change string `json:"change"` // added | removed | updated
 	Item   string `json:"item"`
+	Old    string `json:"old,omitempty"` // for "updated": what it was before
 }
 
 // GuardCounts counts findings by severity.
@@ -133,9 +134,9 @@ func parseGuardReport(name string, b []byte) (GuardReport, bool) {
 	}
 	for _, c := range list(raw.Changes) {
 		var x GuardChange
-		var y struct{ Kind, KindAr, Change, Item string }
+		var y struct{ Kind, KindAr, Change, Item, Old string }
 		if json.Unmarshal(c, &y) == nil {
-			x = GuardChange{y.Kind, y.KindAr, y.Change, y.Item}
+			x = GuardChange{y.Kind, y.KindAr, y.Change, y.Item, y.Old}
 			r.Changes = append(r.Changes, x)
 		}
 	}

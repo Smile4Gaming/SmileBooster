@@ -1,0 +1,171 @@
+[
+ {
+  "version": "2.8.0",
+  "items": [
+   {
+    "ar": "استوديو مونتاج بنافذة لحاله: قص وسرعة وانتقالات ونصوص متحركة وأكثر من 200 ملصق ومؤثرات صوتية وموسيقى، والحفظ على كرت الشاشة.",
+    "en": "A studio in its own window: cuts, speed, transitions, moving text, over 200 stickers, sound effects and music, saved on the graphics card."
+   },
+   {
+    "ar": "قص سريع بدون ما تنقص الجودة، وحذف الفراغات تلقائياً، ونسخة طولية 9:16 للتيك توك والريلز (الكاميرا فوق واللعب تحت).",
+    "en": "Quick trim without losing quality, automatic dead-time removal, and a vertical 9:16 version for TikTok and Reels (camera on top, game below)."
+   },
+   {
+    "ar": "ترجمة الكلام تلقائياً من تراك المايك بدون إنترنت، وتكبير يتبع الماوس، وصورة غلاف من أي لقطة.",
+    "en": "Automatic captions from the mic track without the internet, zoom that follows the mouse, and a cover picture from any frame."
+   },
+   {
+    "ar": "مكتبة فيها كل مقاطعك، وتجمع «مقاطع اليوم» بعد كل جلسة لعب وتعلمك.",
+    "en": "A library with all your clips, which gathers \"today's clips\" after each gaming session and tells you."
+   },
+   {
+    "ar": "الإعادة الفورية: احفظ آخر دقائق من اللعب بكلمة بصوتك، أو باختصار من الكيبورد، أو بزر الستريم دك.",
+    "en": "Instant replay: save the last minutes of play with a word in your voice, a keyboard shortcut or a Stream Deck key."
+   },
+   {
+    "ar": "في التصوير: مستوى صوت كل تراك وهو يتسجّل ويرتفع لين 200%، ومعاينة للشاشة، وكاميرتك بالزاوية اللي تختارها، وتوطية صوت اللعبة لما تتكلم، ودعم AV1.",
+    "en": "Recording: each track's level as it records (up to 200%), a screen preview, your camera in the corner you choose, game sound lowered when you talk, and AV1."
+   },
+   {
+    "ar": "فحص قبل الستريم، وتنبيه لما ينزل تعريف NVIDIA جديد.",
+    "en": "A pre-stream check, and an alert when a new NVIDIA driver is out."
+   },
+   {
+    "ar": "صيانة تلقائية بالموعد اللي تختاره مع تقرير، وإصلاح ملفات ويندوز بضغطة (DISM و SFC).",
+    "en": "Scheduled maintenance at the time you choose with a report, and Windows file repair in one click (DISM and SFC)."
+   },
+   {
+    "ar": "تنظيف أعمق (ملفات تثبيت التعريفات القديمة وسجلات ويندوز) ومسح المجلدات الفاضية اللي تختارها.",
+    "en": "Deeper cleaning (old driver installers and Windows logs) and removal of the empty folders you pick."
+   },
+   {
+    "ar": "فحص أي ملف بـ Windows Defender مع توقيعه وبصمته لـ VirusTotal.",
+    "en": "Check any file with Windows Defender, its signature and its VirusTotal fingerprint."
+   },
+   {
+    "ar": "مقياس سرعة جديد، ومراقبة الخط تقول لك إذا المشكلة من البيت ولا من شركة الإنترنت.",
+    "en": "A new speed dial, and a line watch that tells you whether the problem is at home or with your internet provider."
+   },
+   {
+    "ar": "صحة الجهاز: عمر الهارديسكات، هل وضع الرام السريع (XMP/EXPO) شغّال، وحرارة المعالج والكرت وهو مرتاح ووقت الضغط.",
+    "en": "PC health: drive life, whether the fast RAM profile (XMP/EXPO) is on, and processor and graphics card temperatures at rest and under load."
+   },
+   {
+    "ar": "أولوية أقل للبرامج اللي بالخلفية وقت اللعب، ولون أيقونة البرنامج يتغيّر حسب اللي يسويه.",
+    "en": "Lower priority for background apps while playing, and the tray icon colour shows what the program is doing."
+   },
+   {
+    "ar": "السجل صار فيه بحث وتصنيف وتصدير، والبرنامج يقدر يحدّث نفسه بروحه إذا تبي.",
+    "en": "The log can be searched, filtered and exported, and the program can update itself if you want."
+   },
+   {
+    "ar": "تبويب «تحديث» يوريك شنو الجديد، وتبويب «الدعم».",
+    "en": "An \"Update\" tab that shows what's new, and a \"Support\" tab."
+   }
+  ]
+ },
+ {
+  "version": "2.7.2",
+  "items": [
+   {
+    "ar": "فحص الحماية: البرامج اللي تحدّث نفسها تطلع «تحدّث» بدل ما تنحسب شي جديد.",
+    "en": "Protection scan: programs that update themselves show as \"updated\" instead of something new."
+   },
+   {
+    "ar": "بقايا برامج الحذف في المجلد المؤقت صارت تطلع مع شرح واضح بدل «ملف مشبوه».",
+    "en": "Leftovers from uninstallers in the temp folder now come with a clear explanation instead of \"suspicious file\"."
+   }
+  ]
+ },
+ {
+  "version": "2.7.1",
+  "items": [
+   {
+    "ar": "البرنامج صار يحدّث نفسه: يعلمك لما تنزل نسخة جديدة ويثبّتها بضغطة.",
+    "en": "The app updates itself: it tells you when a new version is out and installs it with one click."
+   },
+   {
+    "ar": "زر «تجاهل» في فحص الحماية للتنبيهات اللي تعرفها.",
+    "en": "An Ignore button in the protection scan for warnings you know."
+   },
+   {
+    "ar": "فحص الحماية صار يعرف أجهزتك في شبكة البيت وما يحذّرك منها.",
+    "en": "The protection scan knows the devices on your home network and doesn't warn about them."
+   }
+  ]
+ },
+ {
+  "version": "2.7.0",
+  "items": [
+   {
+    "ar": "إصلاح التصوير اللي ما كان ينحفظ مع كروت NVIDIA.",
+    "en": "Fixed recordings that weren't saved on NVIDIA cards."
+   },
+   {
+    "ar": "تختار اختصار التصوير بنفسك.",
+    "en": "Choose your own recording shortcut."
+   },
+   {
+    "ar": "أزرار للستريم دك تبدأ التصوير وتحط علامة.",
+    "en": "Stream Deck buttons to start recording and add a marker."
+   },
+   {
+    "ar": "ألوان الشاشة: زر يفتح إدارة الألوان، وتقدر تضيف البروفايلات اللي عندك فيها.",
+    "en": "Screen colors: a button that opens Color Management, and you can add the profiles you already have there."
+   }
+  ]
+ },
+ {
+  "version": "2.6.0",
+  "items": [
+   {
+    "ar": "ألوان الشاشة: سطوع وتباين وجاما وتشبع رقمي مثل لوحة NVIDIA، تحفظها بروفايلات وتغيّرها من الستريم دك أو لكل لعبة.",
+    "en": "Screen colors: brightness, contrast, gamma and digital vibrance like the NVIDIA panel, saved as profiles you switch from the Stream Deck or per game."
+   }
+  ]
+ },
+ {
+  "version": "2.5.0",
+  "items": [
+   {
+    "ar": "شكل جديد بالأحمر والأسود وأرقام نيون، وشعار جديد.",
+    "en": "A new red and black look with neon numbers, and a new logo."
+   },
+   {
+    "ar": "الإنجليزي صار اللغة الأساسية، مع زر للعربي.",
+    "en": "English is now the main language, with a button for Arabic."
+   }
+  ]
+ },
+ {
+  "version": "2.4.0",
+  "label_ar": "2.4.0 وقبل",
+  "label_en": "2.4.0 and earlier",
+  "items": [
+   {
+    "ar": "وضع اللعب: يوقف البرامج اللي بالخلفية وقت اللعب ويرجّعها بعده.",
+    "en": "Game mode: pauses background apps while you play and brings them back after."
+   },
+   {
+    "ar": "الحرارة والفريمات، ونافذة عائمة فوق اللعبة.",
+    "en": "Temperatures and FPS, with an overlay on top of your game."
+   },
+   {
+    "ar": "التصوير بدون OBS، وكل صوت بتراك.",
+    "en": "Recording without OBS, with each sound on its own track."
+   },
+   {
+    "ar": "تنظيف الملفات المؤقتة، وتفضية الرام.",
+    "en": "Cleaning temporary files and freeing RAM."
+   },
+   {
+    "ar": "فحص الشبكة، وتحسين الجهاز، وفحص الحماية.",
+    "en": "Network check, PC optimizer and protection scan."
+   },
+   {
+    "ar": "مواصفات الجهاز، وتحديث البرامج.",
+    "en": "PC specs and app updates."
+   }
+  ]
+ }
+]

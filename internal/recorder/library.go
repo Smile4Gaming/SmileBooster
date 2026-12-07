@@ -2,6 +2,7 @@ package recorder
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,10 +23,28 @@ type Clip struct {
 	Size     int64     `json:"size"`
 	Markers  []float64 `json:"markers"`
 	Tracks   []string  `json:"tracks"`
-	Codec    string    `json:"codec"` // hevc | h264
+	Codec    string    `json:"codec"` // hevc | h264 | av1
 	Width    int       `json:"width"`
 	Height   int       `json:"height"`
+	Cursor   string    `json:"cursor,omitempty"` // where the mouse was (CursorFile), for zoom in the studio
+	Replay   bool      `json:"replay,omitempty"` // saved by instant replay
+	Edited   bool      `json:"edited,omitempty"` // made in the studio
+	Cam      *Rect     `json:"cam,omitempty"`    // where the webcam is in the picture (for 9:16)
+	Kinds    []string  `json:"kinds,omitempty"`  // what each audio track records: mix | app | allbut | output | input
+	FPS      int       `json:"fps,omitempty"`
 }
+
+// Rect is an area of the picture in pixels.
+type Rect struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	W int `json:"w"`
+	H int `json:"h"`
+}
+
+// crossLock keeps the studio (a second process) and the program from writing
+// the list at the same time. Set on Windows to a named mutex.
+var crossLock = func() func() { return func() {} }
 
 // Status is what the UI and the overlay show while recording.
 type Status struct {
@@ -49,6 +68,9 @@ type Library struct {
 // NewLibrary uses <dir>/clips.json.
 func NewLibrary(dir string) *Library { return &Library{path: filepath.Join(dir, "clips.json")} }
 
+// Dir is the app-data folder the list lives in.
+func (l *Library) Dir() string { return filepath.Dir(l.path) }
+
 func (l *Library) load() []Clip {
 	var c []Clip
 	if b, err := os.ReadFile(l.path); err == nil {
@@ -70,6 +92,7 @@ func (l *Library) save(c []Clip) {
 func (l *Library) Add(c Clip) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	defer crossLock()()
 	list := l.load()
 	out := []Clip{c}
 	for _, x := range list {
@@ -84,6 +107,7 @@ func (l *Library) Add(c Clip) {
 func (l *Library) List() []Clip {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	defer crossLock()()
 	list := l.load()
 	var out []Clip
 	for _, c := range list {
@@ -114,6 +138,7 @@ func (l *Library) Get(file string) (Clip, bool) {
 func (l *Library) Delete(file string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	defer crossLock()()
 	list := l.load()
 	var out []Clip
 	found := false
@@ -122,6 +147,9 @@ func (l *Library) Delete(file string) error {
 			found = true
 			if err := os.Remove(c.File); err != nil && !os.IsNotExist(err) {
 				return err
+			}
+			if c.Cursor != "" {
+				_ = os.Remove(c.Cursor)
 			}
 			continue
 		}
@@ -132,6 +160,41 @@ func (l *Library) Delete(file string) error {
 	}
 	l.save(out)
 	return nil
+}
+
+// ErrBadName means the new name can't be a file name.
+var ErrBadName = errors.New("bad name")
+
+// Rename gives a clip a new file name (same folder); the clip keeps its place
+// in the list. It returns the clip as it is now.
+func (l *Library) Rename(file, name string) (Clip, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	defer crossLock()()
+	name = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(name), ".mp4"))
+	if name == "" || unsafeName.MatchString(name) || strings.HasSuffix(name, ".") || len(name) > 150 {
+		return Clip{}, ErrBadName
+	}
+	list := l.load()
+	for i, c := range list {
+		if !strings.EqualFold(c.File, file) {
+			continue
+		}
+		to := filepath.Join(filepath.Dir(c.File), name+".mp4")
+		if strings.EqualFold(to, c.File) {
+			return c, nil
+		}
+		if _, err := os.Stat(to); err == nil {
+			return Clip{}, os.ErrExist
+		}
+		if err := os.Rename(c.File, to); err != nil {
+			return Clip{}, err
+		}
+		list[i].File, list[i].Title = to, name
+		l.save(list)
+		return list[i], nil
+	}
+	return Clip{}, fmt.Errorf("not in the clip list")
 }
 
 var unsafeName = regexp.MustCompile(`[<>:"/\\|?*\x00-\x1f]+`)

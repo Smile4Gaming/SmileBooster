@@ -296,7 +296,13 @@ func (a *App) runCommandFile() {
 	switch kind {
 	case "color":
 		a.colorCommand(value)
+	case "lib": // the studio saved a clip
+		a.emit("rec_clips", a.rec.Library().List())
 	case "rec":
+		if value == "replay" {
+			go a.replaySave("deck")
+			return
+		}
 		a.wv.Dispatch(func() {
 			if value == "marker" {
 				a.recMarker()
@@ -331,6 +337,19 @@ func SendCommand(kind, value string) bool {
 	_ = windows.SetEvent(ev)
 	windows.CloseHandle(ev)
 	return true
+}
+
+// NotifyRunning hands a command to the running program and does nothing when
+// it isn't running (used by the studio to refresh the clip list).
+func NotifyRunning(kind, value string) {
+	ev, err := windows.OpenEvent(windows.EVENT_MODIFY_STATE, false, w32.Str(cmdEventName))
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(ev)
+	if os.WriteFile(cmdFile(), []byte(kind+" "+value), 0o644) == nil {
+		_ = windows.SetEvent(ev)
+	}
 }
 
 // ColorCommand is what "SmileBooster.exe --color <name>" does: hand the command to
@@ -579,6 +598,7 @@ func (a *App) syncColorShortcuts() string {
 	}
 	mk(i18n.T("تسجيل - ابدأ أو أوقف"), "--rec toggle")
 	mk(i18n.T("تسجيل - علامة"), "--rec marker")
+	mk(i18n.T("الإعادة الفورية - احفظ"), "--rec replay")
 	mk(i18n.T("ألوان عادية"), "--color normal")
 	mk(i18n.T("البروفايل اللي بعده"), "--color next")
 	for _, p := range a.store.Get().ColorProfiles {

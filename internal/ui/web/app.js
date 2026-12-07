@@ -119,13 +119,20 @@ function go(page) {
   if (page === 'clean' && !S.scanned) scanClean();
   if (page === 'network') loadNet();
   if (page === 'record') loadRec();
+  if (page === 'library') loadLib();
+  if ((page === 'record') !== !!S.metersOn) { S.metersOn = page === 'record'; call('gbRecMeters', S.metersOn).catch(() => {}); call('gbRecPreview', S.metersOn).catch(() => {}); }
+  if (page === 'record') call('gbRecCameras').catch(() => {});
   if (page === 'optimizer') loadOpt();
   if (page === 'guard') loadGuard();
   if (page === 'about') renderAbout();
+  if (page === 'appupdate') loadChangelog();
+  if (page === 'maint') loadMaint();
+  if (page === 'support') { const logo = document.querySelector('.brand-logo'); if (logo && !$('supportLogo').src) $('supportLogo').src = logo.src; }
   if (page === 'colors') loadColors();
   else if (S.col.dirty) { call('gbColorEndPreview', S.col.dev).catch(() => {}); S.col.dirty = false; }
   if (page === 'temps' && S.reading) onReading(S.reading);
   if (page === 'specs' && !S.specsLoaded) loadSpecs(false);
+  if (page === 'specs' && !S.healthLoaded) loadHealth();
   if (page === 'updates') enterUpdates();
   if (page === 'log') { const v = $('logView'); v.scrollTop = v.scrollHeight; }
 }
@@ -407,6 +414,7 @@ function renderUpdates() {
       <label class="switch"><input type="checkbox" id="updAll"><span class="knob"></span><span class="small">تحديد الكل</span></label>
       <span class="spacer"></span>
       <span class="muted small">${S.updItems.length} برنامج لها تحديث</span>
+      <button class="btn" onclick="updateAll()"><svg><use href="#i-update"/></svg>حدّث الكل</button>
       <button class="btn primary" id="updRunBtn" onclick="runUpdates()" disabled><svg><use href="#i-update"/></svg>تحديث المحدد (صامت)</button>
     </div>
     <div class="table-wrap"><table><thead><tr><th></th><th>البرنامج</th><th>الإصدار</th><th>المصدر</th><th>الحالة</th></tr></thead>
@@ -415,6 +423,7 @@ function renderUpdates() {
       <label class="switch"><input type="checkbox" id="updAll"><span class="knob"></span><span class="small">Select all</span></label>
       <span class="spacer"></span>
       <span class="muted small">${S.updItems.length} apps have an update</span>
+      <button class="btn" onclick="updateAll()"><svg><use href="#i-update"/></svg>Update all</button>
       <button class="btn primary" id="updRunBtn" onclick="runUpdates()" disabled><svg><use href="#i-update"/></svg>Update selected (silent)</button>
     </div>
     <div class="table-wrap"><table><thead><tr><th></th><th>App</th><th>Version</th><th>Source</th><th>Status</th></tr></thead>
@@ -425,6 +434,20 @@ function renderUpdates() {
   all.addEventListener('change', () => { document.querySelectorAll('.upd-ck').forEach((c) => { if (!c.disabled) c.checked = all.checked; }); sync(); });
   $('updTbody').addEventListener('change', (e) => { if (e.target.classList.contains('upd-ck')) sync(); });
   sync();
+}
+
+// update everything except apps that must keep running (Discord, OBS, streaming tools)
+const UPD_KEEP = /discord|obsproject|obs ?studio|streamlabs|elgato|goxlr|tc-helicon/i;
+function updateAll() {
+  let skipped = 0;
+  document.querySelectorAll('#updTbody tr').forEach((tr) => {
+    const it = S.updItems.find((u) => u.id === tr.dataset.id) || {};
+    const keep = UPD_KEEP.test(it.id || '') || UPD_KEEP.test(it.name || '');
+    tr.querySelector('.upd-ck').checked = !keep;
+    if (keep) { skipped++; setUpdStatus(it.id, 'wait', T('تركناه (يتحدّث من نفسه)', 'Left alone (updates itself)')); }
+  });
+  if (skipped) toast(T(`تركنا ${skipped} برنامج مثل الدسكورد و OBS عشان ما ينقفلون وانت تستخدمهم.`, `Left ${skipped} apps like Discord and OBS alone so they don't close while you use them.`));
+  runUpdates();
 }
 
 function runUpdates() {
@@ -589,14 +612,41 @@ function runSpeed() {
   call('gbNetSpeed').catch(() => onSpeed({ result: { err: T('تعذّر تشغيل الاختبار.', "Couldn't start the test.") } }));
 }
 
+// the speed dial: 0..1000 Mbps on a log-like scale
+const SG_MARKS = [0, 5, 10, 25, 50, 100, 250, 500, 1000];
+function sgPos(v) {
+  v = Math.max(0, v); let i = 0;
+  while (i < SG_MARKS.length - 2 && v > SG_MARKS[i + 1]) i++;
+  const a = SG_MARKS[i], b = SG_MARKS[i + 1];
+  return Math.min(1, (i + Math.min(1, (v - a) / (b - a))) / (SG_MARKS.length - 1));
+}
+function sgSet(v, stage, unit) {
+  const p = stage === 'ping' ? 0 : sgPos(v);
+  const ang = -90 + p * 180;
+  $('sgNeedle').style.transform = `rotate(${ang}deg)`;
+  const len = 314.16;
+  $('sgFill').style.strokeDasharray = `${p * len} ${len}`;
+  $('sgNum').textContent = stage === 'ping' ? v.toFixed(0) : fmtMbps(v);
+  $('sgUnit').textContent = unit || 'Mbps';
+  $('sgStage').textContent = { ping: T('البنج', 'Ping'), down: T('التحميل', 'Download'), up: T('الرفع', 'Upload') }[stage] || '';
+}
+function sgTicks() {
+  const g = $('sgTicks'); if (!g || g.childElementCount) return;
+  g.innerHTML = SG_MARKS.map((m, i) => {
+    const a = Math.PI * (1 - i / (SG_MARKS.length - 1)), x = 120 + Math.cos(a) * 82, y = 120 - Math.sin(a) * 82;
+    return `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle">${m}</text>`;
+  }).join('');
+}
 function onSpeedProgress(d) {
   const v = Number(d.value) || 0;
+  sgTicks(); sgSet(v, d.stage, d.stage === 'ping' ? 'ms' : 'Mbps');
   if (d.stage === 'ping') { $('spPing').textContent = v.toFixed(0); $('spStatus').textContent = T('جاري قياس البنج...', 'Measuring ping...'); }
   if (d.stage === 'down') { $('spDown').textContent = fmtMbps(v); $('spStatus').textContent = T('جاري قياس التحميل...', 'Measuring download...'); }
   if (d.stage === 'up') { $('spUp').textContent = fmtMbps(v); $('spStatus').textContent = T('جاري قياس الرفع...', 'Measuring upload...'); }
 }
 
 function showSpeed(r, old) {
+  sgTicks(); sgSet(r.down || 0, 'down');
   $('spDown').textContent = fmtMbps(r.down || 0);
   $('spUp').textContent = fmtMbps(r.up || 0);
   $('spPing').textContent = (r.ping || 0).toFixed(0);
@@ -635,6 +685,7 @@ const appLabel = (exe) => APP_NAMES[exe] || exe;
 const CODEC_HINT = {
   hevc: T('H.265: حجم تقريباً نص H.264 بنفس الوضوح، ويفتح ببرامج المونتاج.', 'H.265: about half the size of H.264 at the same clarity, and editing apps open it.'),
   h264: T('H.264: حجم أكبر، بس يفتح بأي مكان حتى الأجهزة القديمة.', 'H.264: bigger files, but opens anywhere, even on old devices.'),
+  av1: T('AV1: أصغر حجم بنفس الوضوح. يحتاج كرت يدعمه (NVIDIA سلسلة 40 وطالع، أو AMD RX 7000، أو Intel Arc)، وإلا يشتغل على المعالج وهذا ثقيل.', 'AV1: the smallest files at the same clarity. It needs a card that supports it (NVIDIA RTX 40 or newer, AMD RX 7000 or Intel Arc); otherwise it runs on the processor, which is heavy.'),
 };
 const REC_HINT = {
   high: T('عالية جداً: أوضح شي، والحجم أكبر. مناسبة لو بتسوي مونتاج دقيق.', 'Very high: the clearest, with bigger files. Good if you do detailed editing.'),
@@ -652,6 +703,7 @@ function loadRec() {
     renderClips(d.clips);
     if (d.engine) call('gbRecEncoder').catch(() => {});
   }).catch(() => {});
+  call('gbReplayInfo').then(renderReplay).catch(() => {});
 }
 
 function recCfg() { return (S.rec && S.rec.settings) || {}; }
@@ -675,7 +727,9 @@ function renderRecSettings() {
   segSet('recFps', c.fps || 60);
   segSet('recQuality', c.quality || 'balanced');
   segSet('recCodec', c.codec || 'hevc');
+  segSet('recDuck', String(c.duck || 0));
   $('recCursor').checked = !!c.cursor;
+  renderCam();
   $('recMix').checked = !!c.mix;
   $('recQualityHint').textContent = REC_HINT[c.quality || 'balanced'] + ' ' + CODEC_HINT[c.codec || 'hevc'];
   $('recFolder').textContent = c.folder || T('ما اخترت مكان للحين. البرنامج بيسألك أول ما تبدأ أول تسجيل.', 'No folder chosen yet. The program asks you when you start your first recording.');
@@ -716,6 +770,7 @@ function renderTracks() {
       <select class="rt-kind" onchange="recKindChanged(${i})" ${busy ? 'disabled' : ''}>${REC_KINDS.map(([k, l]) => `<option value="${k}"${k === t.kind ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <select class="rt-target" onchange="recSave()" ${busy ? 'disabled' : ''}>${targetOptions(t.kind, t.target)}</select>
       ${live[i] ? `<div class="rt-status">${esc(srcStatusText(live[i]))}</div>` : ''}
+      ${volRow(t, i)}
     </div>`, `
     <div class="rec-track" data-i="${i}">
       <div class="rt-num">${i + 1 + (recCfg().mix && tracks.length > 1 ? 1 : 0)}</div>
@@ -724,8 +779,41 @@ function renderTracks() {
       <select class="rt-kind" onchange="recKindChanged(${i})" ${busy ? 'disabled' : ''}>${REC_KINDS.map(([k, l]) => `<option value="${k}"${k === t.kind ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <select class="rt-target" onchange="recSave()" ${busy ? 'disabled' : ''}>${targetOptions(t.kind, t.target)}</select>
       ${live[i] ? `<div class="rt-status">${esc(srcStatusText(live[i]))}</div>` : ''}
+      ${volRow(t, i)}
     </div>`)).join('') || T('<div class="foot">ما فيه تراكات صوت. التصوير بيكون صورة بس.</div>', '<div class="foot">No audio tracks. The recording will be picture only.</div>');
   $('recAddTrack').disabled = busy || tracks.length >= 5;
+}
+
+// the level bar and the volume slider under each track
+function volRow(t, i) {
+  const v = t.volume == null ? 100 : t.volume;
+  return `<div class="rt-vol">
+    <div class="rt-meter" title="${T('مستوى الصوت اللي ينلقط الحين', 'The sound level being captured now')}"><i class="rt-fill"></i></div>
+    <input type="range" class="rt-gain" min="0" max="200" step="5" value="${v}" aria-label="${T('مستوى الصوت', 'Volume')}" oninput="recVolume(${i}, this)">
+    <span class="rt-pct ltr">${v}%</span></div>`;
+}
+function recVolume(i, el) {
+  const v = Number(el.value);
+  el.parentElement.querySelector('.rt-pct').textContent = v + '%';
+  el.classList.toggle('boost', v > 100);
+  const t = (recCfg().tracks || [])[i];
+  if (t) t.volume = v;
+  clearTimeout(S.volTimer);
+  S.volTimer = setTimeout(() => call('gbRecVolume', i, v).catch(() => {}), 120);
+}
+// peak (0..1) to a bar width: the last 60 dB, like a mixer
+function onRecLevels(lv) {
+  const rows = document.querySelectorAll('#recTracks .rec-track');
+  rows.forEach((row, i) => {
+    const p = (lv && lv[i]) || 0;
+    const db = p > 0 ? 20 * Math.log10(p) : -90;
+    const w = Math.max(0, Math.min(100, (db + 60) / 60 * 100));
+    const fill = row.querySelector('.rt-fill');
+    if (!fill) return;
+    fill.style.width = w.toFixed(1) + '%';
+    fill.classList.toggle('hot', p >= 0.98);
+    fill.classList.toggle('loud', p >= 0.5 && p < 0.98);
+  });
 }
 
 function readTracks() {
@@ -733,6 +821,7 @@ function readTracks() {
     name: row.querySelector('.rt-name').value.trim() || 'Track',
     kind: row.querySelector('.rt-kind').value,
     target: row.querySelector('.rt-target').value,
+    volume: Number(row.querySelector('.rt-gain').value),
   }));
 }
 
@@ -745,9 +834,11 @@ function recSave() {
     height: Number($('recHeight').value) || 0,
     quality: segGet('recQuality') || 'balanced',
     codec: segGet('recCodec') || 'hevc',
+    duck: Number(segGet('recDuck')) || 0,
     cursor: $('recCursor').checked,
     mix: $('recMix').checked,
     tracks: readTracks(),
+    cam: { device: $('recCamDev').value, pos: S.camPos || recCfg().cam?.pos || 'br', size: Number(segGet('recCamSize')) || 22 },
   };
   call('gbRecSave', c).then((saved) => {
     if (!saved) return;
@@ -828,9 +919,10 @@ function renderRecStatus(st) {
 const HK = { which: '' };
 function hkCombo(which) {
   const s = S.settings || {};
+  if (which === 'replay') return rpSettings().hotkey || 'Ctrl+Alt+S';
   return which === 'marker' ? (s.marker_hotkey || 'Ctrl+Alt+B') : (s.rec_hotkey || 'Ctrl+Alt+R');
 }
-function hkEl(which) { return $(which === 'marker' ? 'hkMarker' : 'hkRec'); }
+function hkEl(which) { return $({ marker: 'hkMarker', replay: 'hkReplay' }[which] || 'hkRec'); }
 function renderHotkeys() {
   const r = hkCombo('rec');
   if ($('homeRecKey')) $('homeRecKey').textContent = T(`أو اضغط ${r}`, `or press ${r}`);
@@ -840,9 +932,11 @@ function renderHotkeys() {
   }
   if (S.rec && S.rec.status) renderRecStatus(S.rec.status);
 }
-function hkMsg(text, cls) { const m = $('hkMsg'); m.className = 'foot hk-msg' + (cls ? ' ' + cls : ''); m.textContent = text; }
+function hkMsg(text, cls) { const m = $(HK.msg || 'hkMsg'); m.className = 'foot hk-msg' + (cls ? ' ' + cls : ''); m.textContent = text; }
 function hkCapture(which) {
+  if (HK.which && HK.which !== which) { const old = hkEl(HK.which); old.textContent = hkCombo(HK.which); old.classList.remove('capturing'); hkMsg(''); }
   HK.which = which;
+  HK.msg = which === 'replay' ? 'rpMsg' : 'hkMsg';
   renderHotkeys();
   const el = hkEl(which);
   el.textContent = T('اضغط الأزرار الحين...', 'Press the keys now...');
@@ -863,13 +957,14 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault(); e.stopPropagation();
   const which = HK.which;
   if (e.code === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
-    HK.which = ''; renderHotkeys(); hkMsg('');
+    HK.which = ''; renderHotkeys(); if (S.rp) renderReplay(S.rp); hkMsg('');
     return;
   }
   const key = hkKeyName(e.code);
   if (!key) return; // Ctrl/Alt/Shift on their own: wait for the main key
   const combo = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win', key].filter(Boolean).join('+');
   HK.which = '';
+  if (which === 'replay') { rpHotkey(combo); return; }
   call('gbSetHotkey', which, combo).then((r) => {
     r = r || {};
     if (r.ok) {
@@ -882,7 +977,8 @@ document.addEventListener('keydown', (e) => {
       return;
     }
     renderHotkeys();
-    const other = which === 'rec' ? T('العلامة', 'the marker') : T('التسجيل', 'recording');
+    const other = (S.rp && rpSettings().use_hotkey && combo.toLowerCase() === (rpSettings().hotkey || '').toLowerCase()) ? T('الإعادة الفورية', 'instant replay')
+      : which === 'rec' ? T('العلامة', 'the marker') : T('التسجيل', 'recording');
     hkMsg({
       invalid: T(`الأزرار ${combo} ما تنفع. حط Ctrl أو Alt مع الحرف أو الرقم، مثلاً Ctrl+Alt+R.`, `${combo} can't be used. Add Ctrl or Alt to the letter or number, for example Ctrl+Alt+R.`),
       same: T(`${combo} هو نفس اختصار ${other}. اختار أزرار ثانية.`, `${combo} is already the shortcut for ${other}. Pick other keys.`),
@@ -901,12 +997,12 @@ function renderClips(list) {
   list = list || [];
   if (S.rec) S.rec.clips = list;
   $('recClipCount').textContent = list.length ? T(`${list.length} مقطع`, `${list.length} clips`) : '';
-  $('recClips').innerHTML = list.length ? list.map((c) => T(`
+  $('recClips').innerHTML = list.length ? list.slice(0, 5).map((c) => T(`
     <div class="clip">
       <div class="clip-ic"><svg><use href="#i-play"/></svg></div>
       <div class="clip-text">
         <div class="clip-title">${esc(c.title)}</div>
-        <div class="clip-meta">${L(esc(c.date || ''))} · ${L(recClockJS(c.duration || 0))} · ${humanSize(c.size || 0)}${c.height ? ' · ' + L(c.height + 'p') : ''}${c.codec ? ' · ' + L(c.codec === 'hevc' ? 'H.265' : 'H.264') : ''}${(c.markers || []).length ? ` · ${c.markers.length} علامة` : ''}${(c.tracks || []).length ? ` · ${c.tracks.length} تراك صوت` : ''}</div>
+        <div class="clip-meta">${L(esc(c.date || ''))} · ${L(recClockJS(c.duration || 0))} · ${humanSize(c.size || 0)}${c.height ? ' · ' + L(c.height + 'p') : ''}${c.codec ? ' · ' + L(codecName(c.codec)) : ''}${(c.markers || []).length ? ` · ${c.markers.length} علامة` : ''}${(c.tracks || []).length ? ` · ${c.tracks.length} تراك صوت` : ''}</div>
         ${(c.markers || []).length ? `<div class="clip-marks">${c.markers.map((m) => `<span class="chip shield">✦ ${L(recClockJS(m))}</span>`).join('')}</div>` : ''}
       </div>
       <div class="clip-actions">
@@ -919,7 +1015,7 @@ function renderClips(list) {
       <div class="clip-ic"><svg><use href="#i-play"/></svg></div>
       <div class="clip-text">
         <div class="clip-title">${esc(c.title)}</div>
-        <div class="clip-meta">${L(esc(c.date || ''))} · ${L(recClockJS(c.duration || 0))} · ${humanSize(c.size || 0)}${c.height ? ' · ' + L(c.height + 'p') : ''}${c.codec ? ' · ' + L(c.codec === 'hevc' ? 'H.265' : 'H.264') : ''}${(c.markers || []).length ? ` · ${c.markers.length} markers` : ''}${(c.tracks || []).length ? ` · ${c.tracks.length} audio tracks` : ''}</div>
+        <div class="clip-meta">${L(esc(c.date || ''))} · ${L(recClockJS(c.duration || 0))} · ${humanSize(c.size || 0)}${c.height ? ' · ' + L(c.height + 'p') : ''}${c.codec ? ' · ' + L(codecName(c.codec)) : ''}${(c.markers || []).length ? ` · ${c.markers.length} markers` : ''}${(c.tracks || []).length ? ` · ${c.tracks.length} audio tracks` : ''}</div>
         ${(c.markers || []).length ? `<div class="clip-marks">${c.markers.map((m) => `<span class="chip shield">✦ ${L(recClockJS(m))}</span>`).join('')}</div>` : ''}
       </div>
       <div class="clip-actions">
@@ -958,17 +1054,23 @@ function onRecFolder(d) {
 }
 
 function onRecEncoder(d) {
-  const names = { hevc_nvenc: 'NVIDIA NVENC · H.265', h264_nvenc: 'NVIDIA NVENC · H.264', hevc_amf: 'AMD · H.265', h264_amf: 'AMD · H.264', hevc_qsv: 'Intel · H.265', h264_qsv: 'Intel · H.264', h264_mf: T('ويندوز · H.264', 'Windows · H.264') };
+  const names = { hevc_nvenc: 'NVIDIA NVENC · H.265', h264_nvenc: 'NVIDIA NVENC · H.264', hevc_amf: 'AMD · H.265', h264_amf: 'AMD · H.264', hevc_qsv: 'Intel · H.265', h264_qsv: 'Intel · H.264', h264_mf: T('ويندوز · H.264', 'Windows · H.264'),
+    av1_nvenc: 'NVIDIA NVENC · AV1', av1_amf: 'AMD · AV1', av1_qsv: 'Intel · AV1', libsvtav1: T('المعالج · AV1', 'Processor · AV1') };
   const el = $('recQualityHint');
   const base = REC_HINT[recCfg().quality || 'balanced'] + ' ' + CODEC_HINT[recCfg().codec || 'hevc'];
-  el.innerHTML = esc(base) + (d.name ? T(`<br>يصوّر بـ: <b>${L(esc(names[d.name] || d.name))}</b>`, `<br>Records with: <b>${L(esc(names[d.name] || d.name))}</b>`) : d.error ? `<br><span class="c-warn">${esc(d.error)}</span>` : '');
+  const cpu = d.name === 'libsvtav1' ? T('<br><span class="c-warn">كرتك ما يدعم AV1، فالتصوير بيشتغل على المعالج وبيثقل على الألعاب. ننصحك ترجع لـ H.265.</span>', "<br><span class=\"c-warn\">Your card doesn't support AV1, so recording runs on the processor and will slow games down. We suggest going back to H.265.</span>") : '';
+  el.innerHTML = esc(base) + (d.name ? T(`<br>يصوّر بـ: <b>${L(esc(names[d.name] || d.name))}</b>`, `<br>Records with: <b>${L(esc(names[d.name] || d.name))}</b>`) + cpu : d.error ? `<br><span class="c-warn">${esc(d.error)}</span>` : '');
 }
 
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('#recFps button, #recQuality button, #recCodec button');
+  const pos = e.target.closest('#recCamPos button');
+  if (pos) { S.camPos = pos.dataset.v; renderCam(); recSave(); return; }
+  const lf = e.target.closest('#logFilter button');
+  if (lf) { lf.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === lf)); renderLog(); return; }
+  const b = e.target.closest('#recFps button, #recQuality button, #recCodec button, #recDuck button, #recCamSize button, #rpSecs button, #rpSens button, #libFilter button');
   if (!b || b.parentElement.closest('[disabled]')) return;
   b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-  recSave();
+  if (b.closest('#libFilter')) renderLib(); else if (b.closest('#rpCard')) rpSet(); else recSave();
 });
 
 /* ------------------------------------------------------------ shared: long tool jobs */
@@ -1184,9 +1286,14 @@ function renderGuardReport(r) {
   renderGuardIgnored();
   const ch = r.changes || [];
   const added = ch.filter((x) => x.change === 'added');
+  const updated = ch.filter((x) => x.change === 'updated');
+  const removed = ch.length - added.length - updated.length;
   $('guardChangesWrap').style.display = ch.length ? '' : 'none';
-  $('guardChangesSum').textContent = T(`شنو تغيّر من الفحص اللي قبله (${added.length} جديد، ${ch.length - added.length} انشال)`, `What changed since the previous scan (${added.length} new, ${ch.length - added.length} removed)`);
-  $('guardChanges').innerHTML = ch.map((x) => `<div class="gc ${x.change}"><span>${x.change === 'added' ? T('＋ انضاف', '＋ added') : T('－ انشال', '－ removed')}</span><b>${esc(x.kindAr || x.kind)}</b><code>${esc(x.item)}</code></div>`).join('');
+  $('guardChangesSum').textContent = updated.length
+    ? T(`شنو تغيّر من الفحص اللي قبله (${added.length} جديد، ${updated.length} تحدّث، ${removed} انشال)`, `What changed since the previous scan (${added.length} new, ${updated.length} updated, ${removed} removed)`)
+    : T(`شنو تغيّر من الفحص اللي قبله (${added.length} جديد، ${removed} انشال)`, `What changed since the previous scan (${added.length} new, ${removed} removed)`);
+  const chLabel = (c) => c === 'added' ? T('＋ انضاف', '＋ added') : c === 'updated' ? T('↻ تحدّث', '↻ updated') : T('－ انشال', '－ removed');
+  $('guardChanges').innerHTML = ch.map((x) => `<div class="gc ${esc(x.change)}"><span>${chLabel(x.change)}</span><b>${esc(x.kindAr || x.kind)}</b><code>${esc(x.item)}</code>${x.old ? `<code class="gc-old">${T('قبل: ', 'before: ')}${esc(x.old)}</code>` : ''}</div>`).join('');
   updateGuardFixBtn();
 }
 
@@ -1337,6 +1444,9 @@ function renderUpdate(u) {
   $('updProg').style.display = u.state === 'downloading' ? '' : 'none';
   $('updBar').style.width = (u.pct || 0) + '%';
   $('updAuto').checked = !!u.auto;
+  if ($('updInstallAuto')) $('updInstallAuto').checked = !!u.install;
+  $('updCur').textContent = u.current || '';
+  $('updDot').hidden = !(u.version && (u.state === 'available' || busy));
   const show = u.version && (u.state === 'available' || busy || (u.state === 'error' && u.version));
   $('updBanner').style.display = show ? '' : 'none';
   if (show) {
@@ -1346,17 +1456,147 @@ function renderUpdate(u) {
   }
   document.querySelectorAll('.upd-go').forEach((b) => { b.disabled = busy || !u.installable; });
 }
+// ---- scheduled maintenance
+const MT_DAYS = () => EN ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+function loadMaint() { call('gbMaintLoad').then(renderMaint).catch(() => {}); }
+function mtReportHTML(r) {
+  const lines = (r.lines || []).map((l) => `<div class="mt-line"><span class="pre-ic ${l.ok ? 'ok' : 'warn'}" aria-hidden="true">${l.ok ? '✓' : '!'}</span>
+    <div class="pre-main"><b>${esc(l.title)}</b><span>${esc(l.detail)}</span></div></div>`).join('');
+  const how = r.manual ? T('شغّلتها بنفسك', 'started by you') : T('بالموعد', 'on schedule');
+  return `<div class="mt-when">${L(esc(r.when))} · ${how}${r.minutes ? T(` · ${r.minutes} دقيقة`, ` · ${r.minutes} min`) : ''}</div>${lines}`;
+}
+function renderMaint(d) {
+  if (!d) return;
+  S.maint = d;
+  const m = d.settings || {};
+  $('mtOn').checked = !!m.on;
+  const days = new Set(m.days || []);
+  $('mtDays').innerHTML = MT_DAYS().map((n, i) => `<button class="mt-day ${days.has(i) ? 'on' : ''}" data-day="${i}" aria-pressed="${days.has(i)}" onclick="maintDay(this)">${n}</button>`).join('');
+  $('mtTime').value = m.time || '04:00';
+  const tasks = new Set(m.tasks || []);
+  document.querySelectorAll('#page-maint [data-task]').forEach((c) => { c.checked = tasks.has(c.dataset.task); });
+  $('mtNext').textContent = !m.on ? T('الصيانة طافية. شغّلها من فوق.', 'Maintenance is off. Turn it on above.')
+    : !days.size ? T('اختار يوم واحد على الأقل.', 'Pick at least one day.')
+      : d.next ? T(`الموعد الجاي: ${MT_DAYS()[d.nextDay]} الساعة ${d.next.slice(11)}`, `Next run: ${MT_DAYS()[d.nextDay]} at ${d.next.slice(11)}`) : '';
+  $('mtRun').disabled = !!d.busy;
+  if (!d.busy) $('mtProg').textContent = '';
+  const reps = d.reports || [];
+  $('mtReport').innerHTML = reps.length ? mtReportHTML(reps[0]) : `<div class="sub">${T('ما سوّت صيانة للحين. اضغط «شغّل الصيانة الحين» أو انتظر الموعد.', 'No maintenance yet. Press "Run maintenance now" or wait for the scheduled time.')}</div>`;
+  $('mtOlderWrap').style.display = reps.length > 1 ? '' : 'none';
+  $('mtOlder').innerHTML = reps.slice(1).map((r) => `<div style="margin-top:12px">${mtReportHTML(r)}</div>`).join('');
+}
+function maintDay(btn) {
+  btn.classList.toggle('on');
+  btn.setAttribute('aria-pressed', btn.classList.contains('on'));
+  maintSave();
+}
+function maintSave() {
+  const m = {
+    on: $('mtOn').checked,
+    days: [...document.querySelectorAll('#mtDays .mt-day.on')].map((b) => +b.dataset.day),
+    time: $('mtTime').value || '04:00',
+    tasks: [...document.querySelectorAll('#page-maint [data-task]')].filter((c) => c.checked).map((c) => c.dataset.task),
+  };
+  call('gbMaintSave', m).then(renderMaint).catch(() => {});
+}
+function maintRun() {
+  $('mtRun').disabled = true;
+  $('mtProg').textContent = T('بدت الصيانة...', 'Maintenance started...');
+  call('gbMaintRun').catch(() => {});
+}
+
+// ---- pre-stream check
+function preRun() {
+  $('preCard').style.display = '';
+  $('preSum').className = 'pre-sum';
+  $('preSum').textContent = T('يفحص...', 'Checking...');
+  $('preList').innerHTML = '';
+  call('gbPreStream').catch(() => {});
+  $('preCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function renderPre(d) {
+  if (!d) return;
+  $('preCard').style.display = '';
+  const items = d.items || [];
+  const icon = { ok: '✓', warn: '!', bad: '✕', wait: '' };
+  const groups = [['net', ''], ['apps', T('البرامج', 'Apps')], ['pc', T('الجهاز', 'PC')]];
+  $('preList').innerHTML = groups.map(([g, name]) => {
+    const rows = items.filter((it) => it.group === g);
+    if (!rows.length) return '';
+    return (name ? `<div class="pre-grp">${name}</div>` : '') + rows.map((it) => `<div class="pre-row"><span class="pre-ic ${esc(it.state)}" aria-hidden="true">${icon[it.state] || ''}</span>
+      <div class="pre-main"><b>${esc(it.title)}</b><span>${esc(it.detail)}</span></div>
+      ${it.fix ? `<button class="btn small ${it.state === 'bad' ? 'primary' : ''}" data-fix="${esc(it.fix)}" onclick="preFix(this)">${esc(it.fixLabel || T('صلّح', 'Fix'))}</button>` : ''}</div>`).join('');
+  }).join('');
+  const need = items.filter((it) => it.state === 'warn' || it.state === 'bad').length;
+  const sum = $('preSum');
+  $('preAgain').disabled = !!d.running;
+  if (d.running) { sum.className = 'pre-sum'; sum.textContent = T('يفحص... الإنترنت ياخذ كم ثانية.', 'Checking... the internet test takes a few seconds.'); return; }
+  sum.className = 'pre-sum' + (need ? '' : ' good');
+  sum.textContent = need ? T(`فيه ${need} أشياء تحتاج انتباهك قبل البث.`, `${need} things need your attention before you go live.`) : T('كل شي جاهز للبث ✓ بالتوفيق!', 'Everything is ready to go live ✓ Good luck!');
+}
+function preFix(btn) {
+  const fix = btn.dataset.fix;
+  if (fix === 'clean') { go('clean'); return; }
+  btn.disabled = true;
+  btn.textContent = T('لحظة...', 'One moment...');
+  call('gbPreFix', fix).catch(() => {});
+}
+
+// ---- NVIDIA driver alert
+function renderNv(n) {
+  if (!n) return;
+  S.nv = n;
+  const iv = `<b class="ltr">${esc(n.installed || '')}</b>`, lv = `<b class="ltr">${esc(n.latest || '')}</b>`;
+  let st;
+  if (n.checking) st = T('يشيّك على موقع NVIDIA...', 'Checking NVIDIA...');
+  else if (n.err) st = `<span class="c-warn">${esc(n.err)}</span>`;
+  else if (!n.installed) st = T('ما فيه كرت NVIDIA في هالجهاز، أو البرنامج ما شيّك للحين.', "No NVIDIA card in this PC, or it hasn't checked yet.");
+  else if (n.latest && n.newer) st = T(`فيه تعريف جديد: ${lv} (عندك ${iv}).`, `A new driver is out: ${lv} (you have ${iv}).`);
+  else if (n.latest) st = T(`تعريفك آخر نسخة (${iv}) ✓`, `Your driver is the latest (${iv}) ✓`);
+  else st = T(`تعريفك: ${iv}`, `Your driver: ${iv}`);
+  if (n.checked && !n.checking) st += T(` <span class="c-muted">· آخر فحص ${L(esc(n.checked))}</span>`, ` <span class="c-muted">· last checked ${L(esc(n.checked))}</span>`);
+  $('nvStatus').innerHTML = st;
+  $('nvCheckBtn').disabled = !!n.checking;
+  $('nvOpenBtn').style.display = n.latest && n.newer ? '' : 'none';
+  $('nvAuto').checked = !!n.auto;
+  $('nvBanner').style.display = n.banner ? '' : 'none';
+  if (n.banner) {
+    $('nvBannerTitle').textContent = T(`فيه تعريف NVIDIA جديد: ${n.latest}`, `A new NVIDIA driver is out: ${n.latest}`);
+    $('nvBannerSub').textContent = T(`عندك ${n.installed}. التحميل من موقع NVIDIA الرسمي.`, `You have ${n.installed}. Download it from NVIDIA's official site.`);
+  }
+}
+function nvCheck() { call('gbNvCheck').catch(() => {}); }
+function nvAuto(on) { call('gbNvAuto', on).then(renderNv).catch(() => {}); }
+function nvDismiss() { call('gbNvDismiss').then(renderNv).catch(() => {}); }
+
 function updCheck() { call('gbUpdateCheck').catch(() => {}); }
 function updAuto(on) { call('gbUpdateAuto', on).then(renderUpdate).catch(() => {}); }
 function updPage() { if (S.upd && S.upd.page) call('gbOpenURL', S.upd.page); }
+const clLabel = (e) => (EN ? e.label_en : e.label_ar) || e.version;
+const clItems = (e) => (e.items || []).map((it) => `<li>${esc(EN ? it.en : it.ar)}</li>`).join('');
+function loadChangelog() {
+  call('gbChangelog').then((d) => {
+    const log = (d && d.log) || [];
+    const cur = log.find((e) => e.version === d.current) || log[0];
+    $('clCurrent').innerHTML = cur ? clItems(cur) : '';
+    $('clOlder').innerHTML = log.filter((e) => e !== cur).map((e) => `<details class="cl-ver"><summary><span dir="auto">${esc(clLabel(e))}</span></summary><ul class="cl-list">${clItems(e)}</ul></details>`).join('');
+  }).catch(() => {});
+}
 async function updInstall() {
   const u = S.upd || {};
   if (!u.installable) { updPage(); return; }
   const mb = u.size ? Math.round(u.size / 1048576) : 0;
-  if (!await modal(T(`تحديث إلى ${u.version}`, `Update to ${u.version}`),
-    T(`البرنامج بينزّل التحديث${mb ? ` (${mb} ميقا)` : ''} من GitHub ويتأكد إن الملف سليم، بعدين يتسكّر شوي ويرجع يفتح لحاله.<br>لو تسجّل الحين، التسجيل ينحفظ أول. وإعداداتك تبقى مثل ما هي.`,
-      `The program downloads the update${mb ? ` (${mb} MB)` : ''} from GitHub and checks the file, then closes for a moment and opens again by itself.<br>If you're recording, the recording is saved first. Your settings stay as they are.`),
-    T('حدّث الحين', 'Update now'))) return;
+  let news = '';
+  try {
+    const n = await call('gbUpdateNews');
+    if (n && n.ok && (n.news || []).length) {
+      news = `<div class="upd-news">${n.news.map((e) => `${n.news.length > 1 ? `<h3 class="ltr">${esc(clLabel(e))}</h3>` : ''}<ul class="cl-list">${clItems(e)}</ul>`).join('')}</div>`;
+    }
+  } catch (e) { /* no list: the dialog still works */ }
+  const head = news ? T('<b>اللي بينضاف لو حدّثت:</b>', '<b>What you get by updating:</b>') + news : T('فيه نسخة جديدة جاهزة.', 'A new version is ready.');
+  const foot = T(`<div class="foot" style="margin-top:14px">التحديث${mb ? ` (${mb} ميقا)` : ''} ينزل من GitHub، والبرنامج يتأكد إن الملف سليم، بعدين يتسكّر شوي ويرجع يفتح لحاله. لو تسجّل الحين، التسجيل ينحفظ أول. وإعداداتك تبقى مثل ما هي.</div>`,
+    `<div class="foot" style="margin-top:14px">The update${mb ? ` (${mb} MB)` : ''} comes from GitHub and the program checks the file, then closes for a moment and opens again by itself. If you're recording, the recording is saved first. Your settings stay as they are.</div>`);
+  if (!await modal(T(`تحديث إلى ${u.version}`, `Update to ${u.version}`), head + foot, T('حدّث الحين', 'Update now'))) return;
   call('gbUpdateInstall').catch(() => {});
 }
 
@@ -1756,16 +1996,494 @@ function onRamDone(r) {
 }
 
 /* ------------------------------------------------------------ log */
-function appendLog(line) {
-  const v = $('logView');
-  const atBottom = v.scrollHeight - v.scrollTop - v.clientHeight < 40;
+// the log: kept here so it can be searched and filtered by kind
+S.logLines = [];
+const LOG_KIND = {
+  err: /خطأ|ما قدر|تعذر|فشل|ما كمل|ما انحفظ|ما اشتغل|مستخدم من برنامج|error|fail|couldn't|didn't|wasn't|⚠/i,
+  rec: /تسجيل|التصوير|الإعادة|مقطع|المونتاج|الاستوديو|كاميرا|record|replay|clip|studio|camera/i,
+  game: /وضع اللعب|اللعب|لعبة|أولوية|عملية|game|priority|process/i,
+  net: /شبكة|بنج|DNS|الخط|سرعة|راوتر|network|ping|speed|router|line/i,
+  guard: /فحص|حماية|صيانة|تنظيف|تحديث|Defender|إصلاح|scan|guard|maintenance|clean|update|repair/i,
+};
+function logMatch(line) {
+  const q = ($('logSearch') || {}).value || '', f = segGet('logFilter') || 'all';
+  if (q && !line.toLowerCase().includes(q.trim().toLowerCase())) return false;
+  return f === 'all' || LOG_KIND[f].test(line);
+}
+function logRow(line) {
   const div = document.createElement('div');
   const m = /^(\d\d:\d\d:\d\d)\s+(.*)$/.exec(line);
   if (m) div.innerHTML = `<span class="ts">${m[1]}</span>${esc(m[2])}`;
   else div.textContent = line;
-  v.appendChild(div);
+  if (LOG_KIND.err.test(line)) div.className = 'log-err';
+  return div;
+}
+function appendLog(line) {
+  S.logLines.push(line);
+  if (S.logLines.length > 3000) S.logLines.splice(0, S.logLines.length - 3000);
+  if (!logMatch(line)) return;
+  const v = $('logView');
+  const atBottom = v.scrollHeight - v.scrollTop - v.clientHeight < 40;
+  v.appendChild(logRow(line));
   while (v.childNodes.length > 1500) v.removeChild(v.firstChild);
   if (atBottom) v.scrollTop = v.scrollHeight;
+}
+function renderLog() {
+  const v = $('logView'), frag = document.createDocumentFragment();
+  const list = S.logLines.filter(logMatch).slice(-1500);
+  list.forEach((l) => frag.appendChild(logRow(l)));
+  v.innerHTML = ''; v.appendChild(frag);
+  if (!list.length) v.innerHTML = `<div class="muted">${T('ما فيه شي يطابق.', 'Nothing matches.')}</div>`;
+  v.scrollTop = v.scrollHeight;
+}
+function exportLog() {
+  const lines = S.logLines.filter(logMatch);
+  call('gbLogExport', lines.join('\r\n')).then((ok) => toast(ok ? T('انحفظ السجل على سطح المكتب ✓', 'Log saved to the desktop ✓') : T('ما قدرنا نحفظ السجل', "Couldn't save the log"), ok ? '' : 'err')).catch(() => {});
+}
+function updInstallAuto(on) { call('gbUpdateInstallAuto', on).then(renderUpdate).catch(() => {}); }
+
+/* ------------------------------------------------------------ PC health */
+function loadHealth() {
+  S.healthLoaded = true;
+  $('healthBtn').disabled = true;
+  $('healthBody').innerHTML = `<div class="foot">${T('نقرا الهارديسكات والرام...', 'Reading drives and memory...')}</div>`;
+  call('gbHealth').catch(() => { $('healthBtn').disabled = false; });
+}
+function onHealth(d) {
+  $('healthBtn').disabled = false;
+  const r = d.report || {}, t = d.temps || {}, warn = d.warn || {};
+  const gb = (b) => (b / 1e9 >= 1000 ? (b / 1e12).toFixed(1) + ' TB' : Math.round(b / 1e9) + ' GB');
+  const V = { good: ['c-ok', T('سليم ✓', 'Healthy ✓')], watch: ['c-warn', T('انتبه له: سوّ نسخة احتياطية لملفاتك المهمة', 'Keep an eye on it: back up your important files')], replace: ['c-hot', T('قرّب يخرب: انقل ملفاتك وبدّله', 'Close to failing: move your files and replace it')], unknown: ['muted', T('ويندوز ما يعطي معلومات عنه', "Windows doesn't report on it")] };
+  const disks = (r.disks || []).map((x) => {
+    const v = V[x.verdict] || V.unknown;
+    const life = x.wear != null ? `<div class="h-bar"><i style="width:${Math.max(2, 100 - x.wear)}%"></i></div><div class="foot" style="margin:2px 0 0">${T(`باقي من عمره تقريباً ${100 - x.wear}%`, `About ${100 - x.wear}% of its life left`)}${x.hours ? T(` · اشتغل ${x.hours} ساعة`, ` · ${x.hours} hours of use`) : ''}${x.temp ? T(` · حرارته ${x.temp}°`, ` · ${x.temp}°`) : ''}</div>` : '';
+    return `<div class="h-item"><div class="h-top"><b dir="auto">${esc(x.name || '')}</b><span class="muted small" translate="no">${esc([x.bus, x.media, gb(x.size || 0)].filter((q) => q && q !== 'Unspecified').join(' · '))}</span></div><div class="${v[0]}">${v[1]}</div>${life}</div>`;
+  }).join('');
+  const ram = r.ram || {};
+  const ramLine = ram.speed ? (ram.profile === 'on' ? ['c-ok', T(`الرام ${ram.kind} شغّالة على ${ram.speed} MT/s — الوضع السريع (XMP/EXPO) شغّال ✓`, `${ram.kind} RAM runs at ${ram.speed} MT/s — the fast profile (XMP/EXPO) is on ✓`)]
+    : ['c-warn', T(`الرام ${ram.kind} شغّالة على ${ram.speed} MT/s، وهذي السرعة العادية. لو رامك تدعم سرعة أعلى، فعّل ${ram.kind === 'DDR5' ? 'EXPO أو XMP' : 'XMP'} من البايوس عشان تاخذ أداء أحسن بالألعاب.`, `${ram.kind} RAM runs at ${ram.speed} MT/s, the standard speed. If your RAM supports more, turn on ${ram.kind === 'DDR5' ? 'EXPO or XMP' : 'XMP'} in the BIOS for better game performance.`)]) : ['muted', T('ما قدرنا نقرا سرعة الرام.', "Couldn't read the RAM speed.")];
+  const tl = (name, idle, load, peak, w) => {
+    if (!idle && !load && !peak) return `<div class="h-item"><b>${name}</b><div class="muted small">${T('ما فيه قراءات للحين (تحتاج قراءة الحرارة شغّالة).', 'No readings yet (temperature reading needs to be working).')}</div></div>`;
+    const cls = peak >= w ? 'c-warn' : 'c-ok';
+    return `<div class="h-item"><b>${name}</b><div class="h-temps"><span>${T('مرتاح', 'At rest')} <b translate="no">${idle ? Math.round(idle) + '°' : '--'}</b></span><span>${T('وقت الضغط', 'Under load')} <b translate="no">${load ? Math.round(load) + '°' : '--'}</b></span><span>${T('أعلى شي', 'Highest')} <b class="${cls}" translate="no">${peak ? Math.round(peak) + '°' : '--'}</b></span></div></div>`;
+  };
+  $('healthBody').innerHTML = `${d.error ? `<div class="foot c-warn">${T('ما قدرنا نقرا كل شي: ', "Couldn't read everything: ")}${esc(d.error)}</div>` : ''}
+    <div class="h-grid"><div><div class="h-h">${T('الهارديسكات', 'Drives')}</div>${disks || `<div class="muted small">--</div>`}</div>
+    <div><div class="h-h">${T('الرام', 'Memory')}</div><div class="h-item"><div class="${ramLine[0]}">${ramLine[1]}</div></div>
+    <div class="h-h">${T('الحرارة من وقت ما اشتغل البرنامج', 'Temperatures since the program started')}</div>${tl(T('المعالج', 'Processor'), t.cpuIdle, t.cpuLoad, t.cpuPeak, warn.cpu || 80)}${tl(T('كرت الشاشة', 'Graphics card'), t.gpuIdle, t.gpuLoad, t.gpuPeak, warn.gpu || 78)}</div></div>`;
+}
+
+/* ------------------------------------------------------------ line watch (router vs internet) */
+S.line = { r: [], i: [], on: false };
+function lineWatch() {
+  if (S.line.on) { call('gbLineWatch', false, 0).catch(() => {}); return; }
+  S.line = { r: [], i: [], on: true };
+  $('lineBtn').innerHTML = `<svg><use href="#i-x"/></svg>${T('وقّف', 'Stop')}`;
+  $('lineStats').style.display = 'none'; $('lineVerdict').textContent = '';
+  call('gbLineWatch', true, 2).catch(() => {});
+  drawLine();
+}
+function drawLine() {
+  const cv = $('lineChart'); if (!cv) return;
+  const w = cv.clientWidth || 600, h = 150, dpr = window.devicePixelRatio || 1;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const c = cv.getContext('2d'); c.scale(dpr, dpr);
+  c.clearRect(0, 0, w, h);
+  const all = [...S.line.r, ...S.line.i].filter((v) => v >= 0);
+  const top = Math.max(40, ...all) * 1.15;
+  c.strokeStyle = 'rgba(255,255,255,.07)'; c.fillStyle = '#85707a'; c.font = '11px Tektur, sans-serif';
+  for (const g of [0.25, 0.5, 0.75]) { const y = h - g * (h - 10); c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); c.fillText(Math.round(top * g) + ' ms', 4, y - 3); }
+  const n = 120, step = w / (n - 1);
+  const plot = (arr, color) => {
+    c.strokeStyle = color; c.lineWidth = 2; c.beginPath(); let pen = false;
+    arr.slice(-n).forEach((v, k) => {
+      const x = k * step;
+      if (v < 0) { c.fillStyle = color; c.fillRect(x - 2, 2, 4, h - 4); pen = false; return; } // lost: a tall mark
+      const y = h - Math.min(1, v / top) * (h - 10) - 2;
+      if (pen) c.lineTo(x, y); else c.moveTo(x, y); pen = true;
+    });
+    c.stroke();
+  };
+  plot(S.line.i, 'rgba(255,75,92,.95)');
+  plot(S.line.r, 'rgba(255,255,255,.85)');
+}
+function onLineTick(d) {
+  if (d.router > -2) S.line.r.push(d.router);
+  S.line.i.push(d.internet);
+  $('lineLeft').textContent = T(`باقي ${d.left} ثانية`, `${d.left} s left`);
+  drawLine();
+}
+function onLineDone(d) {
+  S.line.on = false;
+  $('lineBtn').innerHTML = `<svg><use href="#i-net"/></svg>${T('ابدأ المراقبة', 'Start watching')}`;
+  $('lineLeft').textContent = '';
+  if (d.error) { $('lineVerdict').textContent = T('ما قدرنا نرسل بنج من هالجهاز.', "Couldn't send pings from this PC."); return; }
+  const box = (title, s) => `<div class="tile"><div class="t-label">${title}</div><div class="line-st"><span>${T('فقدان', 'Loss')} <b translate="no">${s.loss.toFixed(1)}%</b></span><span>${T('المتوسط', 'Average')} <b translate="no">${s.avg.toFixed(0)} ms</b></span><span>${T('التذبذب', 'Jitter')} <b translate="no">${s.jitter.toFixed(1)} ms</b></span></div></div>`;
+  $('lineStats').innerHTML = box(T('الراوتر', 'Router') + (d.gateway ? ` <span class="muted small" dir="ltr">${esc(d.gateway)}</span>` : ''), d.router) + box(T('الإنترنت', 'Internet'), d.internet);
+  $('lineStats').style.display = '';
+  const v = {
+    ok: ['c-ok', T('الخط ممتاز ✓ لا فقدان ولا تذبذب يذكر، من البيت لين الإنترنت.', 'The line is excellent ✓ no loss and hardly any jitter, from your home to the internet.')],
+    home: ['c-warn', T('المشكلة بالبيت: حتى الراوتر يتأخر أو يضيع بنج. لو على واي فاي جرّب كيبل أو قرّب من الراوتر، ولو على كيبل جرّب كيبل ثاني أو ريستارت للراوتر.', 'The problem is at home: even the router lags or drops pings. On Wi-Fi, try a cable or move closer; on a cable, try another cable or restart the router.')],
+    isp: ['c-warn', T('بيتك سليم، والمشكلة بعد الراوتر (من شركة الإنترنت). لو تكرر، كلّمهم وقول لهم فيه فقدان حزم (Packet loss) وعطهم الأرقام.', 'Your home network is fine; the problem is after the router (your internet provider). If it keeps happening, call them about packet loss and give them these numbers.')],
+    busy: ['c-warn', T('الخط سليم بس فيه قفزات بالبنج، غالباً شي يحمّل بالبيت (تحديثات أو تحميل أو بث). وقّف التحميلات وجرّب مرة ثانية.', 'The line is fine but the ping jumps, usually something downloading at home (updates, downloads, streams). Stop downloads and try again.')],
+    nogw: ['c-warn', T('ما لقينا الراوتر. تأكد إن الجهاز متصل بالشبكة.', "We couldn't find the router. Make sure the PC is connected.")],
+    short: ['', T('المراقبة كانت قصيرة، خلّها تكمل دقيقتين.', 'The watch was too short; let it run two minutes.')],
+  }[d.verdict] || ['', ''];
+  $('lineVerdict').className = 'foot ' + v[0]; $('lineVerdict').textContent = v[1];
+}
+
+/* ------------------------------------------------------------ file check and Windows repair */
+function checkFile() {
+  $('fileCheckBtn').disabled = true;
+  $('fileCheckOut').innerHTML = `<div class="foot">${T('اختار الملف من النافذة...', 'Choose the file in the window...')}</div>`;
+  call('gbFileCheck').catch(() => { $('fileCheckBtn').disabled = false; });
+}
+function onFileCheck(d) {
+  $('fileCheckBtn').disabled = false;
+  if (d.cancelled) { $('fileCheckOut').innerHTML = ''; return; }
+  if (d.busy) { $('fileCheckOut').innerHTML = `<div class="foot">${T('نفحص ', 'Checking ')}<b dir="auto">${esc(d.name || '')}</b>...</div>`; return; }
+  if (d.error) { $('fileCheckOut').innerHTML = `<div class="foot c-warn">${esc(d.error)}</div>`; return; }
+  const r = d.result || {};
+  const def = { clean: ['c-ok', T('Windows Defender: ما لقى شي ✓', 'Windows Defender: nothing found ✓')], threat: ['c-hot', T('Windows Defender: فيه خطر! لا تفتحه، واحذفه.', "Windows Defender: it's dangerous! Don't open it; delete it.")] }[r.defender] || ['c-warn', T('Windows Defender ما قدر يفحصه (يمكن مطفي).', "Windows Defender couldn't check it (it may be off).")];
+  const sig = r.signed === 'Valid' ? ['c-ok', T(`موقّع رقمياً من: ${r.signer || '؟'} ✓`, `Digitally signed by: ${r.signer || '?'} ✓`)]
+    : r.signed === 'NotSigned' ? ['muted', T('مب موقّع رقمياً (عادي لملفات كثيرة، بس انتبه من البرامج).', 'Not digitally signed (normal for many files, but be careful with programs).')]
+      : r.signed ? ['c-hot', T(`التوقيع مب سليم (${r.signed}) — الملف ممكن انعدّل.`, `The signature isn't valid (${r.signed}) — the file may have been changed.`)] : ['muted', ''];
+  $('fileCheckOut').innerHTML = `<div class="fc-box"><div class="fc-name" dir="auto">${esc(r.name)} <span class="muted small">${humanSize(r.size || 0)}</span></div>
+    <div class="${def[0]}">${def[1]}</div>${sig[1] ? `<div class="${sig[0]}">${sig[1]}</div>` : ''}
+    <div class="fc-hash"><span class="muted small">SHA-256</span><code dir="ltr">${esc(r.sha256)}</code><button class="btn small ghost" onclick="copyText(${esc(JSON.stringify(r.sha256 || ''))})">${T('نسخ', 'Copy')}</button></div>
+    <button class="btn small" onclick="gbOpenURL('https://www.virustotal.com/gui/file/${esc(r.sha256)}')">${T('شوف نتيجته بـ VirusTotal', 'See it on VirusTotal')}</button>
+    <div class="foot">${T('VirusTotal يفتح بالمتصفح ويدوّر بالبصمة بس. لو ما عندهم نتيجة، ترفع الملف بنفسك من موقعهم إذا تبي.', 'VirusTotal opens in the browser and looks up the fingerprint only. If it has no result, you can upload the file yourself on their site.')}</div></div>`;
+}
+function copyText(t) { if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => toast(T('انسخ ✓', 'Copied ✓'))).catch(() => {}); }
+async function repairWindows() {
+  if (!await modal(T('صلّح ملفات ويندوز', 'Repair Windows files'), T('بنشغّل DISM وبعده SFC. ياخذون من ١٠ إلى ٣٠ دقيقة، والأفضل يكون الإنترنت شغّال. تقدر تكمل شغلك عادي.', 'DISM runs first, then SFC. They take 10 to 30 minutes, ideally with the internet on. You can keep using the PC.'), T('ابدأ', 'Start'))) return;
+  $('repairBtn').disabled = true;
+  call('gbRepairWindows').catch(() => { $('repairBtn').disabled = false; });
+}
+function onRepair(d) {
+  const st = $('repairStatus');
+  if (d.step) { st.className = 'foot'; st.textContent = d.step === 'dism' ? T('١/٢ يصلّح نسخة ويندوز (DISM)... هذا أطول جزء.', '1/2 Repairing the Windows image (DISM)... the longest part.') : T('٢/٢ يفحص ملفات النظام (SFC)...', '2/2 Checking system files (SFC)...'); return; }
+  $('repairBtn').disabled = false;
+  const r = d.result || {}, sf = r.sfc || {};
+  if (r.error === 'admin') { st.className = 'foot c-warn'; st.textContent = T('الإصلاح يحتاج البرنامج يشتغل كمسؤول. سكّره وافتحه من جديد ووافق على طلب ويندوز.', 'Repair needs the program to run as administrator. Close it, open it again and accept Windows\' prompt.'); return; }
+  const parts = [];
+  parts.push({ Healthy: T('نسخة ويندوز سليمة ✓', 'The Windows image is healthy ✓'), Repairable: T('نسخة ويندوز فيها خراب يتصلّح — سوّ ريستارت وشغّلها مرة ثانية.', 'The Windows image has fixable damage — restart and run this again.'), NonRepairable: T('نسخة ويندوز فيها خراب ما يتصلّح من هني. ممكن تحتاج إصلاح ويندوز من إعداداته.', "The Windows image has damage that can't be fixed from here. You may need to repair Windows from its settings.") }[r.image] || T('DISM ما كمل (يمكن الإنترنت مقطوع).', "DISM didn't finish (the internet may be off)."));
+  if (!sf.checked) parts.push(T('SFC ما كمل.', "SFC didn't finish."));
+  else if (!sf.repaired && !sf.failed) parts.push(T('ملفات النظام سليمة، ما فيها شي ✓', 'System files are fine ✓'));
+  else if (sf.failed) parts.push(T(`SFC صلّح ${sf.repaired} ملف، وفيه ${sf.failed} ما تصلّح. سوّ ريستارت وجرّب مرة ثانية.`, `SFC fixed ${sf.repaired} files, and ${sf.failed} could not be fixed. Restart and try again.`));
+  else parts.push(T(`SFC لقى ${sf.repaired} ملف خربان وصلّحه ✓ سوّ ريستارت.`, `SFC found ${sf.repaired} broken files and fixed them ✓ Restart the PC.`));
+  st.className = 'foot ' + ((r.image === 'Healthy' && sf.checked && !sf.failed) ? 'c-ok' : 'c-warn');
+  st.textContent = parts.join(' ');
+}
+
+/* ------------------------------------------------------------ empty folders */
+function scanEmpty() {
+  $('emptyScanBtn').disabled = true;
+  $('emptyList').innerHTML = `<div class="muted small">${T('ندوّر...', 'Searching...')}</div>`;
+  call('gbEmptyScan').catch(() => {});
+}
+function onEmptyList(list) {
+  $('emptyScanBtn').disabled = false;
+  S.emptyDirs = list || [];
+  $('emptyActs').hidden = !S.emptyDirs.length;
+  $('emptyList').innerHTML = S.emptyDirs.length ? S.emptyDirs.map((d, i) => `<label class="empty-row"><input type="checkbox" data-empty="${i}"><span class="empty-path" dir="ltr" title="${esc(d.path)}">${esc(d.path)}</span><span class="muted small">${T(`من ${d.age} يوم`, `${d.age} days old`)}</span></label>`).join('')
+    : `<div class="muted small">${T('ما لقينا مجلدات فاضية قديمة 👌', 'No old empty folders found 👌')}</div>`;
+}
+function emptyToggleAll() { document.querySelectorAll('[data-empty]').forEach((c) => { c.checked = $('emptyAll').checked; }); }
+async function removeEmpty() {
+  const pick = [...document.querySelectorAll('[data-empty]:checked')].map((c) => S.emptyDirs[+c.dataset.empty].path);
+  if (!pick.length) { toast(T('اختار المجلدات أول', 'Pick the folders first')); return; }
+  if (!await modal(T('حذف المجلدات الفاضية', 'Delete empty folders'), T(`بينحذف ${pick.length} مجلد فاضي. لو صار فيه أي ملف بعد الفحص، ما ينحذف.`, `${pick.length} empty folders will be deleted. Any that got a file since the search stay.`), T('احذف', 'Delete'), true)) return;
+  call('gbEmptyRemove', pick).then((r) => {
+    r = r || {};
+    toast(T(`انحذف ${r.removed || 0} مجلد ✓`, `Deleted ${r.removed || 0} folders ✓`) + (r.kept ? T(` · ${r.kept} ما انحذف`, ` · ${r.kept} kept`) : ''));
+    scanEmpty();
+  }).catch(() => {});
+}
+
+/* ------------------------------------------------------------ recording preview and webcam */
+function renderCam() {
+  const c = (recCfg().cam) || {}, sel = $('recCamDev');
+  if (!sel) return;
+  const list = [...new Set([...(S.cams || []), c.device].filter(Boolean))];
+  sel.innerHTML = `<option value="">${T('بدون كاميرا', 'No camera')}</option>` + list.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+  sel.value = c.device || '';
+  const pos = S.camPos || c.pos || 'br';
+  document.querySelectorAll('#recCamPos button').forEach((b) => { b.classList.toggle('on', b.dataset.v === pos); b.setAttribute('aria-checked', b.dataset.v === pos); });
+  segSet('recCamSize', String(c.size || 22));
+  const off = !sel.value;
+  document.querySelectorAll('#recCamPos button, #recCamSize button').forEach((b) => { b.disabled = off; });
+}
+function recCamSave() {
+  const dev = $('recCamDev').value;
+  recSave();
+  if (dev) { $('recCamMsg').textContent = T('نجرّب الكاميرا...', 'Trying the camera...'); call('gbRecCameraTest', dev).catch(() => {}); }
+}
+function onCamTest(d) {
+  $('recCamMsg').className = 'foot ' + (d.ok ? 'c-ok' : 'c-warn');
+  $('recCamMsg').textContent = d.ok ? T('الكاميرا شغّالة ✓ بتطلع على التسجيل.', 'The camera works ✓ It will be on the recording.')
+    : T('ما قدرنا نفتح الكاميرا. يمكن برنامج ثاني ماخذها (مثل OBS) — جرّب OBS Virtual Camera.', "Couldn't open the camera. Another program may be using it (like OBS) — try OBS Virtual Camera.");
+}
+function onRecPreview(d) {
+  const img = $('recPrevImg'); if (!img) return;
+  img.src = d.img; img.hidden = false; $('recPrevEmpty').hidden = true;
+  const cam = $('recPrevCam');
+  cam.hidden = !d.cam;
+  if (d.cam) Object.assign(cam.style, { left: d.cx / d.w * 100 + '%', top: d.cy / d.h * 100 + '%', width: d.cw / d.w * 100 + '%', height: d.ch / d.h * 100 + '%' });
+  $('recPrev').style.aspectRatio = `${d.w} / ${d.h}`;
+}
+
+/* ------------------------------------------------------------ library */
+S.lib = { clips: [], thumbs: {}, asked: {} };
+function codecName(c) { return { hevc: 'H.265', av1: 'AV1', h264: 'H.264' }[c] || ''; }
+function todayStamp() { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
+function loadLib() {
+  call('gbLibList').then((d) => {
+    if (!d) return;
+    S.lib.clips = d.clips || [];
+    S.lib.folder = d.folder || '';
+    renderLib();
+  }).catch(() => {});
+}
+function libVisible() {
+  const all = S.lib.clips || [];
+  const q = $('libSearch').value.trim().toLowerCase(), f = segGet('libFilter') || 'all', g = $('libGame').value, today = todayStamp();
+  const list = all.filter((c) => (!q || (c.title || '').toLowerCase().includes(q) || (c.game || '').toLowerCase().includes(q))
+    && (!g || c.game === g)
+    && (f === 'all' || (f === 'today' && (c.date || '').startsWith(today)) || (f === 'replay' && c.replay)
+      || (f === 'marks' && (c.markers || []).length) || (f === 'edited' && c.edited)));
+  const by = {
+    new: (a, b) => (b.date || '').localeCompare(a.date || ''),
+    old: (a, b) => (a.date || '').localeCompare(b.date || ''),
+    long: (a, b) => (b.duration || 0) - (a.duration || 0),
+    big: (a, b) => (b.size || 0) - (a.size || 0),
+  }[$('libSort').value] || (() => 0);
+  return list.slice().sort(by);
+}
+function renderLib() {
+  if (!$('libGrid')) return;
+  const all = S.lib.clips || [];
+  const games = [...new Set(all.map((c) => c.game).filter(Boolean))].sort();
+  const gsel = $('libGame'), gv = gsel.value;
+  gsel.innerHTML = `<option value="">${T('كل الألعاب', 'All games')}</option>` + games.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+  gsel.value = games.includes(gv) ? gv : '';
+  gsel.hidden = games.length < 2;
+  $('libFolderBtn').disabled = !S.lib.folder && !recCfg().folder;
+  const list = libVisible();
+  const size = all.reduce((n, c) => n + (c.size || 0), 0);
+  $('libStats').textContent = all.length ? (list.length === all.length ? T(`${all.length} مقطع · ${humanSize(size)}`, `${all.length} clips · ${humanSize(size)}`)
+    : T(`يطلع ${list.length} من ${all.length} مقطع`, `Showing ${list.length} of ${all.length} clips`)) : '';
+  if (!all.length) {
+    $('libGrid').innerHTML = `<div class="empty lib-empty">${T('ما فيه مقاطع للحين. صوّر من صفحة التصوير أو شغّل الإعادة الفورية، والمقاطع تطلع هني.', 'No clips yet. Record from the Recording page or turn on instant replay, and your clips show up here.')}<div style="margin-top:12px"><button class="btn primary" onclick="go('record')"><svg><use href="#i-rec"/></svg>${T('روح للتصوير', 'Go to Recording')}</button></div></div>`;
+    return;
+  }
+  if (!list.length) {
+    $('libGrid').innerHTML = `<div class="empty lib-empty">${T('ما فيه مقاطع تطابق البحث.', 'No clips match.')}</div>`;
+    return;
+  }
+  $('libGrid').innerHTML = list.map((c) => {
+    const src = S.lib.thumbs[c.file];
+    const meta2 = [c.height ? c.height + 'p' : '', codecName(c.codec), humanSize(c.size || 0)].filter(Boolean).map((x) => L(x));
+    if ((c.markers || []).length) meta2.push(T(`${c.markers.length} علامة`, `${c.markers.length} markers`));
+    const tag = c.replay ? T('إعادة', 'Replay') : c.edited ? T('من الاستوديو', 'Studio') : '';
+    return `<article class="lib-card" data-file="${esc(c.file)}">
+      <button class="lib-thumb" data-act="play" title="${T('تشغيل', 'Play')}">
+        ${src ? `<img alt="" src="${src}">` : `<span class="lib-ph${src === '' ? ' fail' : ''}"><svg><use href="#i-film"/></svg></span>`}
+        <span class="lib-dur" translate="no">${recClockJS(c.duration || 0)}</span>
+        ${tag ? `<span class="lib-tag">${tag}</span>` : ''}
+        <span class="lib-play"><svg><use href="#i-play"/></svg></span>
+      </button>
+      <div class="lib-body">
+        <div class="lib-title" title="${esc(c.title)}">${esc(c.title)}</div>
+        <div class="lib-meta">${[c.game ? esc(c.game) : '', L(esc(c.date || ''))].filter(Boolean).join(' · ')}</div>
+        <div class="lib-meta">${meta2.join(' · ')}</div>
+        <div class="lib-acts">
+          <button class="btn primary small" data-act="studio"><svg><use href="#i-layers"/></svg>${T('عدّل', 'Edit')}</button>
+          <button class="btn small" data-act="trim"><svg><use href="#i-cut"/></svg>${T('قص سريع', 'Quick trim')}</button>
+          <span class="spacer"></span>
+          <button class="btn ghost small icon" data-act="rename" title="${T('غيّر الاسم', 'Rename')}" aria-label="${T('غيّر الاسم', 'Rename')}"><svg><use href="#i-edit"/></svg></button>
+          <button class="btn ghost small icon" data-act="reveal" title="${T('افتح مكانه', 'Show in folder')}" aria-label="${T('افتح مكانه', 'Show in folder')}"><svg><use href="#i-folder"/></svg></button>
+          <button class="btn ghost small icon" data-act="delete" title="${T('احذف', 'Delete')}" aria-label="${T('احذف', 'Delete')}"><svg><use href="#i-x"/></svg></button>
+        </div>
+      </div>
+    </article>`;
+  }).join('');
+  for (const c of list) {
+    if (!(c.file in S.lib.thumbs) && !S.lib.asked[c.file]) { S.lib.asked[c.file] = 1; call('gbLibThumb', c.file).catch(() => {}); }
+  }
+}
+function libCard(file) { return [...document.querySelectorAll('.lib-card')].find((el) => el.dataset.file === file); }
+function onLibThumb(d) {
+  S.lib.thumbs[d.file] = d.src || '';
+  const card = libCard(d.file);
+  if (!card) return;
+  const ph = card.querySelector('.lib-ph');
+  if (ph && d.src) { const img = document.createElement('img'); img.alt = ''; img.src = d.src; ph.replaceWith(img); }
+  else if (ph) ph.classList.add('fail');
+}
+function onLibSession(d) {
+  toast(T(`مقاطع اليوم: صوّرت ${d.count} مقطع باللعبة 🎬`, `Today's clips: you made ${d.count} clips in the game 🎬`));
+  if (S.page === 'library') { segSet('libFilter', 'today'); loadLib(); }
+}
+async function libRename(file) {
+  const c = (S.lib.clips || []).find((x) => x.file === file) || {};
+  const html = `<div>${T('اكتب الاسم الجديد للمقطع:', 'Type the clip\'s new name:')}</div><input type="text" id="libNewName" class="lib-name-in" maxlength="150" value="${esc(c.title || '')}"><div class="foot" id="libNameMsg"></div>`;
+  const p = modal(T('غيّر اسم المقطع', 'Rename clip'), html, T('احفظ الاسم', 'Save name'));
+  setTimeout(() => { const i = $('libNewName'); if (i) { i.focus(); i.select(); } }, 50);
+  if (!await p) return;
+  const name = ($('libNewName') || {}).value || '';
+  const r = await call('gbLibRename', file, name).catch(() => null);
+  if (r && r.ok) { toast(T('تغيّر الاسم ✓', 'Renamed ✓')); delete S.lib.thumbs[file]; return; }
+  toast({
+    bad: T('الاسم فيه رموز ما تنفع بأسماء الملفات، مثل / أو : أو ?', 'The name has characters files can\'t use, like / or : or ?'),
+    exists: T('فيه مقطع ثاني بنفس الاسم. اختار اسم ثاني.', 'Another clip already has that name. Pick another one.'),
+  }[(r || {}).reason] || T('ما قدرنا نغيّر الاسم. يمكن المقطع مفتوح ببرنامج ثاني.', "Couldn't rename it. The clip may be open in another program."), 'err');
+}
+function libStudio(file, mode) {
+  call('gbStudioOpen', file, mode).then((ok) => {
+    if (ok) toast(mode === 'trim' ? T('ينفتح القص السريع...', 'Opening quick trim...') : T('ينفتح الاستوديو...', 'Opening the studio...'));
+    else toast(T('ما قدرنا نفتح المقطع. يمكن انحذف أو انتقل.', "Couldn't open the clip. It may have been deleted or moved."), 'err');
+  }).catch(() => {});
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.lib-card [data-act]');
+  if (!b) return;
+  const file = b.closest('.lib-card').dataset.file;
+  switch (b.dataset.act) {
+    case 'play': call('gbRecOpen', file); break;
+    case 'studio': libStudio(file, ''); break;
+    case 'trim': libStudio(file, 'trim'); break;
+    case 'rename': libRename(file); break;
+    case 'reveal': call('gbRecReveal', file); break;
+    case 'delete': recDelete(file); break;
+  }
+});
+
+/* ------------------------------------------------------------ instant replay */
+function rpSettings() { return (S.rp && S.rp.settings) || {}; }
+function rpLen(sec) {
+  return { 30: T('30 ثانية', '30 seconds'), 60: T('دقيقة', 'minute'), 120: T('دقيقتين', '2 minutes'), 300: T('5 دقايق', '5 minutes') }[sec] || T(`${sec} ثانية`, `${sec} seconds`);
+}
+function renderReplay(d) {
+  if (!d || !$('rpCard')) return;
+  S.rp = d;
+  const s = d.settings || {};
+  $('rpOn').checked = !!s.on;
+  segSet('rpSecs', s.seconds || 60);
+  segSet('rpSens', s.sensitivity || 2);
+  $('rpOutside').checked = !!s.outside_game;
+  $('rpKey').checked = !!s.use_hotkey;
+  $('rpVoice').checked = !!s.voice;
+  $('rpVoice').disabled = !d.voice;
+  $('rpTeach').textContent = d.voice ? T('غيّر الكلمة', 'Change the word') : T('سجّل كلمتك', 'Record your word');
+  $('rpVoiceMore').hidden = !d.voice;
+  if (HK.which !== 'replay') { $('hkReplay').textContent = s.hotkey || 'Ctrl+Alt+S'; $('hkReplay').classList.remove('capturing'); }
+  $('rpBody').classList.toggle('dim', !s.on);
+  const st = {
+    off: [T('طافية. شغّلها من الزر اللي فوق.', 'Off. Turn it on with the switch above.'), ''],
+    on: [T(`شغّالة: تحتفظ بآخر ${rpLen(s.seconds)}`, `On: keeping the last ${rpLen(s.seconds)}`) + (s.voice && d.listening ? T('، وتسمع كلمتك', ', and listening for your word') : ''), 'c-ok'],
+    waiting: [T('جاهزة: تشتغل بروحها أول ما تبدأ لعبة.', 'Ready: starts by itself when a game starts.'), ''],
+    no_folder: [T('اختار مكان حفظ المقاطع من فوق أول.', 'Choose where clips are saved (above) first.'), 'c-warn'],
+    error: [T('ما اشتغلت: ', "Didn't start: ") + (d.error || ''), 'c-warn'],
+  }[d.state] || ['', ''];
+  $('rpStatus').textContent = st[0];
+  $('rpStatus').className = 'rp-status' + (st[1] ? ' ' + st[1] : '');
+  $('rpLight').className = 'rp-light' + (d.state === 'on' ? ' on' : '');
+  $('rpSaveBtn').disabled = d.state !== 'on';
+}
+function rpMsg(text, cls) { const m = $('rpMsg'); m.className = 'foot hk-msg' + (cls ? ' ' + cls : ''); m.textContent = text; }
+function rpCollect(patch) {
+  return Object.assign({}, rpSettings(), {
+    on: $('rpOn').checked, seconds: Number(segGet('rpSecs')) || 60, outside_game: $('rpOutside').checked,
+    use_hotkey: $('rpKey').checked, voice: $('rpVoice').checked, sensitivity: Number(segGet('rpSens')) || 2,
+  }, patch || {});
+}
+function rpReason(r, combo) {
+  return {
+    invalid: T(`الأزرار ${combo} ما تنفع. حط Ctrl أو Alt مع الحرف أو الرقم، مثلاً Ctrl+Alt+S.`, `${combo} can't be used. Add Ctrl or Alt to the letter or number, for example Ctrl+Alt+S.`),
+    same: T(`${combo} هو نفس اختصار التسجيل أو العلامة. اختار أزرار ثانية.`, `${combo} is already the shortcut for recording or the marker. Pick other keys.`),
+    taken: T(`الأزرار ${combo} ماخذها برنامج ثاني. جرّب غيرها.`, `${combo} is taken by another program. Try other keys.`),
+  }[r.reason] || T('ما قدرنا نحفظ التغيير.', "Couldn't save the change.");
+}
+function rpSet(patch) {
+  return call('gbReplaySet', rpCollect(patch)).then((r) => {
+    r = r || {};
+    if (r.info) renderReplay(r.info);
+    if (!r.ok) rpMsg(rpReason(r, rpCollect(patch).hotkey), 'c-warn');
+    else if (!patch || !patch.hotkey) rpMsg('');
+    return r;
+  }).catch(() => {});
+}
+function rpHotkey(combo) {
+  rpSet({ hotkey: combo, use_hotkey: true }).then((r) => {
+    if (r && r.ok) rpMsg(T(`تم ✓ الاختصار الجديد ${combo}`, `Done ✓ The new shortcut is ${combo}`), 'c-ok');
+    else if (r) rpMsg(rpReason(r, combo), 'c-warn');
+  });
+}
+
+S.vt = null;
+const VT_BAD = {
+  quiet: T('ما سمعنا شي. قرّب من المايك وجرّب مرة ثانية.', "We didn't hear anything. Move closer to the mic and try again."),
+  unclear: T('الكلمة ما كانت واضحة. قولها مرة وحدة بصوت واضح.', "The word wasn't clear. Say it once, clearly."),
+};
+async function voiceOpen() {
+  if (S.vtTest) voiceTest();
+  S.vt = { done: [false, false, false], busy: -1 };
+  const steps = [0, 1, 2].map((i) => `<div class="vt-step" id="vt${i}"><span class="vt-n">${i + 1}</span><span class="vt-msg" id="vtMsg${i}">${T('ما تسجّلت للحين', 'Not recorded yet')}</span><button class="btn small vt-btn" onclick="voiceTake(${i})">${T('سجّل', 'Record')}</button></div>`).join('');
+  const html = `<div>${T('قول نفس الكلمة ثلاث مرات. كل مرة اضغط «سجّل» وقولها خلال ثانيتين.', 'Say the same word three times. Each time, press "Record" and say it within two seconds.')}</div>
+    <div class="foot" style="margin-top:6px">${T('اختار كلمة قصيرة ما تقولها كثير وانت تلعب، مثل «سمايل احفظ».', "Pick a short word you don't say much while playing, like \"Smile save\".")}</div>
+    <div class="vt-steps">${steps}</div>
+    <div class="foot">${T('الصوت ما يطلع من جهازك وما ينحفظ. ينحفظ بس شكل الكلمة عشان البرنامج يعرفها.', "The sound never leaves your PC and isn't kept. Only the shape of the word is saved so the program can recognise it.")}</div>`;
+  const p = modal(T('سجّل كلمتك', 'Record your word'), html, T('احفظ الكلمة', 'Save the word'));
+  $('mOk').disabled = true;
+  const ok = await p;
+  $('mOk').disabled = false;
+  S.vt = null;
+  if (!ok) return;
+  const r = await call('gbVoiceTrain').catch(() => null);
+  if (r && r.ok) {
+    renderReplay(r.info);
+    toast(T('انحفظت الكلمة ✓ اضغط «جرّب الكلمة» وقولها عشان تتأكد', 'Word saved ✓ Press "Try the word" and say it to check'));
+  } else toast(T('ما قدرنا نحفظ الكلمة. سجّلها مرة ثانية بصوت أوضح.', "Couldn't save the word. Record it again more clearly."), 'err');
+}
+function voiceTake(i) {
+  if (!S.vt || S.vt.busy >= 0) return;
+  S.vt.busy = i;
+  document.querySelectorAll('.vt-btn').forEach((b) => { b.disabled = true; });
+  $('vt' + i).className = 'vt-step live';
+  $('vtMsg' + i).textContent = T('قول الكلمة الحين...', 'Say the word now...');
+  call('gbVoiceTake', i).catch(() => onVoiceTake({ step: i, ok: false }));
+}
+function onVoiceTake(d) {
+  if (!S.vt) return;
+  const i = d.step;
+  S.vt.busy = -1;
+  S.vt.done[i] = !!d.ok;
+  $('vt' + i).className = 'vt-step ' + (d.ok ? 'done' : 'bad');
+  $('vtMsg' + i).textContent = d.ok ? T('تمام ✓', 'Got it ✓') : (VT_BAD[d.reason] || VT_BAD.unclear);
+  document.querySelectorAll('.vt-btn').forEach((b) => { b.disabled = false; });
+  $('mOk').disabled = !S.vt.done.every(Boolean);
+}
+function voiceTest() {
+  const on = !S.vtTest;
+  S.vtTest = on;
+  clearTimeout(S.vtTimer);
+  $('rpTestBtn').textContent = on ? T('وقّف التجربة', 'Stop the test') : T('جرّب الكلمة', 'Try the word');
+  $('rpTest').className = 'foot rp-test';
+  $('rpTest').textContent = on ? T('قول كلمتك الحين... وجرّب كلام ثاني بعد عشان تتأكد إنه ما يحفظ بالغلط.', 'Say your word now... and try other words too, to check it doesn\'t save by mistake.') : '';
+  call('gbVoiceTest', on).catch(() => {});
+  if (on) S.vtTimer = setTimeout(() => { if (S.vtTest) voiceTest(); }, 30000);
+}
+function onVoiceHeard(d) {
+  if (!S.vtTest) return;
+  $('rpTest').className = 'foot rp-test' + (d.ok ? ' c-ok' : ' c-warn');
+  $('rpTest').textContent = d.ok ? T('✓ عرفها: هذي كلمتك، وكانت بتحفظ الإعادة.', '✓ Recognised: that\'s your word, it would save the replay.')
+    : T('✗ سمعنا كلام بس مب كلمتك. لو كانت كلمتك، خل الحساسية «سهلة» أو سجّلها من جديد.', "✗ Heard speech, but not your word. If it was your word, set sensitivity to \"Easy\" or record it again.");
+}
+async function voiceForget() {
+  if (!await modal(T('احذف الكلمة؟', 'Delete the word?'), T('الحفظ بالصوت بيطفى لين تسجّل كلمة جديدة.', 'Saving by voice turns off until you record a new word.'), T('احذف', 'Delete'), true)) return;
+  if (S.vtTest) voiceTest();
+  call('gbVoiceForget').then(renderReplay).catch(() => {});
 }
 
 /* ------------------------------------------------------------ events from Go */
@@ -1799,11 +2517,32 @@ window.gbEvent = (name, data) => {
     case 'guard_restored': onGuardRestored(data || {}); break;
     case 'color_changed': if (!S.col.dirty) renderColors(data); break;
     case 'update_state': renderUpdate(data); break;
+    case 'nv_state': renderNv(data); break;
+    case 'prestream': renderPre(data); break;
+    case 'maint_state': renderMaint(data); break;
+    case 'maint_progress': $('mtProg').textContent = data; break;
     case 'rec_done': onRecDone(data || {}); break;
-    case 'rec_clips': renderClips(data); break;
+    case 'rec_clips': renderClips(data); S.lib.clips = data || []; if (S.page === 'library') renderLib(); break;
+    case 'lib_thumb': onLibThumb(data || {}); break;
+    case 'lib_session': onLibSession(data || {}); break;
     case 'rec_folder': onRecFolder(data || {}); break;
     case 'rec_need_folder': onRecNeedFolder(); break;
     case 'rec_encoder': onRecEncoder(data || {}); break;
+    case 'rec_levels': onRecLevels(data); break;
+    case 'rec_preview': onRecPreview(data || {}); break;
+    case 'empty_dirs': onEmptyList(data); break;
+    case 'file_check': onFileCheck(data || {}); break;
+    case 'line_tick': onLineTick(data || {}); break;
+    case 'health': onHealth(data || {}); break;
+    case 'line_done': onLineDone(data || {}); break;
+    case 'repair_progress': onRepair(data || {}); break;
+    case 'repair_done': onRepair({ result: data }); break;
+    case 'rec_cameras': S.cams = data || []; renderCam(); break;
+    case 'rec_camera_test': onCamTest(data || {}); break;
+    case 'replay_state': renderReplay(data); break;
+    case 'replay_saved': toast(T('انحفظت الإعادة ✓ وتلقاها بالمكتبة', 'Replay saved ✓ You can find it in the library')); break;
+    case 'voice_take': onVoiceTake(data || {}); break;
+    case 'voice_heard': onVoiceHeard(data || {}); break;
     case 'settings': S.settings = data; renderSettings(); renderGames(); break;
     case 'startup': $('startupToggle').disabled = false; $('startupToggle').checked = !!data.on; if (!data.ok) toast(T('ما قدرنا نضبط التشغيل مع ويندوز', "Couldn't set up start with Windows"), 'err'); break;
     case 'pawnio': S.pawnio = data || ''; renderFoot(); if (data) toast(T('تم تثبيت PawnIO ✔ — سكّر البرنامج وافتحه من جديد عشان تشتغل حرارة المعالج', 'PawnIO installed ✔ — close the program and open it again for CPU temperature to work')); break;
@@ -1847,6 +2586,7 @@ async function start() {
   if (init.reading) onReading(init.reading);
   else { gauge($('gCpu'), null, 'c-muted'); gauge($('gGpu'), null, 'c-muted'); }
   call('gbUpdateState').then(renderUpdate).catch(() => {});
+  call('gbNvState').then(renderNv).catch(() => {});
   if (init.page) go(init.page);
 }
 

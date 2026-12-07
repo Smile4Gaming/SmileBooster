@@ -42,9 +42,15 @@
   <symbol id="i-fps" viewBox="0 0 24 24"><path d="M3 17V7M3 7h5M3 12h4"/><path d="M11 17V7h4a2 2 0 0 1 0 5h-4"/><path d="M21 8.5A2 2 0 0 0 19 7h-1a2 2 0 0 0 0 4h1a2 2 0 0 1 0 4h-1a2 2 0 0 1-2-1.5"/></symbol>
   <symbol id="i-update" viewBox="0 0 24 24"><path d="M12 3v11M8 10l4 4 4-4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9 17.5 20 6.5"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 20 18M8.6 15.4 20 6"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m14 6 4 4"/></symbol>
   <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
   <symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+  <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></symbol>
+  <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-2 2-1.3-1.3a4 4 0 0 1-5-5L6 15.4V18h2.6l6.7-6.7"/><path d="M14.7 6.3 16 5l3 3-1.3 1.3"/></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-2-3-6-3-6-.5S10 8 12 8zm0 0c2-3 6-3 6-.5S14 8 12 8z"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5c-2.2 4.6-9.2 9-9.2 9z"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
   <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.5 18a9 9 0 1 1 15 0"/><path d="m12 13 4-4"/><circle cx="12" cy="13" r="1.2"/></symbol>
@@ -70,11 +76,15 @@
       <button data-page="specs"><svg><use href="#i-spec"/></svg>مواصفات الجهاز</button>
       <button data-page="updates"><svg><use href="#i-update"/></svg>تحديث البرامج</button>
       <button data-page="record"><svg><use href="#i-rec"/></svg>التصوير<span class="dot rec-dot"></span></button>
+      <button data-page="library"><svg><use href="#i-film"/></svg>المكتبة</button>
       <button data-page="network"><svg><use href="#i-net"/></svg>الشبكة</button>
       <button data-page="optimizer"><svg><use href="#i-tune"/></svg>تحسين الجهاز</button>
+      <button data-page="maint"><svg><use href="#i-wrench"/></svg>الصيانة</button>
       <button data-page="guard"><svg><use href="#i-shield"/></svg>الحماية</button>
       <button data-page="settings"><svg><use href="#i-gear"/></svg>الإعدادات و PowerShell</button>
       <button data-page="log"><svg><use href="#i-log"/></svg>السجل</button>
+      <button data-page="appupdate"><svg><use href="#i-update"/></svg>تحديث<i class="nav-dot" id="updDot" hidden></i></button>
+      <button data-page="support"><svg><use href="#i-gift"/></svg>الدعم</button>
       <button data-page="about"><svg><use href="#i-heart"/></svg>عني</button>
     </nav>
     <div class="side-foot" id="sideFoot"></div>
@@ -93,6 +103,12 @@
         <div class="upd-text"><b id="updBannerTitle">فيه نسخة جديدة من Smile Booster</b><span id="updBannerSub"></span></div>
         <button class="btn primary small upd-go" onclick="updInstall()">حدّث الحين</button>
         <button class="btn ghost small" onclick="updPage()">شنو الجديد</button>
+      </div>
+      <div id="nvBanner" class="note upd-note" style="display:none">
+        <svg><use href="#i-update"/></svg>
+        <div class="upd-text"><b id="nvBannerTitle">فيه تعريف NVIDIA جديد</b><span id="nvBannerSub"></span></div>
+        <button class="btn primary small" onclick="call('gbNvOpen')">صفحة التحميل</button>
+        <button class="btn ghost small" onclick="nvDismiss()">لا تذكرني بهالنسخة</button>
       </div>
       <div class="page-head">
         <h1>الرئيسية</h1>
@@ -121,6 +137,14 @@
         <button class="action" onclick="go('clean')"><svg><use href="#i-clean"/></svg><b>نظّف الملفات المؤقتة</b><span>يفضّي مساحة بالقرص</span></button>
         <button class="action" onclick="recToggle()"><svg><use href="#i-rec"/></svg><b>صوّر اللعب</b><span id="homeRecKey">أو اضغط Ctrl+Alt+R</span></button>
         <button class="action" onclick="gbOverlay('toggle')"><svg><use href="#i-layers"/></svg><b>النافذة العائمة</b><span>تظهر الحرارة والفريمات فوق اللعبة</span></button>
+        <button class="action" onclick="preRun()"><svg><use href="#i-live"/></svg><b>فحص قبل الستريم</b><span>يتأكد إن كل شي جاهز قبل لا تبدأ</span></button>
+      </div>
+      <div class="card pre-card" id="preCard" style="display:none">
+        <div class="row"><h2 style="margin:0">فحص قبل الستريم</h2><span class="spacer"></span>
+          <button class="btn ghost small" id="preAgain" onclick="preRun()"><svg><use href="#i-refresh"/></svg>افحص مرة ثانية</button>
+          <button class="btn ghost small" onclick="$('preCard').style.display='none'" aria-label="سكّر"><svg><use href="#i-x"/></svg></button></div>
+        <div class="pre-sum" id="preSum" aria-live="polite"></div>
+        <div id="preList"></div>
       </div>
       <div class="small muted" id="quickResult" style="margin-top:10px"></div>
       <div class="note"><svg><use href="#i-info"/></svg>
@@ -198,6 +222,20 @@
       <div class="small muted" id="cleanStatus"></div>
       <div class="note" style="margin-top:14px"><svg><use href="#i-info"/></svg>
         <div>ما نمسح مجلد Prefetch عن قصد: ويندوز يستخدمه عشان يفتح البرامج والألعاب أسرع، ومسحه يبطّئ التشغيل. وكاش الشيدرز مطفي افتراضياً لأن مسحه يسبب تقطيع بأول تشغيل للعبة.</div></div>
+
+      <div class="card" style="margin-top:14px">
+        <div class="row">
+          <div><h2 style="margin:0">مجلدات فاضية</h2><div class="sub" style="margin:0">مجلدات فاضية خلّتها برامج انحذفت (ببيانات البرامج والمستندات). أنت تختار اللي ينحذف، وما ينحذف شي لحاله.</div></div>
+          <span class="spacer"></span>
+          <button class="btn" id="emptyScanBtn" onclick="scanEmpty()"><svg><use href="#i-search"/></svg>دوّر</button>
+        </div>
+        <div id="emptyList" class="empty-list"></div>
+        <div class="row" id="emptyActs" style="margin-top:10px" hidden>
+          <label class="chk-inline"><input type="checkbox" id="emptyAll" onchange="emptyToggleAll()"> اختار الكل</label>
+          <span class="spacer"></span>
+          <button class="btn primary" onclick="removeEmpty()"><svg><use href="#i-clean"/></svg>احذف المختار</button>
+        </div>
+      </div>
     </section>
 
     <!-- ======================================================= RAM -->
@@ -377,6 +415,10 @@
         <button class="btn" onclick="gbSpecsExport()"><svg><use href="#i-update"/></svg>تصدير لملف</button>
         <button class="btn" id="specsRefresh" onclick="loadSpecs(true)"><svg><use href="#i-refresh"/></svg>تحديث القائمة</button>
       </div>
+      <div class="card" style="margin-top:14px">
+        <div class="row"><div><h2 style="margin:0">صحة الجهاز</h2><div class="sub" style="margin:0">عمر الهارديسكات، سرعة الرام، وحرارة المعالج والكرت وهو مرتاح ووقت الضغط.</div></div><span class="spacer"></span><button class="btn" id="healthBtn" onclick="loadHealth()"><svg><use href="#i-refresh"/></svg>افحص</button></div>
+        <div id="healthBody" class="health"></div>
+      </div>
       <div id="specsBody" style="margin-top:14px"></div>
     </section>
 
@@ -425,6 +467,26 @@
 
       <div class="grid g2" style="margin-top:12px;align-items:start">
         <div class="card">
+          <h2>معاينة</h2>
+          <div class="sub">هذا اللي بيتصوّر، والصورة تتحدث كل ثانية تقريباً. الألعاب اللي بوضع ملء الشاشة الحصري ممكن تطلع سوداء هني بس، والتسجيل نفسه عادي.</div>
+          <div class="rec-prev" id="recPrev"><img id="recPrevImg" alt="" hidden><div class="rec-prev-cam" id="recPrevCam" hidden>الكاميرا</div><div class="rec-prev-empty" id="recPrevEmpty">جاري تجهيز المعاينة...</div></div>
+        </div>
+        <div class="card">
+          <h2>الكاميرا</h2>
+          <div class="sub">حط وجهك على التسجيل بزاوية تختارها. لو الكاميرا شغّالة بـ OBS، شغّل «Start Virtual Camera» بـ OBS واختار OBS Virtual Camera هني.</div>
+          <div class="rec-form">
+            <label>الكاميرا</label><select id="recCamDev" onchange="recCamSave()"><option value="">بدون كاميرا</option></select>
+            <label>المكان</label>
+            <div class="cam-pos" id="recCamPos" role="radiogroup" aria-label="مكان الكاميرا"><button data-v="tl" title="فوق يسار"></button><button data-v="tr" title="فوق يمين"></button><button data-v="ml" title="النص يسار"></button><button data-v="mr" title="النص يمين"></button><button data-v="bl" title="تحت يسار"></button><button data-v="br" title="تحت يمين"></button></div>
+            <label>الحجم</label>
+            <div class="seg" id="recCamSize"><button data-v="16">صغيرة</button><button data-v="22">متوسطة</button><button data-v="30">كبيرة</button></div>
+          </div>
+          <div class="foot" id="recCamMsg">الكاميرا تمر على المعالج شوي وقت التسجيل. الإعادة الفورية تاخذها بس لو كانت كاميرا افتراضية مثل OBS Virtual Camera.</div>
+        </div>
+      </div>
+
+      <div class="grid g2" style="margin-top:12px;align-items:start">
+        <div class="card">
           <h2>الصورة</h2>
           <div class="rec-form">
             <label>الشاشة</label><select id="recMonitor" onchange="recSave()"></select>
@@ -440,7 +502,9 @@
             <label>الجودة</label>
             <div class="seg" id="recQuality"><button data-v="high">عالية جداً</button><button data-v="balanced">متوازنة</button><button data-v="small">حجم صغير</button></div>
             <label>الضغط</label>
-            <div class="seg" id="recCodec"><button data-v="hevc">H.265</button><button data-v="h264">H.264</button></div>
+            <div class="seg" id="recCodec"><button data-v="hevc">H.265</button><button data-v="h264">H.264</button><button data-v="av1">AV1</button></div>
+            <label>توطية صوت اللعبة لما تتكلم</label>
+            <div class="seg" id="recDuck" title="لما يلقط المايك صوتك، صوت اللعبة والموسيقى ينزل بهالنسبة في المقطع ويرجع لما تسكت. الدسكورد ما يوطى."><button data-v="0">طافية</button><button data-v="20">20%</button><button data-v="30">30%</button><button data-v="50">50%</button></div>
             <label>مؤشر الماوس</label>
             <label class="switch"><input type="checkbox" id="recCursor" onchange="recSave()"><span class="knob"></span></label>
           </div>
@@ -464,6 +528,44 @@
         </div>
       </div>
 
+      <div class="card rp-card" id="rpCard" style="margin-top:12px">
+        <div class="row">
+          <div class="rp-head"><span class="rp-light" id="rpLight"></span><div><h2 style="margin:0">الإعادة الفورية</h2><div class="sub" style="margin:0">البرنامج يحتفظ بآخر لحظات من اللعب، ولما يصير شي حلو تحفظه بكلمة أو زر. ما تحتاج تكون مشغّل التسجيل.</div></div></div>
+          <span class="spacer"></span>
+          <label class="switch" title="شغّل الإعادة الفورية"><input type="checkbox" id="rpOn" onchange="rpSet()"><span class="knob"></span></label>
+        </div>
+        <div class="rp-status" id="rpStatus" aria-live="polite"></div>
+        <div id="rpBody">
+          <div class="rec-form">
+            <label>يحفظ آخر</label>
+            <div class="seg" id="rpSecs"><button data-v="30">30 ثانية</button><button data-v="60">دقيقة</button><button data-v="120">دقيقتين</button><button data-v="300">5 دقايق</button></div>
+            <label>يشتغل برا الألعاب بعد</label>
+            <label class="switch" title="طافي: تشتغل بس وقت اللعب، فما تاخذ من كرت الشاشة وانت مب لاعب."><input type="checkbox" id="rpOutside" onchange="rpSet()"><span class="knob"></span></label>
+          </div>
+          <h3 class="rp-h">طرق الحفظ</h3>
+          <div class="opt hk-row"><div class="o-text"><div class="o-title">كلمة بصوتك</div><div class="o-desc">سجّل كلمة، ولما تقولها بالمايك تنحفظ الإعادة. يشتغل على جهازك بدون إنترنت، وما ينحفظ أي صوت.</div></div>
+            <button class="btn small" id="rpTeach" onclick="voiceOpen()">سجّل كلمتك</button>
+            <label class="switch" title="سجّل كلمتك أول عشان تقدر تشغّلها"><input type="checkbox" id="rpVoice" onchange="rpSet()"><span class="knob"></span></label></div>
+          <div class="rp-voice" id="rpVoiceMore" hidden>
+            <label>الحساسية</label>
+            <div class="seg" id="rpSens"><button data-v="1">صارمة</button><button data-v="2">عادية</button><button data-v="3">سهلة</button></div>
+            <button class="btn small" id="rpTestBtn" onclick="voiceTest()">جرّب الكلمة</button>
+            <button class="btn ghost small" onclick="voiceForget()">احذف الكلمة</button>
+            <div class="foot rp-test" id="rpTest" aria-live="polite">«صارمة» تحفظ بالغلط أقل، و«سهلة» تلقط الكلمة حتى لو قلتها بسرعة أو بصوت مختلف.</div>
+          </div>
+          <div class="opt hk-row"><div class="o-text"><div class="o-title">اختصار الكيبورد</div><div class="o-desc">يشتغل حتى وانت داخل اللعبة.</div></div>
+            <span class="kbd hk-key" id="hkReplay" translate="no">Ctrl+Alt+S</span><button class="btn small" onclick="hkCapture('replay')">غيّر</button>
+            <label class="switch"><input type="checkbox" id="rpKey" onchange="rpSet()"><span class="knob"></span></label></div>
+          <div class="opt hk-row" style="border-bottom:0"><div class="o-text"><div class="o-title">زر الستريم دك</div><div class="o-desc">افتح برنامج Stream Deck واسحب ملف «الإعادة الفورية - احفظ» على الزر اللي تبيه.</div></div>
+            <button class="btn" onclick="call('gbReplayDeck')"><svg><use href="#i-folder"/></svg>افتح ملفات الستريم دك</button></div>
+          <div class="foot hk-msg" id="rpMsg" aria-live="polite"></div>
+          <div class="rp-foot">
+            <button class="btn primary" id="rpSaveBtn" onclick="call('gbReplaySave')" disabled><svg><use href="#i-rec"/></svg>احفظ الإعادة الحين</button>
+            <div class="foot" style="margin:0">المقطع ينحفظ بمكان حفظ المقاطع ويطلع بالمكتبة. وهي شغّالة تاخذ من كرت الشاشة شوي، مثل التسجيل.</div>
+          </div>
+        </div>
+      </div>
+
       <div class="card" style="margin-top:12px">
         <h2>الاختصارات والستريم دك</h2>
         <div class="sub">اختار الأزرار اللي تبيها للتصوير. تشتغل حتى وانت داخل اللعبة.</div>
@@ -471,13 +573,35 @@
         <div class="opt hk-row"><div class="o-text"><div class="o-title">حط علامة</div><div class="o-desc">وقت التسجيل، تعلّم على اللحظة الحلوة عشان تلقاها بسرعة.</div></div><span class="kbd hk-key" id="hkMarker" translate="no">Ctrl+Alt+B</span><button class="btn small" onclick="hkCapture('marker')">غيّر</button></div>
         <div class="foot hk-msg" id="hkMsg" aria-live="polite"></div>
         <div class="foot">لو ضغطت الاختصار وما صار شي، يعني برنامج ثاني ماخذه. اضغط «غيّر» واختار أزرار ثانية.</div>
-        <div class="opt hk-row" style="border-bottom:0"><div class="o-text"><div class="o-title">أزرار الستريم دك</div><div class="o-desc">ملفين جاهزين: «تسجيل - ابدأ أو أوقف» و«تسجيل - علامة». افتح برنامج Stream Deck واسحب الملف على الزر اللي تبيه.</div></div><button class="btn" onclick="colorShortcuts()"><svg><use href="#i-folder"/></svg>افتح ملفات الستريم دك</button></div>
+        <div class="opt hk-row" style="border-bottom:0"><div class="o-text"><div class="o-title">أزرار الستريم دك</div><div class="o-desc">ملفات جاهزة: «تسجيل - ابدأ أو أوقف» و«تسجيل - علامة» و«الإعادة الفورية - احفظ». افتح برنامج Stream Deck واسحب الملف على الزر اللي تبيه.</div></div><button class="btn" onclick="colorShortcuts()"><svg><use href="#i-folder"/></svg>افتح ملفات الستريم دك</button></div>
       </div>
 
       <div class="card" style="margin-top:12px">
-        <div class="row"><h2 style="margin:0">المقاطع</h2><span class="spacer"></span><span class="foot" id="recClipCount" style="margin:0"></span></div>
+        <div class="row"><h2 style="margin:0">آخر المقاطع</h2><span class="spacer"></span><span class="foot" id="recClipCount" style="margin:0"></span><button class="btn ghost small" onclick="go('library')"><svg><use href="#i-film"/></svg>كل المقاطع بالمكتبة</button></div>
         <div id="recClips" class="rec-clips"></div>
       </div>
+    </section>
+
+    <!-- ======================================================= LIBRARY -->
+    <section class="page" id="page-library">
+      <div class="row">
+        <div><h1>المكتبة</h1><p class="lead" style="margin:0">كل المقاطع اللي صوّرتها بالبرنامج. افتح أي مقطع بالاستوديو، أو قصّه بسرعة.</p></div>
+        <span class="spacer"></span>
+        <button class="btn" id="libFolderBtn" onclick="call('gbRecOpenFolder')"><svg><use href="#i-folder"/></svg>فتح مجلد المقاطع</button>
+      </div>
+      <div class="lib-bar">
+        <label class="lib-search"><svg><use href="#i-search"/></svg><input type="text" id="libSearch" placeholder="دوّر باسم المقطع أو اللعبة" oninput="renderLib()"></label>
+        <div class="seg" id="libFilter"><button data-v="all" class="on">الكل</button><button data-v="today">اليوم</button><button data-v="replay">الإعادات</button><button data-v="marks">فيها علامات</button><button data-v="edited">من الاستوديو</button></div>
+        <select id="libGame" onchange="renderLib()"></select>
+        <select id="libSort" onchange="renderLib()">
+          <option value="new">الأحدث</option>
+          <option value="old">الأقدم</option>
+          <option value="long">الأطول</option>
+          <option value="big">الأكبر حجماً</option>
+        </select>
+      </div>
+      <div class="foot" id="libStats"></div>
+      <div class="lib-grid" id="libGrid"></div>
     </section>
 
     <section class="page" id="page-network">
@@ -507,6 +631,10 @@
           <span class="spacer"></span>
           <button class="btn" id="netSpeedBtn" onclick="runSpeed()"><svg><use href="#i-gauge"/></svg>ابدأ الاختبار</button>
         </div>
+        <div class="sp-gauge" id="spGauge" aria-hidden="true">
+          <svg viewBox="0 0 240 140"><path class="sg-track" d="M20 120 A100 100 0 0 1 220 120"/><path class="sg-fill" id="sgFill" d="M20 120 A100 100 0 0 1 220 120"/><g id="sgTicks"></g><line class="sg-needle" id="sgNeedle" x1="120" y1="120" x2="120" y2="34"/><circle cx="120" cy="120" r="7" class="sg-hub"/></svg>
+          <div class="sg-read"><span class="sg-num" id="sgNum" translate="no">0</span><span class="sg-unit" id="sgUnit">Mbps</span><span class="sg-stage" id="sgStage"></span></div>
+        </div>
         <div class="grid g4" style="margin-top:12px">
           <div class="tile"><div class="t-label">التحميل</div><div class="t-value" id="spDown">--</div><div class="t-sub">Mbps</div></div>
           <div class="tile"><div class="t-label">الرفع</div><div class="t-value" id="spUp">--</div><div class="t-sub">Mbps</div></div>
@@ -517,6 +645,18 @@
         <details class="net-details" id="spHistWrap" style="display:none"><summary>الاختبارات السابقة</summary>
           <div class="table-wrap" style="margin-top:8px"><table class="net-table"><thead><tr><th>الوقت</th><th>التحميل</th><th>الرفع</th><th>البنج</th></tr></thead><tbody id="spHist"></tbody></table></div>
         </details>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <div class="row">
+          <div><h2>مراقبة الخط: الراوتر ولا الإنترنت؟</h2><div class="sub" style="margin:0">يرسل بنج كل ثانية للراوتر وللإنترنت مع بعض لمدة دقيقتين، ويقول لك وين المشكلة: بالبيت (الواي فاي أو الكيبل أو الراوتر) ولا من شركة الإنترنت. خلّه يشتغل وانت تلعب عشان تلقط التقطيع.</div></div>
+          <span class="spacer"></span>
+          <button class="btn" id="lineBtn" onclick="lineWatch()"><svg><use href="#i-net"/></svg>ابدأ المراقبة</button>
+        </div>
+        <canvas id="lineChart" class="line-chart" height="150"></canvas>
+        <div class="line-legend"><span class="lg-r">الراوتر</span><span class="lg-i">الإنترنت (1.1.1.1)</span><span class="foot" id="lineLeft" style="margin:0"></span></div>
+        <div class="grid g2" id="lineStats" style="margin-top:10px;display:none"></div>
+        <div class="foot" id="lineVerdict"></div>
       </div>
 
       <div class="card" style="margin-top:12px">
@@ -611,6 +751,44 @@
     </section>
 
     <!-- ======================================================= PROTECTION -->
+    <section class="page" id="page-maint">
+      <div class="page-head">
+        <h1>الصيانة التلقائية</h1>
+        <p class="lead">اختار متى يسوي البرنامج صيانة لجهازك وشنو يسوي. لو الجهاز كان مطفي وقتها، يسويها أول ما يشتغل. ولو كنت تلعب أو تصوّر، ينتظر لين تخلص.</p>
+      </div>
+      <div class="card">
+        <div class="row"><h2 style="margin:0">الموعد</h2><span class="spacer"></span>
+          <label class="switch"><input type="checkbox" id="mtOn" onchange="maintSave()"><span class="knob"></span><span class="small">مفعّلة</span></label></div>
+        <div class="mt-days" id="mtDays" role="group" aria-label="الأيام"></div>
+        <div class="row mt-time"><span>الساعة</span><input type="time" id="mtTime" value="04:00" onchange="maintSave()"></div>
+        <div class="sub" id="mtNext" style="margin:6px 0 0"></div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h2>شنو يسوي</h2>
+        <div class="opt"><div class="o-text"><div class="o-title">تنظيف الملفات المؤقتة</div><div class="o-desc">نفس التنظيف العادي، وما يلمس سلة المحذوفات.</div></div><label class="switch"><input type="checkbox" data-task="clean" onchange="maintSave()"><span class="knob"></span></label></div>
+        <div class="opt"><div class="o-text"><div class="o-title">فحص الحماية</div><div class="o-desc">يفحص بس. لو لقى شي، الإصلاح يحتاج موافقتك من صفحة الحماية.</div></div><label class="switch"><input type="checkbox" data-task="guard" onchange="maintSave()"><span class="knob"></span></label></div>
+        <div class="opt"><div class="o-text"><div class="o-title">فحص الشبكة</div><div class="o-desc">يشيّك على البنج والـ DNS ويعلمك لو فيه مشكلة.</div></div><label class="switch"><input type="checkbox" data-task="network" onchange="maintSave()"><span class="knob"></span></label></div>
+        <div class="opt" style="border-bottom:0"><div class="o-text"><div class="o-title">تحديث البرامج</div><div class="o-desc">يحدّث برامجك عن طريق winget. الدسكورد و OBS و MSI Center ما ينلمسون، عشان التحديث ما يسكّرهم.</div></div><label class="switch"><input type="checkbox" data-task="apps" onchange="maintSave()"><span class="knob"></span></label></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" id="mtRun" onclick="maintRun()"><svg><use href="#i-wrench"/></svg>شغّل الصيانة الحين</button>
+        <span class="sub" id="mtProg" aria-live="polite"></span>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h2>آخر تقرير</h2>
+        <div id="mtReport"></div>
+        <details class="net-details" id="mtOlderWrap" style="display:none"><summary>التقارير اللي قبل</summary><div id="mtOlder"></div></details>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="row">
+          <div><h2 style="margin:0">صلّح ملفات ويندوز</h2><div class="sub" style="margin:0">يشغّل أدوات ويندوز نفسها (DISM و SFC): الأولى تصلّح نسخة ويندوز الأصلية من تحديثات مايكروسوفت، والثانية ترجع أي ملف نظام خربان. تاخذ من ١٠ إلى ٣٠ دقيقة، وتقدر تستخدم الجهاز عادي.</div></div>
+          <span class="spacer"></span>
+          <button class="btn" id="repairBtn" onclick="repairWindows()"><svg><use href="#i-wrench"/></svg>صلّح الحين</button>
+        </div>
+        <div class="foot" id="repairStatus" aria-live="polite"></div>
+      </div>
+    </section>
+
     <section class="page" id="page-guard">
       <div class="row"><div><h1>الحماية</h1><p class="lead" style="margin:0">يفحص الجهاز كامل: برامج ضارة، إضافات متصفح مشبوهة، تشغيل مخفي، تعديلات على الدسكورد والألعاب، والحسابات. الفحص يقرا بس، ما يرسل شي للإنترنت، وما يقرا أي كلمة سر.</p></div></div>
 
@@ -663,9 +841,65 @@
         <div class="sub">كل مرة تضغط «صلّح»، البرنامج يحفظ نسخة من كل شي قبل لا يغيّره. تقدر ترجّع أي عملية إصلاح من هني.</div>
         <div id="guardRuns"></div>
       </div>
+      <div class="card" style="margin-top:14px">
+        <div class="row">
+          <div><h2 style="margin:0">افحص ملف</h2><div class="sub" style="margin:0">قبل لا تفتح ملف نزّلته: Windows Defender يفحصه، ونقرا توقيعه الرقمي، ونطلع بصمته (SHA-256) عشان تشوفه بـ VirusTotal إذا تبي. الملف نفسه ما ينرسل لأي مكان.</div></div>
+          <span class="spacer"></span>
+          <button class="btn primary" id="fileCheckBtn" onclick="checkFile()"><svg><use href="#i-search"/></svg>اختار ملف</button>
+        </div>
+        <div id="fileCheckOut"></div>
+      </div>
     </section>
 
     <!-- ======================================================= ABOUT -->
+    <section class="page" id="page-appupdate">
+      <div class="page-head">
+        <h1>تحديث</h1>
+        <div class="sub">نسختك، وشنو الجديد في كل تحديث.</div>
+      </div>
+      <div class="card upd-hero">
+        <div class="row" style="align-items:flex-start">
+          <div class="upd-head"><div class="upd-ver">Smile Booster <b class="ltr" id="updCur"></b></div>
+            <div class="sub" id="updStatus" style="margin:6px 0 0" aria-live="polite"></div></div>
+          <span class="spacer"></span>
+          <button class="btn ghost" id="updCheckBtn" onclick="updCheck()"><svg><use href="#i-refresh"/></svg>شيّك الحين</button>
+          <button class="btn primary upd-go" id="updBtn" style="display:none" onclick="updInstall()"><svg><use href="#i-update"/></svg>حدّث الحين</button>
+        </div>
+        <div class="progress" id="updProg" style="display:none;margin-top:12px"><i id="updBar"></i></div>
+        <label class="guard-opt"><input type="checkbox" id="updAuto" onchange="updAuto(this.checked)" checked> يشيّك على GitHub مرتين باليوم، ويعلمك لما تنزل نسخة جديدة</label>
+        <label class="guard-opt"><input type="checkbox" id="updInstallAuto" onchange="updInstallAuto(this.checked)"> يحدّث نفسه بروحه (ينتظر لين تخلص لعب وتصوير، ويعلمك قبل)</label>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="row"><h2 style="margin:0">تعريف كرت الشاشة (NVIDIA)</h2><span class="spacer"></span>
+          <button class="btn ghost small" id="nvCheckBtn" onclick="nvCheck()"><svg><use href="#i-refresh"/></svg>شيّك الحين</button>
+          <button class="btn primary small" id="nvOpenBtn" style="display:none" onclick="call('gbNvOpen')">صفحة التحميل</button></div>
+        <div class="sub" id="nvStatus" style="margin:8px 0 0" aria-live="polite"></div>
+        <label class="guard-opt"><input type="checkbox" id="nvAuto" onchange="nvAuto(this.checked)" checked> يشيّك مرة باليوم، ويعلمك لما ينزل تعريف جديد</label>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h2>مميزات نسختك</h2>
+        <ul class="cl-list" id="clCurrent"></ul>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h2>النسخ اللي قبل</h2>
+        <div class="sub">اضغط على أي نسخة وتشوف شنو انضاف فيها.</div>
+        <div id="clOlder"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-support">
+      <div class="page-head">
+        <h1>الدعم</h1>
+      </div>
+      <div class="card support-card">
+        <img class="support-logo" id="supportLogo" alt="Smile Booster" draggable="false">
+        <h2>شكراً إنك تستخدم Smile Booster ❤️</h2>
+        <p class="sub">البرنامج مجاني. لو حاب تدعمني عشان أكمل أطوّره وأضيف له مميزات جديدة، تقدر تدعمني من هني. وأي دعم، حتى لو بسيط، يفرق معاي.</p>
+        <button class="btn primary support-btn" onclick="call('gbOpenURL','https://streamelements.com/smile4gaming10/tip')"><svg><use href="#i-heart"/></svg>ادعمني</button>
+        <div class="foot">ينفتح لك صفحة الدعم في StreamElements.</div>
+      </div>
+    </section>
+
     <section class="page" id="page-about">
       <div class="about-hero card">
         <img class="about-logo" id="aboutLogo" alt="Smile Booster" draggable="false">
@@ -673,15 +907,6 @@
           <h1 style="margin:0">Smile Booster</h1>
           <div class="sub" style="margin:4px 0 0">نسخة <b class="ltr" id="aboutVer"></b> · من صنع <b>حسين (Smile)</b> · Smile4Gaming</div>
         </div>
-      </div>
-
-      <div class="card" style="margin-top:12px">
-        <div class="row"><h2 style="margin:0">التحديثات</h2><span class="spacer"></span>
-          <button class="btn ghost small" id="updCheckBtn" onclick="updCheck()"><svg><use href="#i-refresh"/></svg>شيّك الحين</button>
-          <button class="btn primary upd-go" id="updBtn" style="display:none" onclick="updInstall()"><svg><use href="#i-update"/></svg>حدّث الحين</button></div>
-        <div class="sub" id="updStatus" style="margin:8px 0 0" aria-live="polite"></div>
-        <div class="progress" id="updProg" style="display:none;margin-top:10px"><i id="updBar"></i></div>
-        <label class="guard-opt"><input type="checkbox" id="updAuto" onchange="updAuto(this.checked)" checked> يشيّك على GitHub مرتين باليوم، ويعلمك لما تنزل نسخة جديدة</label>
       </div>
 
       <div class="card" style="margin-top:12px">
@@ -734,6 +959,7 @@
         <h2>أداء إضافي وقت اللعب</h2>
         <div class="opt"><div class="o-text"><div class="o-title">خطة طاقة "أداء عالي" وقت اللعب</div><div class="o-desc">ترجع الخطة القديمة بعد اللعب. باللابتوب تزيد الحرارة واستهلاك البطارية.</div></div><label class="switch"><input type="checkbox" data-key="power_plan_switch"><span class="knob"></span></label></div>
         <div class="opt"><div class="o-text"><div class="o-title">أولوية عالية للعبة (High Priority)</div><div class="o-desc">يفيد إذا المعالج مضغوط. بعض الألعاب ما تسمح بتغيير الأولوية.</div></div><label class="switch"><input type="checkbox" data-key="game_priority_high"><span class="knob"></span></label></div>
+        <div class="opt"><div class="o-text"><div class="o-title">أولوية أقل للبرامج اللي بالخلفية وقت اللعب</div><div class="o-desc">البرامج المفتوحة جنب اللعبة (مثل المتصفح) تشتغل عادي بس بأولوية أقل، فاللعبة تاخذ المعالج أول. OBS والدسكورد والستريم دك ما تنلمس، وكل شي يرجع طبيعي بعد اللعب.</div></div><label class="switch"><input type="checkbox" data-key="background_low_priority"><span class="knob"></span></label></div>
       </div>
       <div class="card">
         <h2>عام</h2>
@@ -758,8 +984,12 @@
 
     <!-- ======================================================= LOG -->
     <section class="page" id="page-log">
-      <div class="row"><h1>السجل</h1><span class="spacer"></span><button class="btn" onclick="gbOpen('log')"><svg><use href="#i-folder"/></svg>فتح ملف السجل</button></div>
+      <div class="row"><h1>السجل</h1><span class="spacer"></span><button class="btn" onclick="exportLog()"><svg><use href="#i-update"/></svg>صدّر اللي يطلع</button><button class="btn" onclick="gbOpen('log')"><svg><use href="#i-folder"/></svg>فتح ملف السجل</button></div>
       <p class="lead">كل شي يسويه البرنامج ينكتب هنا.</p>
+      <div class="lib-bar">
+        <label class="lib-search"><svg><use href="#i-search"/></svg><input type="text" id="logSearch" placeholder="دوّر بالسجل" oninput="renderLog()"></label>
+        <div class="seg" id="logFilter"><button data-v="all" class="on">الكل</button><button data-v="err">المشاكل</button><button data-v="rec">التصوير</button><button data-v="game">وضع اللعب</button><button data-v="net">الشبكة</button><button data-v="guard">الحماية والصيانة</button></div>
+      </div>
       <div class="log" id="logView"></div>
     </section>
   </main>

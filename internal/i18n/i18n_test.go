@@ -23,7 +23,11 @@ func isArabic(s string) bool {
 }
 
 // notText are Arabic strings in the code that are not shown to the user.
-var notText = map[string]bool{"٫": true} // the Arabic decimal sign, used when parsing numbers
+var notText = map[string]bool{
+	"٫": true, // the Arabic decimal sign, used when parsing numbers
+	// words matched in track names (the studio guesses which track is the mic)
+	"مايك": true, "دسكورد": true, "لعب": true,
+}
 
 // TestEveryArabicTextHasEnglish fails when a string in the Go code has no English
 // in en.json, or when the English drops or reorders a fmt verb.

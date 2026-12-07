@@ -112,9 +112,15 @@ type App struct {
 	specsBusy atomic.Bool
 	updBusy   atomic.Bool
 	netBusy   atomic.Bool
-	toolBusy  atomic.Bool // a protection / optimizer job is running
-	color     *colorState // screen colours
-	upd       *updState   // GitHub update check
+	toolBusy  atomic.Bool  // a protection / optimizer job is running
+	color     *colorState  // screen colours
+	upd       *updState    // GitHub update check
+	nv        *nvState     // NVIDIA driver check
+	pre       preState     // pre-stream check
+	meters    recMeters    // level bars on the Recording page
+	replay    *replayState // instant replay
+	preview   recPreview   // picture of the recorded screen
+	temps     pctools.TempWatch
 	rec       *recorder.Recorder
 	markAt    atomic.Int64 // when the last marker was set (for the overlay flash)
 
@@ -186,6 +192,7 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 	}, func() string { return a.store.Get().CPUSensor })
 	a.hub.OnReading = func(r sensors.Reading) {
 		a.addFPS(&r)
+		a.temps.Add(r.CPUTemp, r.GPUTemp, r.CPULoad, r.GPULoad)
 		if a.overlay != nil {
 			a.overlay.SetReading(r)
 		}
@@ -220,6 +227,10 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 	a.initRecorder()
 	a.initColor()
 	a.initUpdate()
+	a.initNvDriver()
+	a.initMaint()
+	a.initReplay()
+	go a.trayLoop()
 
 	a.bind()
 	a.wv.SetHtml(Page())
@@ -239,7 +250,10 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 		for _, k := range []struct {
 			id    int
 			combo string
-		}{{hkRecord, store.Get().RecHotkey}, {hkMarker, store.Get().MarkerHotkey}} {
+		}{{hkRecord, store.Get().RecHotkey}, {hkMarker, store.Get().MarkerHotkey}, {hkReplay, store.Get().Replay.Hotkey}} {
+			if k.id == hkReplay && !store.Get().Replay.UseHotkey {
+				continue
+			}
 			if m, vk, ok := hotkey.Parse(k.combo); ok {
 				keys = append(keys, winsys.Hotkey{ID: k.id, Mods: m, Key: vk})
 			}
@@ -258,12 +272,17 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 						a.recToggle()
 					case hkMarker:
 						a.recMarker()
+					case hkReplay:
+						go a.replaySave("key")
 					}
 				})
 			})
 		if len(a.hotkeys.Failed) > 0 {
 			config.Logf("%s", i18n.T("بعض الاختصارات مستخدمة من برنامج ثاني"))
 			for _, id := range a.hotkeys.Failed {
+				if id == hkReplay {
+					config.Logf(i18n.T("اختصار الإعادة الفورية %s مستخدم من برنامج ثاني، تقدر تغيّره من صفحة التصوير"), store.Get().Replay.Hotkey)
+				}
 				if id == hkRecord || id == hkMarker {
 					a.recHotkeyFailed = true
 					config.Logf(i18n.T("اختصار التصوير %s مستخدم من برنامج ثاني، تقدر تغيّره من صفحة التصوير"),
@@ -299,6 +318,13 @@ func localAppData() string {
 }
 
 func (a *App) shutdown() {
+	if a.replay != nil { // the replay buffer is thrown away
+		a.replay.dropMic()
+		a.replay.rec.Stop()
+		for i := 0; i < 50 && a.replay.rec.Active(); i++ {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
 	if a.rec != nil && a.rec.Active() { // save the recording before closing
 		a.rec.Stop()
 		for i := 0; i < 600 && a.rec.Active(); i++ {
@@ -341,6 +367,9 @@ func (a *App) onState(st booster.State) {
 	a.emit("state", st)
 	if a.color != nil {
 		a.colorOnState(st)
+	}
+	if st.Active != prev.Active {
+		go a.librarySession(st.Active)
 	}
 	a.wv.Dispatch(func() {
 		a.overlay.UpdateVisibility(st.Active)
@@ -594,11 +623,12 @@ func (a *App) bind() {
 		if combo == "" || id == 0 {
 			return map[string]any{"ok": false, "reason": "invalid"}
 		}
-		other := a.store.Get().MarkerHotkey
+		cur := a.store.Get()
+		other := cur.MarkerHotkey
 		if which == "marker" {
-			other = a.store.Get().RecHotkey
+			other = cur.RecHotkey
 		}
-		if strings.EqualFold(combo, other) {
+		if strings.EqualFold(combo, other) || (cur.Replay.UseHotkey && strings.EqualFold(combo, cur.Replay.Hotkey)) {
 			return map[string]any{"ok": false, "reason": "same"}
 		}
 		if a.hotkeys != nil {
@@ -929,6 +959,15 @@ func (a *App) bind() {
 	a.bindTools(b)
 	a.bindColor(b)
 	a.bindUpdate(b)
+	a.bindNvDriver(b)
+	a.bindPreStream(b)
+	a.bindMaint(b)
+	a.bindMeters(b)
+	a.bindReplay(b)
+	a.bindLibrary(b)
+	a.bindPreview(b)
+	a.bindRepair(b)
+	a.bindLineMon(b)
 	b("gbMemory", func() winsys.MemStatus { return winsys.Memory() })
 	b("gbFreeRAM", func() { go a.freeRAM() })
 	b("gbOverlay", func(action string) {

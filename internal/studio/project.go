@@ -1,0 +1,387 @@
+// Package studio is the clip editor: the project (what the owner changed),
+// how it maps to the final video, and the FFmpeg command that makes it.
+// The window itself lives in the Windows-only files.
+package studio
+
+import (
+	"crypto/sha1"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// Project is everything changed in one clip. Times of pieces (segments) and
+// zoom areas are in the source clip; everything placed on top (text,
+// stickers, music, captions) is in the final video's time.
+type Project struct {
+	Version  int         `json:"version"`
+	Source   string      `json:"source"`
+	Duration float64     `json:"duration"`
+	Width    int         `json:"width"`
+	Height   int         `json:"height"`
+	FPS      int         `json:"fps"`
+	Segments []Segment   `json:"segments"`
+	Tracks   []Track     `json:"tracks"`
+	Overlays []Overlay   `json:"overlays"`
+	Audio    []AudioClip `json:"audio"`
+	Duck     int         `json:"duck"` // music goes down by this % while the mic talks
+	Zoom     Zoom        `json:"zoom"`
+	Captions Captions    `json:"captions"`
+	Vertical Vertical    `json:"vertical"`
+}
+
+// Segment is one kept piece of the source.
+type Segment struct {
+	ID    string      `json:"id"`
+	In    float64     `json:"in"`
+	Out   float64     `json:"out"`
+	Speed float64     `json:"speed"`           // 0.25 .. 4
+	Mute  []int       `json:"mute,omitempty"`  // tracks (index in Tracks) silent in this piece
+	Trans *Transition `json:"trans,omitempty"` // how this piece comes in after the one before
+}
+
+// Transition joins a piece to the one before it.
+type Transition struct {
+	Type string  `json:"type"` // fade | fadeblack | whip | zoom | glitch | dissolve
+	Dur  float64 `json:"dur"`
+}
+
+// Track is one recorded sound source.
+type Track struct {
+	Stream int    `json:"stream"` // audio stream number in the file
+	Title  string `json:"title"`
+	Kind   string `json:"kind"`   // mic | game | voice | other
+	Volume int    `json:"volume"` // % 0..200
+	Mute   bool   `json:"mute"`
+}
+
+// Overlay is text, a sticker, an emoji or a picture on top of the video. The
+// page draws it; the export gets the drawn picture.
+type Overlay struct {
+	ID    string         `json:"id"`
+	Kind  string         `json:"kind"` // text | sticker | emoji | image
+	Start float64        `json:"start"`
+	End   float64        `json:"end"`
+	X     float64        `json:"x"` // centre, 0..1 of the frame
+	Y     float64        `json:"y"`
+	W     float64        `json:"w"` // width, 0..1 of the frame width
+	Rot   float64        `json:"rot"`
+	In    string         `json:"in"` // none | fade | pop | slide-up | slide-down | slide-left | slide-right
+	Out   string         `json:"out"`
+	Text  string         `json:"text,omitempty"`
+	Src   string         `json:"src,omitempty"`
+	Style map[string]any `json:"style,omitempty"`
+}
+
+// AudioClip is music or a sound effect placed on the final video.
+type AudioClip struct {
+	ID      string  `json:"id"`
+	Kind    string  `json:"kind"` // music | sfx
+	File    string  `json:"file"`
+	Name    string  `json:"name"`
+	Start   float64 `json:"start"` // when it starts in the final video
+	In      float64 `json:"in"`    // where in the file it starts
+	Len     float64 `json:"len"`   // how long it plays
+	Volume  int     `json:"volume"`
+	FadeIn  float64 `json:"fade_in"`
+	FadeOut float64 `json:"fade_out"`
+}
+
+// Zoom follows the mouse inside the chosen areas.
+type Zoom struct {
+	Level   float64 `json:"level"`   // 1.2 .. 3
+	Regions []Range `json:"regions"` // source time
+}
+
+// Range is a stretch of time.
+type Range struct {
+	From float64 `json:"from"`
+	To   float64 `json:"to"`
+}
+
+// Captions are the words said, written on the video.
+type Captions struct {
+	On    bool           `json:"on"`
+	Track int            `json:"track"`
+	Lang  string         `json:"lang"`
+	Lines []Caption      `json:"lines"` // final video time
+	Style map[string]any `json:"style,omitempty"`
+}
+
+// Caption is one line on screen.
+type Caption struct {
+	From float64 `json:"from"`
+	To   float64 `json:"to"`
+	Text string  `json:"text"`
+}
+
+// Vertical is the 9:16 version (TikTok, Reels, Shorts).
+type Vertical struct {
+	On     bool   `json:"on"`
+	Layout string `json:"layout"` // split (camera on top) | crop | blur
+	Cam    *Rect  `json:"cam,omitempty"`
+	Game   *Rect  `json:"game,omitempty"` // the part of the game shown below / in the middle
+}
+
+// Rect is an area of the source picture in pixels.
+type Rect struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	W int `json:"w"`
+	H int `json:"h"`
+}
+
+// Info describes the clip a new project starts from.
+type Info struct {
+	File     string
+	Duration float64
+	Width    int
+	Height   int
+	FPS      int
+	Tracks   []string // audio track titles in file order
+	Kinds    []string // recorded source kinds, same order ("mix" first when there is one)
+	Cam      *Rect
+}
+
+// New starts a project: the whole clip, every recorded source at 100 %.
+func New(in Info) *Project {
+	p := &Project{Version: 1, Source: in.File, Duration: in.Duration, Width: in.Width, Height: in.Height, FPS: in.FPS,
+		Segments: []Segment{{ID: "s1", In: 0, Out: in.Duration, Speed: 1}},
+		Zoom:     Zoom{Level: 1.8}, Duck: 70,
+		Captions: Captions{Lang: "ar"},
+		Vertical: Vertical{Layout: "split", Cam: in.Cam}}
+	if p.Vertical.Cam == nil {
+		p.Vertical.Layout = "blur"
+	}
+	mixFirst := len(in.Tracks) > 1 && (strings.EqualFold(in.Tracks[0], "mix") || (len(in.Kinds) > 0 && in.Kinds[0] == "mix"))
+	for i, t := range in.Tracks {
+		if i == 0 && mixFirst {
+			continue
+		}
+		kind := ""
+		if i < len(in.Kinds) {
+			kind = in.Kinds[i]
+		}
+		p.Tracks = append(p.Tracks, Track{Stream: i, Title: t, Kind: trackKind(kind, t), Volume: 100})
+	}
+	p.Normalize()
+	return p
+}
+
+// trackKind sorts a source by what it records: the mic (for ducking and
+// captions), voice chat (never ducked), or the game.
+func trackKind(kind, title string) string {
+	t := strings.ToLower(title)
+	switch {
+	case kind == "input" || strings.Contains(t, "mic") || strings.Contains(t, "مايك"):
+		return "mic"
+	case strings.Contains(t, "discord") || strings.Contains(t, "دسكورد") || strings.Contains(t, "teamspeak"):
+		return "voice"
+	case kind == "allbut" || kind == "output" || strings.Contains(t, "game") || strings.Contains(t, "لعب"):
+		return "game"
+	}
+	return "other"
+}
+
+// MicTrack is the index of the microphone track (-1 when there is none).
+func (p *Project) MicTrack() int {
+	for i, t := range p.Tracks {
+		if t.Kind == "mic" {
+			return i
+		}
+	}
+	return -1
+}
+
+func clamp(v, lo, hi float64) float64 { return math.Min(math.Max(v, lo), hi) }
+
+// Normalize keeps every value in range and the pieces in order.
+func (p *Project) Normalize() {
+	if p.FPS <= 0 {
+		p.FPS = 60
+	}
+	var segs []Segment
+	for _, s := range p.Segments {
+		s.In = clamp(s.In, 0, p.Duration)
+		s.Out = clamp(s.Out, 0, p.Duration)
+		if s.Speed <= 0 {
+			s.Speed = 1
+		}
+		s.Speed = clamp(s.Speed, 0.25, 4)
+		if s.Out-s.In < 0.1 {
+			continue
+		}
+		var mute []int
+		for _, m := range s.Mute {
+			if m >= 0 && m < len(p.Tracks) {
+				mute = append(mute, m)
+			}
+		}
+		s.Mute = mute
+		segs = append(segs, s)
+	}
+	sort.SliceStable(segs, func(i, j int) bool { return segs[i].In < segs[j].In })
+	for i := range segs {
+		if i > 0 && segs[i].In < segs[i-1].Out { // pieces never overlap
+			segs[i].In = segs[i-1].Out
+		}
+		t := segs[i].Trans
+		if i == 0 || t == nil || t.Type == "" || t.Type == "none" {
+			segs[i].Trans = nil
+			continue
+		}
+		limit := math.Min(segs[i-1].Dur(), segs[i].Dur()) / 2
+		if i >= 2 && segs[i-1].Trans != nil { // the piece before also overlaps its own previous one
+			limit = math.Min(limit, (segs[i-1].Dur()-segs[i-1].Trans.Dur)/2)
+		}
+		t.Dur = clamp(t.Dur, 0.1, math.Max(0.1, limit))
+		if _, ok := xfadeName[t.Type]; !ok {
+			t.Type = "fade"
+		}
+		if limit < 0.1 {
+			segs[i].Trans = nil
+		}
+	}
+	p.Segments = segs
+	for i := range p.Tracks {
+		p.Tracks[i].Volume = int(clamp(float64(p.Tracks[i].Volume), 0, 200))
+	}
+	p.Duck = int(clamp(float64(p.Duck), 0, 90))
+	if p.Zoom.Level == 0 {
+		p.Zoom.Level = 1.8
+	}
+	p.Zoom.Level = clamp(p.Zoom.Level, 1.1, 3)
+	out := p.OutDuration()
+	var ovs []Overlay
+	for _, o := range p.Overlays {
+		o.Start = clamp(o.Start, 0, out)
+		o.End = clamp(o.End, o.Start, out)
+		o.W = clamp(o.W, 0.02, 1.5)
+		if o.End-o.Start >= 0.1 {
+			ovs = append(ovs, o)
+		}
+	}
+	p.Overlays = ovs
+	var aus []AudioClip
+	for _, a := range p.Audio {
+		a.Volume = int(clamp(float64(a.Volume), 0, 200))
+		a.In = math.Max(a.In, 0)
+		a.Start = math.Max(a.Start, 0)
+		a.Len = math.Min(a.Len, out-a.Start)
+		a.FadeIn = clamp(a.FadeIn, 0, a.Len/2)
+		a.FadeOut = clamp(a.FadeOut, 0, a.Len/2)
+		if a.Len >= 0.05 && a.File != "" {
+			aus = append(aus, a)
+		}
+	}
+	p.Audio = aus
+	if p.Vertical.Layout == "" {
+		p.Vertical.Layout = "blur"
+	}
+	if p.Vertical.Layout == "split" && p.Vertical.Cam == nil {
+		p.Vertical.Layout = "blur"
+	}
+}
+
+// Dur is how long the piece lasts in the final video.
+func (s Segment) Dur() float64 { return (s.Out - s.In) / s.Speed }
+
+// Starts is where each piece begins in the final video (transitions overlap).
+func (p *Project) Starts() []float64 {
+	st := make([]float64, len(p.Segments))
+	t := 0.0
+	for i, s := range p.Segments {
+		if i > 0 && s.Trans != nil {
+			t -= s.Trans.Dur
+		}
+		st[i] = t
+		t += s.Dur()
+	}
+	return st
+}
+
+// OutDuration is the length of the final video.
+func (p *Project) OutDuration() float64 {
+	if len(p.Segments) == 0 {
+		return 0
+	}
+	st := p.Starts()
+	n := len(p.Segments) - 1
+	return st[n] + p.Segments[n].Dur()
+}
+
+// ToOutput maps a moment of the source to the final video (ok=false when that
+// moment was cut out).
+func (p *Project) ToOutput(src float64) (float64, bool) {
+	st := p.Starts()
+	for i, s := range p.Segments {
+		if src >= s.In && src < s.Out {
+			return st[i] + (src-s.In)/s.Speed, true
+		}
+	}
+	return 0, false
+}
+
+// OnlyCuts says the project just keeps pieces at normal speed with nothing on
+// top, so it can be saved without making the picture again.
+func (p *Project) OnlyCuts() bool {
+	if len(p.Overlays) > 0 || len(p.Audio) > 0 || len(p.Zoom.Regions) > 0 || (p.Captions.On && len(p.Captions.Lines) > 0) || p.Vertical.On {
+		return false
+	}
+	for _, s := range p.Segments {
+		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 {
+			return false
+		}
+	}
+	for _, t := range p.Tracks {
+		if t.Volume != 100 || t.Mute {
+			return false
+		}
+	}
+	return true
+}
+
+// DraftPath is where the project of a clip is saved while editing.
+func DraftPath(dataDir, source string) string {
+	h := sha1.Sum([]byte(strings.ToLower(source)))
+	return filepath.Join(dataDir, "studio", "drafts", hex.EncodeToString(h[:8])+".json")
+}
+
+// Save writes the draft.
+func (p *Project) Save(path string) error {
+	b, err := json.MarshalIndent(p, "", " ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// Load reads a draft; it must belong to the same clip (same length).
+func Load(path string, in Info) (*Project, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var p Project
+	if err := json.Unmarshal(b, &p); err != nil {
+		return nil, err
+	}
+	if p.Version != 1 || math.Abs(p.Duration-in.Duration) > 0.5 {
+		return nil, fmt.Errorf("draft is for another version of the clip")
+	}
+	p.Source = in.File
+	p.Normalize()
+	return &p, nil
+}

@@ -88,6 +88,11 @@ func StartHotkeys(keys []Hotkey, onPress func(int)) *Hotkeys {
 					rb := <-h.req
 					old, had := current[rb.k.ID]
 					w32.UnregisterHotKey.Call(0, uintptr(rb.k.ID))
+					if rb.k.Key == 0 { // Unbind
+						delete(current, rb.k.ID)
+						rb.done <- true
+						continue
+					}
 					r, _, _ := w32.RegisterHotKey.Call(0, uintptr(rb.k.ID), uintptr(rb.k.Mods|modNoRepeat), uintptr(rb.k.Key))
 					if r != 0 {
 						current[rb.k.ID] = rb.k
@@ -105,6 +110,9 @@ func StartHotkeys(keys []Hotkey, onPress func(int)) *Hotkeys {
 	<-ready
 	return h
 }
+
+// Unbind removes one shortcut (its keys are free for other programs again).
+func (h *Hotkeys) Unbind(id int) bool { return h.Rebind(Hotkey{ID: id}) }
 
 // Stop ends the hotkey thread.
 func (h *Hotkeys) Stop() {

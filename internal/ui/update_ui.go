@@ -60,7 +60,7 @@ func (a *App) updInfo() map[string]any {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	m := map[string]any{"state": u.state, "current": config.Version, "pct": u.pct, "err": u.err,
-		"auto": !a.store.Get().UpdateCheckOff}
+		"auto": !a.store.Get().UpdateCheckOff, "install": a.store.Get().UpdateAuto}
 	if !u.checked.IsZero() {
 		m["checked"] = u.checked.Format("2006-01-02 15:04")
 	}
@@ -107,6 +107,11 @@ func (a *App) checkUpdate(manual bool) {
 			u.state, u.rel = "available", &rel
 		}
 	})
+	// the owner chose "update by itself": install when nothing important runs
+	if newer && !manual && a.store.Get().UpdateAuto && rel.Installable() {
+		go a.autoInstall(rel.Version)
+		return
+	}
 	if newer && !manual && a.store.Get().UpdateNotified != rel.Version {
 		a.store.Update(func(s *config.Settings) { s.UpdateNotified = rel.Version })
 		a.wv.Dispatch(func() {
@@ -115,6 +120,27 @@ func (a *App) checkUpdate(manual bool) {
 		})
 		config.Logf("%s", i18n.T("فيه نسخة جديدة على GitHub: ")+rel.Version)
 	}
+}
+
+// autoInstall waits until no game, recording or instant replay is running,
+// tells the owner, then installs.
+func (a *App) autoInstall(version string) {
+	for i := 0; i < 24*60 && !a.quitting.Load(); i++ { // give up after a day; the next check tries again
+		busy := a.currentState().Active || (a.rec != nil && a.rec.Active()) || (a.replay != nil && a.replay.rec.Active()) || maintBusy.Load()
+		if !busy {
+			break
+		}
+		time.Sleep(time.Minute)
+	}
+	if a.quitting.Load() || a.currentState().Active || (a.rec != nil && a.rec.Active()) {
+		return
+	}
+	config.Logf("%s", i18n.T("تحديث تلقائي للنسخة: ")+version)
+	a.wv.Dispatch(func() {
+		a.tray.Notify(i18n.T("يتحدّث Smile Booster"), fmt.Sprintf(i18n.T("نسخة %s بتنزل وتتركّب بروحها، والبرنامج بيرجع يفتح."), version))
+	})
+	time.Sleep(10 * time.Second)
+	a.installUpdate()
 }
 
 // installUpdate downloads the installer, checks it, and starts it. The installer
@@ -159,6 +185,35 @@ func (a *App) bindUpdate(b func(string, any)) {
 	b("gbUpdateState", func() map[string]any { return a.updInfo() })
 	b("gbUpdateCheck", func() { go a.checkUpdate(true) })
 	b("gbUpdateInstall", func() { go a.installUpdate() })
+	b("gbChangelog", func() map[string]any {
+		return map[string]any{"current": config.Version, "log": selfupdate.Changelog()}
+	})
+	// what the owner gets by updating: every version between his and the newest
+	b("gbUpdateNews", func() map[string]any {
+		a.upd.mu.Lock()
+		rel := a.upd.rel
+		a.upd.mu.Unlock()
+		if rel == nil {
+			return map[string]any{"ok": false}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		defer cancel()
+		list, err := selfupdate.FetchChangelog(ctx, rel.Version, config.Version)
+		if err != nil {
+			return map[string]any{"ok": false, "version": rel.Version, "page": rel.Page}
+		}
+		return map[string]any{"ok": true, "version": rel.Version, "page": rel.Page,
+			"news": selfupdate.Between(list, config.Version, rel.Version)}
+	})
+	b("gbUpdateInstallAuto", func(on bool) map[string]any {
+		a.store.Update(func(s *config.Settings) {
+			s.UpdateAuto = on
+			if on {
+				s.UpdateCheckOff = false
+			}
+		})
+		return a.updInfo()
+	})
 	b("gbUpdateAuto", func(on bool) map[string]any {
 		a.store.Update(func(s *config.Settings) { s.UpdateCheckOff = !on })
 		if on {

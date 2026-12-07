@@ -164,3 +164,56 @@ func TestErrorSummary(t *testing.T) {
 		t.Errorf("summary: %s", s)
 	}
 }
+
+func TestAV1(t *testing.T) {
+	a := strings.Join(VideoArgs("libsvtav1", "balanced", 60, 1080, false), " ")
+	if !strings.Contains(a, "-c:v libsvtav1") || !strings.Contains(a, "-crf 32") || !strings.Contains(a, "-preset 10") {
+		t.Errorf("svt-av1: %s", a)
+	}
+	if a := strings.Join(VideoArgs("libsvtav1", "high", 60, 1440, false), " "); !strings.Contains(a, "-preset 12") {
+		t.Errorf("svt-av1 1440p uses the fastest preset: %s", a)
+	}
+	n := strings.Join(VideoArgs("av1_nvenc", "balanced", 60, 1440, false), " ")
+	if !strings.Contains(n, "-c:v av1_nvenc") || !strings.Contains(n, "-cq 32") || !strings.Contains(n, "-profile:v main") {
+		t.Errorf("av1_nvenc: %s", n)
+	}
+	p := Plan{SrcW: 2560, SrcH: 1440, Height: 1080, FPS: 60, Encoder: "libsvtav1", Quality: "balanced"}
+	if g, _, _ := p.filterGraph(); !strings.Contains(g, "format=yuv420p") || strings.Contains(g, "format=nv12") {
+		t.Errorf("svt-av1 needs yuv420p: %s", g)
+	}
+	if encoderOrder["av1"][len(encoderOrder["av1"])-1] != "libsvtav1" {
+		t.Error("the processor is the last resort for AV1")
+	}
+}
+
+func TestReplayArgs(t *testing.T) {
+	p := basePlan()
+	p.Segment, p.Wrap, p.Out = ReplaySegment, ReplayWrap(60), `C:\t\rp1_%03d.mkv`
+	j := strings.Join(p.Args(), " ")
+	if !strings.Contains(j, "-f segment -segment_time 4 -segment_format matroska -reset_timestamps 1 -segment_wrap 18 C:\\t\\rp1_%03d.mkv") || strings.Contains(j, "-f matroska") {
+		t.Errorf("replay output: %s", j)
+	}
+	c := strings.Join(ReplayCutArgs("j.mkv", 60, "o.mp4", true, []string{"Mix", "Game"}), " ")
+	if !strings.Contains(c, "-sseof -60 -i j.mkv -map 0 -c copy -tag:v hvc1") || !strings.HasSuffix(c, "-movflags +faststart o.mp4") {
+		t.Errorf("replay cut: %s", c)
+	}
+}
+
+func TestCamPlan(t *testing.T) {
+	x, y, w, h := CamRect("br", 20, 1920, 1080)
+	if w != 384 || h != 216 || x != 1920-384-38 || y != 1080-216-38 {
+		t.Fatalf("br: %d %d %d %d", x, y, w, h)
+	}
+	if x, y, _, _ := CamRect("ml", 20, 1920, 1080); x != 38 || y != (1080-216)/2 {
+		t.Fatalf("ml: %d %d", x, y)
+	}
+	p := Plan{T0: 100, LeadIn: 1, Output: 0, SrcW: 1920, SrcH: 1080, FPS: 60, Encoder: "hevc_nvenc", Quality: "balanced",
+		Audio: []AudioIn{{Pipe: `\\.\pipe\a`, Title: "Game"}}, Cam: &CamIn{Device: "OBS Virtual Camera", X: 10, Y: 20, W: 384, H: 216}, Out: "x.mkv"}
+	a := strings.Join(p.Args(), " ")
+	for _, want := range []string{"-f dshow -rtbufsize 256M -i video=OBS Virtual Camera", "[2:v]trim=start=1.000000", "hwdownload,format=bgra[vs]",
+		"[vs][cam]overlay=10:20", "format=nv12"} {
+		if !strings.Contains(a, want) {
+			t.Errorf("missing %q in\n%s", want, a)
+		}
+	}
+}

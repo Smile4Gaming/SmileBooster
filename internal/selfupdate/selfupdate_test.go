@@ -72,3 +72,21 @@ func TestDownloadChecksSum(t *testing.T) {
 		t.Errorf("cleanup: %v", left)
 	}
 }
+
+func TestChangelog(t *testing.T) {
+	list := Changelog()
+	if len(list) < 5 || list[0].Version != "2.8.0" || len(list[0].Items) == 0 {
+		t.Fatalf("built-in changelog: %+v", list)
+	}
+	for _, e := range list {
+		for _, it := range e.Items {
+			if it.AR == "" || it.EN == "" {
+				t.Errorf("%s: every line needs Arabic and English: %+v", e.Version, it)
+			}
+		}
+	}
+	got := Between(list, "2.7.0", "2.8.0")
+	if len(got) != 3 || got[0].Version != "2.8.0" || got[2].Version != "2.7.1" {
+		t.Errorf("between: %+v", got)
+	}
+}

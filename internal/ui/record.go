@@ -184,6 +184,7 @@ func (a *App) bindRecorder(b func(name string, fn any)) {
 	b("gbRecSave", func(r config.RecSettings) config.RecSettings {
 		folder := a.store.Get().Rec.Folder // the folder only changes through the picker
 		a.store.Update(func(s *config.Settings) { r.Folder = folder; s.Rec = r })
+		a.meters.dirty.Store(true) // the tracks may have changed
 		return a.store.Get().Rec
 	})
 	b("gbRecPickFolder", func() {

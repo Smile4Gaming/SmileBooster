@@ -215,6 +215,33 @@ func SetHighPriority(pid uint32) error {
 	return windows.SetPriorityClass(h, windows.HIGH_PRIORITY_CLASS)
 }
 
+// LowerIfNormal moves a process from normal to below-normal priority and says
+// whether it did (processes the owner set to another priority are left alone).
+func LowerIfNormal(pid uint32) bool {
+	h, err := open(pid, processSetInfo|processQueryInfo)
+	if err != nil {
+		return false
+	}
+	defer windows.CloseHandle(h)
+	if c, err := windows.GetPriorityClass(h); err != nil || c != windows.NORMAL_PRIORITY_CLASS {
+		return false
+	}
+	return windows.SetPriorityClass(h, windows.BELOW_NORMAL_PRIORITY_CLASS) == nil
+}
+
+// RestoreIfLowered puts a process we lowered back to normal priority (unless
+// something else changed it since).
+func RestoreIfLowered(pid uint32) {
+	h, err := open(pid, processSetInfo|processQueryInfo)
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(h)
+	if c, err := windows.GetPriorityClass(h); err == nil && c == windows.BELOW_NORMAL_PRIORITY_CLASS {
+		_ = windows.SetPriorityClass(h, windows.NORMAL_PRIORITY_CLASS)
+	}
+}
+
 // EmptyWorkingSet trims a process's memory (its pages move to the standby list).
 func EmptyWorkingSet(pid uint32) bool {
 	h, err := open(pid, processQueryInfo|processSetQuota)
