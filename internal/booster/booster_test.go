@@ -31,7 +31,9 @@ func spawn(t *testing.T, dir, name string) *child {
 		src.Close()
 		dst.Close()
 	}
-	out, err := exec.Command("sh", "-c", `"$0" 300 >/dev/null 2>&1 & echo $!`, path).Output()
+	// argv[0] stays "sleep" so multi-call coreutils (uutils on newer Ubuntu)
+	// still act as sleep; the process name comes from the copied file's name.
+	out, err := exec.Command("bash", "-c", `exec -a sleep "$0" 300 >/dev/null 2>&1 & echo $!`, path).Output()
 	if err != nil {
 		t.Fatal(err)
 	}
