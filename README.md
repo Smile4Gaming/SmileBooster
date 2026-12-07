@@ -175,6 +175,14 @@ internal/ui       the window (WebView2), overlay, tray icon
 assets            icon and manifests
 ```
 
+## License
+
+Smile Booster's own code is under the [MIT License](LICENSE).
+
+## Code signing policy
+
+How releases are built and signed, who approves them, and what the app connects to: [CODE_SIGNING.md](CODE_SIGNING.md).
+
 ## Third-party software
 
 Smile Booster includes FFmpeg (LGPL v3), the PawnIO driver installer (GPL v2), go-webview2 (MIT) and the Tektur font (SIL Open Font License). Details and full license texts: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

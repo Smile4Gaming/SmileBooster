@@ -197,6 +197,7 @@ kbd{font:600 14px var(--text);background:var(--bg);border:1px solid var(--line);
 .ss .row span{border:2px solid #fff;padding:6px 18px;font-size:14px}
 .ss .row .run{background:#fff;color:#0a5bb5;font-weight:600}
 .note{color:var(--mute);font-size:15px;margin:14px 0 0}
+.note a{color:var(--ink)}
 .req{margin:36px 0 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:12px 28px;font-size:15.5px}
 .req dt{font-weight:650}
 .req dd{margin:0;color:var(--mute)}
@@ -230,7 +231,8 @@ kbd{font:600 14px var(--text);background:var(--bg);border:1px solid var(--line);
           <p class="mi">More info</p>
           <div class="row"><span class="run">Run anyway</span><span>Don't run</span></div>
         </div>
-        <p class="note" data-t="ssNote">This blue message shows because the app isn't signed with a paid certificate. The full source code is public on GitHub, and every release lists the file's SHA-256 so you can check it.</p>
+        <p class="note" data-t="ssNote">This blue message shows because the app isn't signed yet. The full source code is public on GitHub, and every release lists the file's SHA-256 so you can check it.</p>
+        <p class="note" data-t="spNote">Smile Booster has applied for free code signing by <a href="https://signpath.org/">SignPath Foundation</a>. <a href="https://github.com/Smile4Gaming/SmileBooster/blob/main/CODE_SIGNING.md">Code signing policy</a></p>
       </div>
     </div>
   </div>
@@ -302,6 +304,8 @@ code{font:15px Consolas,monospace;background:var(--bg);border:1px solid var(--li
       <a href="https://linktr.ee/smile4gaming">Linktree</a>
       <a href="https://streamelements.com/smile4gaming10/tip" data-t="tip">Support me</a>
       <a href="https://github.com/Smile4Gaming/SmileBooster">GitHub</a>
+      <a href="https://github.com/Smile4Gaming/SmileBooster/blob/main/CODE_SIGNING.md" data-t="policy">Code signing policy</a>
+      <a href="https://github.com/Smile4Gaming/SmileBooster/blob/main/CODE_SIGNING.md#privacy-policy" data-t="privacy">Privacy</a>
     </nav>
   </div>
 </footer>
@@ -330,7 +334,8 @@ const AR = {
   r4t: 'المساحة', r4: 'تقريباً 200 ميغا، وزيادة لمقاطع التصوير',
   r5t: 'كرت الشاشة', r5: 'التصوير يشتغل مع NVIDIA و AMD و Intel. التشبع الرقمي لكروت NVIDIA بس',
   r6t: 'الإنترنت', r6: 'بس لفحص الشبكة واختبار السرعة والتحديثات',
-  ssNote: 'هالرسالة الزرقا تطلع لأن البرنامج مو موقّع بشهادة مدفوعة. الكود كامل موجود على GitHub، وكل إصدار مكتوب فيه بصمة الملف (SHA-256) عشان تتأكد منه.',
+  ssNote: 'هالرسالة الزرقا تطلع لأن البرنامج للحين مو موقّع. الكود كامل موجود على GitHub، وكل إصدار مكتوب فيه بصمة الملف (SHA-256) عشان تتأكد منه.',
+  spNote: 'قدّمنا على توقيع مجاني للبرنامج من <a href="https://signpath.org/">SignPath Foundation</a>. <a href="https://github.com/Smile4Gaming/SmileBooster/blob/main/CODE_SIGNING.md">سياسة توقيع البرنامج</a>',
   newH: 'شنو الجديد في', allRel: 'كل الإصدارات على GitHub', showAll: 'شوف الكل', showLess: 'أقل',
   faqH: 'أسئلة',
   q1: 'البرنامج مجاني صدق؟', a1: 'إي. بدون حساب ولا إعلانات ولا فترة تجربة. البرنامج كله مجاني، والكود حقه موجود على GitHub.',
@@ -340,7 +345,7 @@ const AR = {
   q5: 'شلون التحديث؟', a5: 'البرنامج يعلمك لما تنزل نسخة جديدة. اضغط <kbd>حدّث الحين</kbd> في صفحته الرئيسية ويثبّت نفسه. وإعداداتك تبقى مثل ما هي.',
   q6: 'شلون أشيله من جهازي؟', a6: 'افتح <kbd>Settings</kbd> ← <kbd>Apps</kbd> ← <kbd>Installed apps</kbd> ← <kbd>Smile Booster</kbd> ← <kbd>Uninstall</kbd>.',
   q7: 'وين تنحفظ الإعدادات والسجل؟', a7: 'محفوظة في',
-  made: 'من صنع حسين في الكويت · © 2026', tip: 'ادعمني'
+  made: 'من صنع حسين في الكويت · © 2026', tip: 'ادعمني', policy: 'سياسة توقيع البرنامج', privacy: 'الخصوصية'
 };
 const EN2 = { tryOn: '<b>Game mode is on</b>: 7 apps paused, 1.8 GB of RAM freed', closeAll: 'Close all', showLess: 'Show less' };
 

@@ -1,0 +1,89 @@
+# Builds Smile Booster on every push. A tag like v2.8.1 also signs the
+# installer with SignPath (once it is set up) and makes a draft release.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions:
+      contents: write   # to create the draft release on tags
+      actions: read     # SignPath reads the build details
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Test
+        env:
+          GOFLAGS: -mod=mod
+          GOPROXY: 'off'
+          GOTOOLCHAIN: local
+          CGO_ENABLED: '0'
+        run: go test ./...
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Check the version matches the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(sed -n 's/^const Version = "\(.*\)"/\1/p' internal/config/config.go)
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "internal/config/config.go says $v but the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+      - name: Upload the unsigned installer
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmileBoosterSetup-unsigned
+          path: dist/SmileBoosterSetup.exe
+          if-no-files-found: error
+
+      # Runs only after SignPath approves the project and the repository has the
+      # SIGNPATH_API_TOKEN secret and the SIGNPATH_ORGANIZATION_ID variable.
+      - name: Sign with SignPath
+        id: sign
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'SmileBooster' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 18000   # approve within 5 hours
+          output-artifact-directory: signed
+
+      - name: Make the draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          mkdir -p out
+          if [ -f signed/SmileBoosterSetup.exe ]; then
+            cp signed/SmileBoosterSetup.exe out/
+            python3 .github/scripts/release_notes.py "$ver" out/SmileBoosterSetup.exe signed > out/notes.md
+          else
+            cp dist/SmileBoosterSetup.exe out/
+            python3 .github/scripts/release_notes.py "$ver" out/SmileBoosterSetup.exe > out/notes.md
+          fi
+          gh release create "$GITHUB_REF_NAME" out/SmileBoosterSetup.exe \
+            --draft --verify-tag --title "Smile Booster $ver" --notes-file out/notes.md

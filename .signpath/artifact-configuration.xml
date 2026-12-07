@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration for Smile Booster releases.
+     The GitHub artifact is a zip that holds SmileBoosterSetup.exe. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="SmileBoosterSetup.exe" product-name="Smile Booster">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
