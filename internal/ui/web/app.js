@@ -126,7 +126,7 @@ function go(page) {
   if (page === 'clean' && !S.scanned) scanClean();
   if (page === 'network') { loadNet(); call('gbTTState').then(renderTT).catch(() => {}); }
   if (page === 'record') loadRec();
-  if (page === 'library') loadLib();
+  if (page === 'library') { loadLib(); loadProjects(); }
   if ((page === 'record') !== !!S.metersOn) { S.metersOn = page === 'record'; call('gbRecMeters', S.metersOn).catch(() => {}); call('gbRecPreview', S.metersOn).catch(() => {}); prevStream(S.metersOn); }
   if (page === 'record') call('gbRecCameras').catch(() => {});
   if (page === 'optimizer') loadOpt();
@@ -2698,6 +2698,9 @@ function onReadyDone(d) {
     modal(T('يحتاج صلاحية المسؤول', 'Needs administrator rights'), `<p>${T('هالإعداد ينحفظ لكل الجهاز، فلازم البرنامج يشتغل كمسؤول. نعيد تشغيله كمسؤول الحين؟', 'This setting is saved for the whole PC, so the program has to run as administrator. Restart it as administrator now?')}</p>`, T('أعد التشغيل كمسؤول', 'Restart as administrator')).then((ok) => { if (ok) gbRestartAdmin(); });
   } else toast(T('ما قدرنا نغيّره: ', "Couldn't change it: ") + (d.error || ''), 'err');
 }
+function projInit() {
+  $('projList').addEventListener('click', (e) => { const b = e.target.closest('[data-proj]'); if (b) projOpen(b.dataset.proj); });
+}
 function readyInit() {
   $('readyList').addEventListener('click', (e) => {
     const f = e.target.closest('[data-rfix]'), u = e.target.closest('[data-rundo]');
@@ -2780,6 +2783,22 @@ function renderTT(d) {
   else if (d.installed) $('ttStatus').textContent = T(`عندك TwitchTest ${d.installed}، ويتحدث بروحه لما تفتحه.`, `You have TwitchTest ${d.installed}; it updates itself when you open it.`);
   $('ttStatus').className = 'foot' + (d.phase === 'error' ? ' c-warn' : '');
   $('ttBtn').disabled = !!d.busy;
+}
+
+/* the studio's saved projects, on the Library page */
+function loadProjects() {
+  call('gbProjects').then((list) => {
+    list = list || [];
+    $('projList').innerHTML = list.length ? list.slice(0, 6).map((r) => `<div class="play-row">${avatar(r.title)}<div class="app-name">${esc(r.title)}<small dir="${EN ? 'ltr' : 'rtl'}">${r.missing ? T('الملف انحذف أو انتقل', 'The file was deleted or moved') : T('آخر مرة', 'Last opened') + ' ' + fmtDay(r.at)}</small></div>` +
+      `<button class="btn small" data-proj="${esc(r.path)}" ${r.missing ? 'disabled' : ''}>${T('افتح', 'Open')}</button></div>`).join('')
+      : `<div class="empty">${T('ما حفظت مشاريع للحين. بالاستوديو اضغط Ctrl+S عشان تحفظ تعديلك كمشروع.', 'No saved projects yet. In the studio, press Ctrl+S to save your editing as a project.')}</div>`;
+  }).catch(() => {});
+}
+function projOpen(path) {
+  call('gbProjectOpen', path).then((r) => {
+    if (r && r.error) toast(r.error, 'err');
+    else if (r && r.ok) toast(T('ينفتح بالاستوديو...', 'Opening in the studio...'));
+  }).catch(() => {});
 }
 
 /* ------------------------------------------------------------ ease: help for each page, words explained */
@@ -3249,7 +3268,7 @@ function guideInit() {
 }
 
 function easeInit() {
-  readyInit();
+  readyInit(); projInit();
   helpButtons(); tipInit(); tipsInit(); guideInit(); glossify(document.querySelector('section.page.on'));
   document.querySelectorAll('.nav-head').forEach((h) => h.addEventListener('click', () => navToggle(h.closest('.nav-group'))));
   document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('click', () => modeSet(b.dataset.v)));

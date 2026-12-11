@@ -139,6 +139,8 @@ type Settings struct {
 	NavClosed []string `json:"nav_closed"`
 	Setup     int      `json:"setup"`
 	TipsOff   []string `json:"tips_off"` // home-page tips the user closed
+	// the studio's shortcuts bar is hidden
+	StudioKeysOff bool `json:"studio_keys_off"`
 }
 
 // ColorAdjust is one screen colour setting. Per channel (red, green, blue):

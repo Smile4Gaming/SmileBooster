@@ -231,7 +231,43 @@ func register(dir string, size int64) error {
 	_ = k.SetDWordValue("NoModify", 1)
 	_ = k.SetDWordValue("NoRepair", 1)
 	_ = k.SetDWordValue("EstimatedSize", uint32(size/1024))
+	registerProjects(exe)
 	return nil
+}
+
+// Project files (.sbproj) open in the studio with a double click.
+const (
+	projExt   = `SOFTWARE\Classes\.sbproj`
+	projClass = `SOFTWARE\Classes\SmileBooster.Project`
+	projProg  = "SmileBooster.Project"
+)
+
+func registerProjects(exe string) {
+	set := func(path, name, val string) {
+		k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, path, registry.SET_VALUE|registry.WOW64_64KEY)
+		if err != nil {
+			return
+		}
+		_ = k.SetStringValue(name, val)
+		k.Close()
+	}
+	set(projExt, "", projProg)
+	set(projClass, "", i18n.T("مشروع Smile Booster"))
+	set(projClass+`\DefaultIcon`, "", exe+",0")
+	set(projClass+`\shell\open\command`, "", `"`+exe+`" --project "%1"`)
+}
+
+func unregisterProjects() {
+	for _, sub := range []string{`\shell\open\command`, `\shell\open`, `\shell`, `\DefaultIcon`, ""} {
+		_ = registry.DeleteKey(registry.LOCAL_MACHINE, projClass+sub)
+	}
+	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, projExt, registry.QUERY_VALUE|registry.WOW64_64KEY); err == nil {
+		v, _, _ := k.GetStringValue("")
+		k.Close()
+		if v == projProg { // only if it is still ours
+			_ = registry.DeleteKey(registry.LOCAL_MACHINE, projExt)
+		}
+	}
 }
 
 func shellChanged() {
@@ -269,6 +305,7 @@ func Uninstall(quiet bool) {
 		_ = os.Remove(filepath.Join(home, "Desktop", LinkName))
 	}
 	_ = registry.DeleteKey(registry.LOCAL_MACHINE, uninstKey)
+	unregisterProjects()
 	shellChanged()
 
 	removeData := false

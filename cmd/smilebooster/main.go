@@ -70,6 +70,11 @@ func main() {
 		studio.Run(v, has(args, "--trim"))
 		return
 	}
+	// a saved studio project (also what a double click on a .sbproj file runs)
+	if v, ok := flagValue(args, "--project"); ok {
+		studio.OpenProject(v)
+		return
+	}
 
 	// Stream Deck / shortcuts: SmileBooster.exe --color "Profile name" | normal | next
 	if v, ok := flagValue(args, "--color"); ok {

@@ -230,7 +230,7 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		nextIn++
 		args = append(args, "-i", a.File)
 		c := fmt.Sprintf("[%d:a]atrim=start=%s:duration=%s,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=%s",
-			in, f3(a.In), f3(a.Len), f3(float64(a.Volume)/100))
+			in, f3(a.In), f3(a.Len), f3(float64(a.Volume)/100*p.BusFor(a).Gain()))
 		if a.FadeIn > 0 {
 			c += ",afade=t=in:d=" + f3(a.FadeIn)
 		}

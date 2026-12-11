@@ -33,6 +33,36 @@ type Project struct {
 	Zoom     Zoom        `json:"zoom"`
 	Captions Captions    `json:"captions"`
 	Vertical Vertical    `json:"vertical"`
+	// the mixer's music and sound-effects channels (every clip of that kind
+	// together), and markers put on the final video's time
+	Music   *Bus      `json:"music,omitempty"`
+	SFX     *Bus      `json:"sfx,omitempty"`
+	Markers []float64 `json:"markers,omitempty"`
+}
+
+// Bus is one mixer channel for a kind of placed sound.
+type Bus struct {
+	Volume int  `json:"volume"` // % 0..200
+	Mute   bool `json:"mute"`
+}
+
+// Gain is the channel's volume as a factor (0 when muted).
+func (b *Bus) Gain() float64 {
+	if b == nil {
+		return 1
+	}
+	if b.Mute {
+		return 0
+	}
+	return float64(b.Volume) / 100
+}
+
+// BusFor is the mixer channel of a placed sound.
+func (p *Project) BusFor(a AudioClip) *Bus {
+	if a.Kind == "music" {
+		return p.Music
+	}
+	return p.SFX
 }
 
 // Segment is one kept piece of the source.
@@ -280,6 +310,25 @@ func (p *Project) Normalize() {
 		}
 	}
 	p.Audio = aus
+	for _, b := range []**Bus{&p.Music, &p.SFX} {
+		if *b == nil {
+			*b = &Bus{Volume: 100}
+		}
+		(*b).Volume = int(clamp(float64((*b).Volume), 0, 200))
+	}
+	all := make([]float64, 0, len(p.Markers))
+	for _, m := range p.Markers {
+		all = append(all, clamp(m, 0, out))
+	}
+	sort.Float64s(all)
+	var marks []float64
+	for _, m := range all { // two markers at the same moment are one
+		if len(marks) > 0 && m-marks[len(marks)-1] < 0.05 {
+			continue
+		}
+		marks = append(marks, m)
+	}
+	p.Markers = marks
 	if p.Vertical.Layout == "" {
 		p.Vertical.Layout = "blur"
 	}

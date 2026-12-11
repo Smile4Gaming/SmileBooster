@@ -88,6 +88,7 @@ const S = {
   media: { audio: {}, strip: '', stripCount: 0 }, waves: {},
   sfx: null, music: null, zoomParts: [], cuts: null, cursor: false,
   rail: 'text', stickerCat: 'words', modalClose: null, rectMode: '',
+  solo: new Set(), markIn: null, markOut: null, copied: null, projPath: '',
 };
 
 /* project timing (same rules as the Go side) */
@@ -207,9 +208,9 @@ function trackPlayer(k) {
   let p = V.tracks[k];
   if (p && p.url === url) return p;
   const el = new Audio(); el.preload = 'auto'; el.src = url; el.crossOrigin = 'anonymous';
-  p = { el, url, gain: null };
+  p = { el, url, gain: null, an: null };
   const ac = audioCtx();
-  if (ac) { try { const src = ac.createMediaElementSource(el); p.gain = ac.createGain(); src.connect(p.gain).connect(ac.destination); } catch (e) { p.gain = null; } }
+  if (ac) { try { const src = ac.createMediaElementSource(el); p.gain = ac.createGain(); src.connect(p.gain).connect(ac.destination); p.an = meterNode(ac, p.gain); } catch (e) { p.gain = null; } }
   V.tracks[k] = p;
   return p;
 }
@@ -219,12 +220,14 @@ function clipPlayer(a) {
   let p = V.clips[a.id];
   if (p && p.url === url) return p;
   const el = new Audio(); el.preload = 'auto'; el.src = url; el.crossOrigin = 'anonymous';
-  p = { el, url, gain: null };
+  p = { el, url, gain: null, an: null };
   const ac = audioCtx();
-  if (ac) { try { const src = ac.createMediaElementSource(el); p.gain = ac.createGain(); src.connect(p.gain).connect(ac.destination); } catch (e) { p.gain = null; } }
+  if (ac) { try { const src = ac.createMediaElementSource(el); p.gain = ac.createGain(); src.connect(p.gain).connect(ac.destination); p.an = meterNode(ac, p.gain); } catch (e) { p.gain = null; } }
   V.clips[a.id] = p;
   return p;
 }
+// the level meters on the mixer listen after each sound's volume
+function meterNode(ac, from) { const an = ac.createAnalyser(); an.fftSize = 512; from.connect(an); return an; }
 function setGain(p, g) { if (p.gain) p.gain.gain.value = g; else p.el.volume = clamp(g, 0, 1); }
 
 function frameSize() {
@@ -396,7 +399,8 @@ function syncMedia(playing) {
   const ms = segs[main], msrc = srcAt(main, t, st);
   S.P.tracks.forEach((tr, k) => {
     const p = trackPlayer(k); if (!p) return;
-    const g = tr.mute || (ms.mute || []).includes(k) ? 0 : tr.volume / 100;
+    let g = tr.mute || (ms.mute || []).includes(k) ? 0 : tr.volume / 100;
+    if (S.solo.size && !S.solo.has('t' + k)) g = 0; // solo: only the chosen channels are heard (preview only)
     setGain(p, g);
     p.el.playbackRate = ms.speed;
     if (playing) { if (Math.abs(p.el.currentTime - msrc) > 0.25) p.el.currentTime = msrc; if (p.el.paused) p.el.play().catch(() => {}); }
@@ -419,6 +423,9 @@ function syncMedia(playing) {
       if (a.fade_in > 0) g *= clamp(local / a.fade_in, 0, 1);
       if (a.fade_out > 0) g *= clamp((a.len - local) / a.fade_out, 0, 1);
       if (a.kind === 'music') g *= V.duckGain;
+      const bus = busOf(a);
+      g *= bus.mute ? 0 : bus.volume / 100;
+      if (S.solo.size && !S.solo.has(a.kind === 'music' ? 'music' : 'sfx')) g = 0;
       setGain(p, g);
       const want = a.in + local;
       if (Math.abs(p.el.currentTime - want) > 0.3) p.el.currentTime = want;
@@ -436,6 +443,7 @@ function tick() {
   syncMedia(true);
   draw();
   updateTime();
+  mixMeters();
   V.raf = requestAnimationFrame(tick);
 }
 function play() {
@@ -450,7 +458,7 @@ function play() {
 }
 function pause() {
   S.playing = false; setPlayIcon(false);
-  syncMedia(false); requestDraw();
+  syncMedia(false); requestDraw(); mixMeters(true);
 }
 function togglePlay() { if (S.playing) pause(); else play(); }
 function setPlayIcon(on) {
@@ -809,6 +817,19 @@ function drawRuler(W) {
     const t = Math.round(j * step / 5 * 1000) / 1000, x = Math.round(t * S.px) + 0.5, major = j % 5 === 0;
     c.beginPath(); c.moveTo(x, major ? 12 : 19); c.lineTo(x, 26); c.stroke();
     if (major) c.fillText(fmt(t, step < 1), x + 3, 2);
+  }
+  if (S.markIn != null || S.markOut != null) { // the I/O range
+    const a = S.markIn ?? 0, b = S.markOut ?? outDur(), x0 = Math.min(a, b) * S.px, x1 = Math.max(a, b) * S.px;
+    c.fillStyle = 'rgba(255, 176, 32, .22)'; c.fillRect(x0, 0, Math.max(1, x1 - x0), 26);
+    c.fillStyle = '#ffb020';
+    if (S.markIn != null) c.fillRect(Math.round(S.markIn * S.px), 0, 2, 26);
+    if (S.markOut != null) c.fillRect(Math.round(S.markOut * S.px) - 1, 0, 2, 26);
+  }
+  c.fillStyle = '#6aa9ff';
+  for (const m of S.P.markers || []) { // markers: small flags
+    const x = Math.round(m * S.px);
+    c.beginPath(); c.moveTo(x - 5, 0); c.lineTo(x + 5, 0); c.lineTo(x, 8); c.closePath(); c.fill();
+    c.fillRect(x, 0, 1, 26);
   }
 }
 function drawWaves() {
@@ -1221,8 +1242,7 @@ function inspProject() {
   const mic = S.P.tracks.some((t) => t.kind === 'mic');
   return `<h3>${T('المقطع', 'The clip')}</h3><div class="sub">${T('اختار أي شي بالخط الزمني عشان تعدّله. هني إعدادات المقطع كله.', 'Select anything on the timeline to edit it. These settings are for the whole clip.')}</div>
   <div class="foot" style="margin-bottom:10px">${T('الطول بعد التعديل', 'Length after editing')}: <b translate="no">${fmt(outDur(), false)}</b> · ${T('الأصلي', 'Original')}: <span translate="no">${fmt(S.clip.duration, false)}</span></div>
-  <div class="lbl" style="color:var(--muted);font-size:12.5px;margin-bottom:6px">${T('صوت كل مصدر', 'Each source\'s volume')}</div>
-  ${S.P.tracks.map((t, k) => fld(esc(t.title), t.volume + '%', `<input type="range" min="0" max="200" step="5" value="${t.volume}" data-tvol="${k}">`)).join('')}
+  <div class="foot" style="margin-bottom:10px">${T('صوت كل مصدر والموسيقى والمؤثرات بالمكسر تحت.', 'Each source, the music and the effects are on the mixer below.')}</div>
   ${mic ? fld(T('توطية الموسيقى لما تتكلم', 'Lower the music when you talk'), S.P.duck + '%', `<input type="range" id="pDuck" min="0" max="90" step="5" value="${S.P.duck}">`) : ''}
   <div class="hr"></div>
   <button class="btn small ghost" onclick="resetProject()">${T('ارجع للمقطع الأصلي', 'Back to the original clip')}</button>`;
@@ -1645,6 +1665,232 @@ window.stEvent = (name, d) => {
   }
 };
 
+/* ------------------------------------------------------------ mixer: every sound in one fixed place */
+// the music and effects channels hold every clip of that kind together
+function busOf(a) { return (a.kind === 'music' ? S.P.music : S.P.sfx) || { volume: 100, mute: false }; }
+function mixChannels() {
+  const ch = S.P.tracks.map((t, k) => ({ id: 't' + k, name: t.title, vol: t.volume, mute: !!t.mute, get: () => S.P.tracks[k] }));
+  ch.push({ id: 'music', name: T('الموسيقى', 'Music'), bus: true, vol: S.P.music.volume, mute: !!S.P.music.mute, get: () => S.P.music, n: S.P.audio.filter((a) => a.kind === 'music').length });
+  ch.push({ id: 'sfx', name: T('المؤثرات', 'Effects'), bus: true, vol: S.P.sfx.volume, mute: !!S.P.sfx.mute, get: () => S.P.sfx, n: S.P.audio.filter((a) => a.kind !== 'music').length });
+  return ch;
+}
+function renderMixer() {
+  const box = $('mxStrips');
+  if (!box || !S.P) return;
+  if (box.contains(document.activeElement) && document.activeElement.classList.contains('mx-fader') && S.mixDragging) return; // don't disturb a fader in use
+  box.innerHTML = mixChannels().map((c) => `<div class="mx-strip${c.bus ? ' bus' : ''}${S.solo.has(c.id) ? ' solo' : ''}${c.mute || (c.bus && !c.n) ? ' off' : ''}" data-ch="${c.id}">
+    <div class="mx-val" translate="no">${c.vol}%</div>
+    <div class="mx-body"><div class="mx-meter"><i></i></div><input class="mx-fader" type="range" min="0" max="200" step="5" value="${c.vol}" aria-label="${esc(c.name)}" title="${esc(c.name)}: ${c.vol}%"></div>
+    <div class="mx-btns"><button class="m${c.mute ? ' on' : ''}" data-mx="m" title="${T('اكتم', 'Mute')} (M)">M</button><button class="s${S.solo.has(c.id) ? ' on' : ''}" data-mx="s" title="${T('اسمعه لحاله (بالمعاينة بس)', 'Hear it alone (preview only)')}">S</button></div>
+    <div class="mx-name" title="${esc(c.name)}">${esc(c.name)}</div></div>`).join('');
+  mixFit();
+}
+// the upright sliders are as long as their strip is tall
+function mixFit() {
+  const body = $('mxStrips').querySelector('.mx-body');
+  if (body) $('mxStrips').style.setProperty('--fl', Math.max(40, body.clientHeight - 8) + 'px');
+}
+function mixInit() {
+  const box = $('mxStrips');
+  const chan = (el) => mixChannels().find((c) => c.id === el.closest('.mx-strip').dataset.ch);
+  box.addEventListener('pointerdown', (e) => { if (e.target.classList.contains('mx-fader')) { S.mixDragging = true; e.target.dataset.old = e.target.value; } });
+  // while dragging, the sound follows at once; letting go keeps it (one undo step)
+  box.addEventListener('input', (e) => {
+    const f = e.target; if (!f.classList.contains('mx-fader')) return;
+    if (f.dataset.old == null) f.dataset.old = chan(f).get().volume;
+    chan(f).get().volume = +f.value;
+    f.closest('.mx-strip').querySelector('.mx-val').textContent = f.value + '%';
+    syncMedia(S.playing);
+  });
+  box.addEventListener('change', (e) => {
+    const f = e.target; if (!f.classList.contains('mx-fader')) return;
+    S.mixDragging = false;
+    const c = chan(f), v = +f.value;
+    c.get().volume = +(f.dataset.old ?? v); delete f.dataset.old;
+    commit(() => { c.get().volume = v; });
+  });
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mx]'); if (!b) return;
+    const c = chan(b);
+    if (b.dataset.mx === 'm') commit(() => { c.get().mute = !c.get().mute; });
+    else { if (S.solo.has(c.id)) S.solo.delete(c.id); else S.solo.add(c.id); renderMixer(); syncMedia(S.playing); }
+  });
+}
+// level of each channel while playing (the loudest point of the last moment)
+const meterBuf = new Float32Array(512);
+function peakOf(an) {
+  if (!an) return 0;
+  an.getFloatTimeDomainData(meterBuf);
+  let m = 0; for (let i = 0; i < meterBuf.length; i++) m = Math.max(m, Math.abs(meterBuf[i]));
+  return m;
+}
+function mixMeters(off) {
+  const box = $('mxStrips'); if (!box) return;
+  S.meterTick = (S.meterTick || 0) + 1;
+  if (!off && S.meterTick % 2) return; // every other screen refresh is enough
+  const level = {};
+  if (!off) {
+    S.P.tracks.forEach((t, k) => { const p = V.tracks[k]; level['t' + k] = p ? peakOf(p.an) : 0; });
+    for (const a of S.P.audio) {
+      const p = V.clips[a.id], id = a.kind === 'music' ? 'music' : 'sfx';
+      if (p && !p.el.paused) level[id] = Math.max(level[id] || 0, peakOf(p.an));
+    }
+  }
+  box.querySelectorAll('.mx-strip').forEach((st) => {
+    const v = level[st.dataset.ch] || 0, db = v > 0 ? 20 * Math.log10(v) : -60;
+    const bar = st.querySelector('.mx-meter i'), h = st.querySelector('.mx-meter').clientHeight;
+    bar.style.setProperty('--mh', h + 'px');
+    bar.style.height = clamp((db + 60) / 60, 0, 1) * 100 + '%';
+  });
+}
+
+/* ------------------------------------------------------------ project files, recent projects, old versions */
+function projLabel() {
+  return S.projPath ? T('المشروع: ', 'Project: ') + S.projPath.split(/[\\/]/).pop().replace(/\.sbproj$/i, '') : '';
+}
+async function projSave(as) {
+  closeMenu();
+  const r = await call('stProjectSave', S.P, !!as).catch((e) => ({ error: String(e) }));
+  if (!r || r.cancelled) return;
+  if (r.error) { toast(T('ما قدرنا نحفظ المشروع: ', "Couldn't save the project: ") + r.error, 'err'); return; }
+  S.projPath = r.path;
+  $('saveState').textContent = projLabel() + ' · ' + T('انحفظ ✓', 'saved ✓');
+  toast(T(`انحفظ المشروع «${r.title}» ✓`, `Project “${r.title}” saved ✓`));
+}
+async function projOpen(path) {
+  closeMenu();
+  const r = await call('stProjectOpen', path || '').catch((e) => ({ error: String(e) }));
+  if (!r || r.cancelled) return;
+  if (r.error) { toast(r.error, 'err'); return; }
+  if (r.elsewhere) { toast(T(`المشروع «${r.title}» لمقطع ثاني، فانفتح بنافذة لحاله.`, `“${r.title}” is for another clip, so it opened in its own window.`)); return; }
+  S.undo.push(JSON.stringify(S.P)); S.P = r.project; S.projPath = r.path;
+  projDefaults(); afterHistory();
+  $('saveState').textContent = projLabel();
+  toast(T(`انفتح المشروع «${r.title}»`, `Opened “${r.title}”`));
+}
+const fmtWhen = (unix) => new Date(unix * 1000).toLocaleString(EN ? 'en-GB' : 'ar-KW-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
+async function projVersions() {
+  closeMenu();
+  const list = await call('stVersions').catch(() => []) || [];
+  const why = { save: T('حفظ', 'Saved'), auto: T('تلقائي', 'Automatic'), restore: T('قبل ما رجّعنا نسخة', 'Before a restore'), reset: T('قبل المسح', 'Before clearing') };
+  const html = list.length ? `<div class="sub">${T('البرنامج يحفظ نسخة من تعديلك كل ما تحفظ، وكل عشر دقايق شغل، وقبل ما ترجّع نسخة ثانية. اختار وحدة عشان ترجعها، وتعديلك الحين ينحفظ قبلها.', 'A copy of your editing is kept on every save, every ten minutes of work, and before you bring another back. Pick one to bring it back; your editing now is kept first.')}</div>` +
+    `<div class="vlist">${list.map((v) => `<button class="vrow" data-ver="${v.id}"><b>${esc(fmtWhen(v.at))}</b><span>${esc(why[v.why] || v.why)} · ${T('قطع', 'pieces')} ${v.pieces} · ${T('الطول', 'length')} <span translate="no">${fmt(v.length, false)}</span> · ${T('عناصر', 'items')} ${v.items}</span></button>`).join('')}</div>`
+    : `<div class="sub">${T('ما فيه نسخ قديمة للحين. أول ما تحفظ أو تشتغل عشر دقايق تنحفظ نسخة.', 'No old versions yet. One is kept when you save or after ten minutes of work.')}</div>`;
+  const p = modal(T('النسخ القديمة', 'Old versions'), html, T('تمام', 'OK'), { noCancel: true, wide: true });
+  $('mBody').querySelectorAll('[data-ver]').forEach((b) => { b.onclick = async () => {
+    closeModal(false);
+    const r = await call('stVersionLoad', b.dataset.ver).catch((e) => ({ error: String(e) }));
+    if (!r || r.error) { toast(T('ما قدرنا نرجّع النسخة.', "Couldn't bring the version back."), 'err'); return; }
+    S.undo.push(JSON.stringify(S.P)); S.P = r.project; projDefaults(); afterHistory();
+    toast(T('رجعت النسخة ✓ (تقدر تتراجع بـ Ctrl+Z)', 'Version brought back ✓ (Ctrl+Z undoes it)'));
+  }; });
+  await p;
+}
+async function renderRecent() {
+  const list = (await call('stRecent').catch(() => [])) || [];
+  $('recentList').innerHTML = list.length ? list.slice(0, 8).map((r) => `<button data-recent="${esc(r.path)}" ${r.missing ? 'disabled' : ''} title="${esc(r.path)}"><svg><use href="#i-folder"/></svg><span>${esc(r.title)}</span><small>${r.missing ? T('انحذف', 'gone') : esc(fmtWhen(r.at))}</small></button>`).join('')
+    : `<div class="empty">${T('ما فيه مشاريع محفوظة للحين.', 'No saved projects yet.')}</div>`;
+}
+function closeMenu() { $('projMenu').hidden = true; }
+function menuInit() {
+  $('projBtn').addEventListener('click', (e) => { e.stopPropagation(); const m = $('projMenu'); m.hidden = !m.hidden; if (!m.hidden) renderRecent(); });
+  $('projMenu').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.recent) projOpen(b.dataset.recent);
+    else ({ save: () => projSave(false), saveas: () => projSave(true), open: () => projOpen(''), versions: projVersions }[b.dataset.act] || (() => {}))();
+  });
+  document.addEventListener('click', closeMenu);
+}
+function projDefaults() {
+  const P = S.P;
+  P.markers = P.markers || [];
+  P.music = P.music || { volume: 100, mute: false };
+  P.sfx = P.sfx || { volume: 100, mute: false };
+}
+
+/* ------------------------------------------------------------ shortcuts: the bar, the full list, and what they do */
+const KEYS = () => [
+  [T('التشغيل والتنقل', 'Playing and moving'), [
+    ['Space', T('تشغيل / إيقاف', 'Play / pause')], ['K', T('إيقاف', 'Pause')], ['J / L', T('خمس ثواني لورا / لقدّام', 'Five seconds back / forward')],
+    ['← / →', T('فريم لورا / لقدّام', 'One frame back / forward')], ['Shift + ← / →', T('ثانية لورا / لقدّام', 'One second back / forward')],
+    ['Home / End', T('أول / آخر الفيديو', 'Start / end of the video')], ['[ / ]', T('العلامة اللي قبل / بعد', 'Previous / next marker')]]],
+  [T('القص والتعديل', 'Cutting and editing'), [
+    ['S', T('قص عند المؤشر', 'Split at the playhead')], ['Delete', T('احذف المحدد (أو المنطقة بين I و O)', 'Delete the selection (or the I–O range)')],
+    ['I / O', T('بداية / نهاية منطقة', 'Start / end of a range')], ['X', T('الغي المنطقة', 'Clear the range')], ['M', T('حط علامة (أو شيلها)', 'Add a marker (or remove it)')],
+    ['Ctrl+C / Ctrl+V', T('انسخ / الصق عند المؤشر', 'Copy / paste at the playhead')], ['Ctrl+D', T('كرّر المحدد', 'Duplicate the selection')],
+    ['Ctrl+Z / Ctrl+Y', T('تراجع / إعادة', 'Undo / redo')]]],
+  [T('العرض والمشروع', 'View and project'), [
+    ['+ / −', T('كبّر / صغّر الخط الزمني', 'Zoom the timeline in / out')], ['Ctrl+S', T('احفظ المشروع', 'Save the project')],
+    ['Ctrl+Shift+S', T('احفظ باسم', 'Save as')], ['Ctrl+O', T('افتح مشروع', 'Open a project')], ['Esc', T('الغي التحديد', 'Deselect')]]],
+];
+function renderKeys() {
+  const pick = ['Space', 'S', 'Delete', 'I / O', 'M', 'Ctrl+C / Ctrl+V', '+ / −', 'Ctrl+Z / Ctrl+Y', 'Ctrl+S', 'J / L'];
+  const all = KEYS().flatMap((g) => g[1]);
+  $('keysList').innerHTML = pick.map((k) => all.find((x) => x[0] === k)).filter(Boolean).map(([k, d]) => `<span><kbd translate="no">${esc(k)}</kbd>${esc(d)}</span>`).join('');
+}
+function keysAll() {
+  modal(T('كل الاختصارات', 'All shortcuts'), `<div class="keys-table">${KEYS().map(([g, list]) => `<h4>${esc(g)}</h4>` + list.map(([k, d]) => `<kbd translate="no">${esc(k)}</kbd><span>${esc(d)}</span>`).join('')).join('')}</div>`,
+    T('تمام', 'OK'), { noCancel: true, wide: true });
+}
+function keysShow(on) {
+  $('keysBar').hidden = !on; $('keysBtn').hidden = on;
+  call('stKeysBar', on).catch(() => {});
+  layoutStage();
+}
+function markAt(kind) {
+  if (kind === 'in') S.markIn = S.t; else S.markOut = S.t;
+  if (S.markIn != null && S.markOut != null && S.markOut < S.markIn) [S.markIn, S.markOut] = [S.markOut, S.markIn];
+  renderTimeline(); rangeHint();
+}
+function rangeHint() {
+  const has = S.markIn != null || S.markOut != null;
+  $('tlHint').textContent = has ? T(`المنطقة: ${fmt(S.markIn ?? 0)} ← ${fmt(S.markOut ?? outDur())} · Delete يقصها · X يلغيها`, `Range: ${fmt(S.markIn ?? 0)} → ${fmt(S.markOut ?? outDur())} · Delete cuts it · X clears it`)
+    : T('مسافة: تشغيل · S: قص · I/O: منطقة · M: علامة · Ctrl+S: حفظ', 'Space: play · S: split · I/O: range · M: marker · Ctrl+S: save');
+}
+function clearRange() { S.markIn = S.markOut = null; renderTimeline(); rangeHint(); }
+// cut the I–O range out of the final video
+function cutRange() {
+  const a = S.markIn ?? 0, b = S.markOut ?? outDur();
+  if (b - a < 0.1) { toast(T('المنطقة قصيرة واجد.', 'The range is too short.')); return; }
+  if (a <= 0.05 && b >= outDur() - 0.05) { toast(T('ما تقدر تقص الفيديو كله.', "You can't cut the whole video.")); return; }
+  const st = starts(), cuts = [];
+  S.P.segments.forEach((s, i) => {
+    const s0 = st[i], s1 = s0 + segDur(s), x0 = Math.max(a, s0), x1 = Math.min(b, s1);
+    if (x1 - x0 > 0.01) cuts.push({ from: s.in + (x0 - s0) * s.speed, to: s.in + (x1 - s0) * s.speed });
+  });
+  commit(() => { cutOut(cuts); });
+  clearRange(); seek(a);
+  toast(T('انقصّت المنطقة ✓ (Ctrl+Z يرجّعها)', 'Range cut ✓ (Ctrl+Z brings it back)'));
+}
+function toggleMarker() {
+  const m = S.P.markers || [], near = m.findIndex((x) => Math.abs(x - S.t) < 0.25);
+  commit(() => { if (near >= 0) S.P.markers.splice(near, 1); else S.P.markers.push(S.t); S.P.markers.sort((x, y) => x - y); });
+}
+function jumpMarker(d) {
+  const m = (S.P.markers || []).filter((x) => (d > 0 ? x > S.t + 0.05 : x < S.t - 0.05));
+  if (!m.length) return;
+  seek(d > 0 ? m[0] : m[m.length - 1]);
+}
+function copySel() {
+  const s = S.sel;
+  const item = s && s.kind === 'ov' ? S.P.overlays.find((x) => x.id === s.id) : s && s.kind === 'au' ? S.P.audio.find((x) => x.id === s.id) : null;
+  if (!item) { toast(T('اختار نص أو ملصق أو صوت عشان تنسخه.', 'Select a text, sticker or sound to copy it.')); return null; }
+  S.copied = { kind: s.kind, data: JSON.parse(JSON.stringify(item)) };
+  return S.copied;
+}
+function pasteAt(t, from) {
+  const c = from || S.copied;
+  if (!c) { toast(T('ما نسخت شي للحين (Ctrl+C).', "Nothing copied yet (Ctrl+C).")); return; }
+  const d = JSON.parse(JSON.stringify(c.data));
+  if (c.kind === 'ov') { d.id = uid('o'); const len = d.end - d.start; d.start = t; d.end = t + len; commit(() => { S.P.overlays.push(d); }); select('ov', d.id); }
+  else { d.id = uid('a'); d.start = t; commit(() => { S.P.audio.push(d); }); select('au', d.id); }
+}
+function duplicateSel() {
+  const c = copySel(); if (!c) return;
+  pasteAt(c.kind === 'ov' ? c.data.end : c.data.start + c.data.len, c);
+}
+
 /* ------------------------------------------------------------ keys and start */
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range';
@@ -1653,12 +1899,30 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (e.ctrlKey && k === 'z') { e.preventDefault(); undo(); return; }
   if (e.ctrlKey && (k === 'y' || (e.shiftKey && k === 'z'))) { e.preventDefault(); redo(); return; }
-  if (e.ctrlKey && ['r', 'p', 'f', 's', 'u', 'j', 'g'].includes(k)) { e.preventDefault(); return; }
+  if (e.ctrlKey && !S.trim) {
+    if (k === 's') { e.preventDefault(); projSave(e.shiftKey); return; }
+    if (k === 'o') { e.preventDefault(); projOpen(''); return; }
+    if (k === 'c') { e.preventDefault(); if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); return; }
+    if (k === 'v') { e.preventDefault(); pasteAt(S.t); return; }
+    if (k === 'd') { e.preventDefault(); duplicateSel(); return; }
+  }
+  if (e.ctrlKey && ['r', 'p', 'f', 's', 'u', 'j', 'g', 'o', 'd'].includes(k)) { e.preventDefault(); return; }
   if (e.key === ' ') { e.preventDefault(); togglePlay(); }
   else if (k === 's' && !S.trim) splitHere();
-  else if ((e.key === 'Delete' || e.key === 'Backspace') && !S.trim) deleteSel();
-  else if (e.key === 'ArrowLeft') { e.preventDefault(); stepFrame(document.documentElement.dir === 'rtl' && false ? 1 : -1); }
-  else if (e.key === 'ArrowRight') { e.preventDefault(); stepFrame(1); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && !S.trim) { if (S.markIn != null || S.markOut != null) cutRange(); else deleteSel(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); if (e.shiftKey) seek(S.t - 1); else stepFrame(-1); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); if (e.shiftKey) seek(S.t + 1); else stepFrame(1); }
+  else if (!S.trim && k === 'i') markAt('in');
+  else if (!S.trim && k === 'o') markAt('out');
+  else if (!S.trim && k === 'x') clearRange();
+  else if (!S.trim && k === 'm') toggleMarker();
+  else if (!S.trim && e.key === '[') jumpMarker(-1);
+  else if (!S.trim && e.key === ']') jumpMarker(1);
+  else if (!S.trim && (e.key === '+' || e.key === '=')) tlZoom(1);
+  else if (!S.trim && (e.key === '-' || e.key === '_')) tlZoom(-1);
+  else if (k === 'k') { if (S.playing) pause(); }
+  else if (k === 'j') seek(S.t - 5);
+  else if (k === 'l') seek(S.t + 5);
   else if (e.key === 'Home') seek(0);
   else if (e.key === 'End') seek(outDur());
   else if (S.trim && k === 'i') trimSet('in');
@@ -1669,7 +1933,7 @@ $('stage').addEventListener('pointerdown', (e) => { if (e.target.id === 'view' |
 
 function renderAll() {
   if (S.trim) { renderTrim(); requestDraw(); return; }
-  renderTimeline(); renderInspector();
+  renderTimeline(); renderInspector(); renderMixer();
   if (S.rail === 'tools' || S.rail === 'trans') renderRail();
   capShown = null;
   renderOverlaysAt(S.t); requestDraw();
@@ -1688,14 +1952,22 @@ async function init() {
   P.captions = P.captions || { on: false, lines: [] }; P.captions.lines = P.captions.lines || [];
   P.zoom = P.zoom || { level: 1.8, regions: [] }; P.zoom.regions = P.zoom.regions || [];
   P.vertical = P.vertical || { on: false, layout: 'blur' };
+  projDefaults();
+  S.projPath = d.projectPath || '';
   $('clipName').textContent = S.clip.title;
   if (canPlay(S.clip.codec)) setVideoSource(S.clip.src);
   else { S.proxyAsked = true; stageMsg(T('نجهّز نسخة معاينة خفيفة على كرت الشاشة...', 'Making a light preview copy on the graphics card...')); call('stProxy').catch(() => {}); }
   document.querySelectorAll('#aspectSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '9') === !!P.vertical.on));
   if (d.trim) { S.trim = true; setupTrim(); }
-  else { layoutStage(); renderRail(); renderAll(); refreshZoom(); $('saveState').textContent = T('التعديلات تنحفظ تلقائياً، والمقطع الأصلي ما يتغيّر', 'Edits save automatically; the original clip never changes'); }
-  $('tlHint').textContent = T('مسافة: تشغيل · S: قص · Delete: حذف · Ctrl+Z: تراجع', 'Space: play · S: split · Delete: delete · Ctrl+Z: undo');
-  window.addEventListener('resize', debounce(() => { layoutStage(); if (!S.trim) renderTimeline(); }, 120));
+  else {
+    renderKeys(); $('keysBar').hidden = !!d.keysOff; $('keysBtn').hidden = !d.keysOff;
+    mixInit(); menuInit();
+    layoutStage(); renderRail(); renderAll(); refreshZoom();
+    $('saveState').textContent = S.projPath ? projLabel() : T('التعديلات تنحفظ تلقائياً، والمقطع الأصلي ما يتغيّر', 'Edits save automatically; the original clip never changes');
+  }
+  if (S.trim) $('keysBar').hidden = true;
+  rangeHint();
+  window.addEventListener('resize', debounce(() => { layoutStage(); if (!S.trim) { renderTimeline(); mixFit(); } }, 120));
   seek(0);
 }
 document.addEventListener('DOMContentLoaded', init);

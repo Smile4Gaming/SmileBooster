@@ -20,6 +20,7 @@ import (
 	"gamebooster/internal/config"
 	"gamebooster/internal/i18n"
 	"gamebooster/internal/pctools"
+	"gamebooster/internal/projlist"
 	"gamebooster/internal/recorder"
 	"gamebooster/internal/winsys"
 )
@@ -145,6 +146,27 @@ func (a *App) bindLibrary(b func(string, any)) {
 		return map[string]any{"clips": list, "total": total, "folder": a.store.Get().Rec.Folder}
 	})
 	b("gbLibThumb", func(file string) { a.clipThumb(file) })
+	// the studio's saved projects
+	b("gbProjects", func() []projlist.Recent { return projlist.List(config.Dir()) })
+	b("gbProjectOpen", func(path string) map[string]any {
+		if path == "" {
+			var ok bool
+			if path, ok = projlist.Pick(); !ok {
+				return map[string]any{"cancelled": true}
+			}
+		}
+		_, source, err := projlist.Header(path)
+		if err != nil {
+			return map[string]any{"error": i18n.T("هذا الملف مو مشروع Smile Booster، أو خربان.")}
+		}
+		if _, err := os.Stat(source); err != nil {
+			return map[string]any{"error": i18n.T("المقطع الأصلي لهالمشروع مو موجود. يمكن انحذف أو انتقل.")}
+		}
+		if err := projlist.Launch(path); err != nil {
+			return map[string]any{"error": err.Error()}
+		}
+		return map[string]any{"ok": true}
+	})
 	b("gbLibRename", func(file, name string) map[string]any {
 		c, err := a.rec.Library().Rename(file, name)
 		if err != nil {

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -17,6 +18,7 @@ import (
 var (
 	comdlg32             = windows.NewLazySystemDLL("comdlg32.dll")
 	procGetOpenFileNameW = comdlg32.NewProc("GetOpenFileNameW")
+	procGetSaveFileNameW = comdlg32.NewProc("GetSaveFileNameW")
 )
 
 // DesktopDir returns the current user's Desktop (or the home folder as a fallback).
@@ -63,6 +65,54 @@ type openFileNameW struct {
 // PickOpenFile shows the standard "open file" dialog and returns the chosen
 // path. desc/pattern build the filter, e.g. ("ملف الإعدادات", "*.json").
 func PickOpenFile(title, desc, pattern string) (string, bool) {
+	return PickOpenFileIn(title, desc, pattern, DesktopDir())
+}
+
+// PickSaveFile shows the standard "save as" dialog, starting in dir with the
+// suggested name; ext (".sbproj") is added when the name has none. Windows
+// asks before a file is replaced.
+func PickSaveFile(title, desc, pattern, ext, dir, name string) (string, bool) {
+	var filt []uint16
+	add := func(s string) {
+		u, _ := windows.UTF16FromString(s)
+		filt = append(filt, u...)
+	}
+	add(desc)
+	add(pattern)
+	filt = append(filt, 0)
+	buf := make([]uint16, 2048)
+	if u, err := windows.UTF16FromString(name); err == nil && len(u) < len(buf) {
+		copy(buf, u)
+	}
+	var ofn openFileNameW
+	ofn.lStructSize = uint32(unsafe.Sizeof(ofn))
+	ofn.lpstrFilter = &filt[0]
+	ofn.lpstrFile = &buf[0]
+	ofn.nMaxFile = uint32(len(buf))
+	if t, err := windows.UTF16PtrFromString(title); err == nil {
+		ofn.lpstrTitle = t
+	}
+	if d, err := windows.UTF16PtrFromString(dir); err == nil && dir != "" {
+		ofn.lpstrInitialDir = d
+	}
+	if e, err := windows.UTF16PtrFromString(strings.TrimPrefix(ext, ".")); err == nil && ext != "" {
+		ofn.lpstrDefExt = e
+	}
+	const (
+		ofnOverwritePrompt = 0x00000002
+		ofnPathMustExist   = 0x00000800
+		ofnNoChangeDir     = 0x00000008
+		ofnExplorer        = 0x00080000
+	)
+	ofn.flags = ofnOverwritePrompt | ofnPathMustExist | ofnNoChangeDir | ofnExplorer
+	if r, _, _ := procGetSaveFileNameW.Call(uintptr(unsafe.Pointer(&ofn))); r == 0 {
+		return "", false
+	}
+	return syscall.UTF16ToString(buf), true
+}
+
+// PickOpenFileIn is PickOpenFile starting in dir.
+func PickOpenFileIn(title, desc, pattern, dir string) (string, bool) {
 	// filter is a double-null-terminated UTF-16 string: desc \0 pattern \0 \0
 	var filt []uint16
 	add := func(s string) {
@@ -82,8 +132,8 @@ func PickOpenFile(title, desc, pattern string) (string, bool) {
 	if t, err := windows.UTF16PtrFromString(title); err == nil {
 		ofn.lpstrTitle = t
 	}
-	if init := DesktopDir(); init != "" {
-		if d, err := windows.UTF16PtrFromString(init); err == nil {
+	if dir != "" {
+		if d, err := windows.UTF16PtrFromString(dir); err == nil {
 			ofn.lpstrInitialDir = d
 		}
 	}

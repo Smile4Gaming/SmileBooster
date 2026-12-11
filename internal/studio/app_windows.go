@@ -28,6 +28,7 @@ import (
 
 	"gamebooster/internal/config"
 	"gamebooster/internal/i18n"
+	"gamebooster/internal/projlist"
 	"gamebooster/internal/recorder"
 	"gamebooster/internal/ui"
 	"gamebooster/internal/w32"
@@ -65,17 +66,32 @@ type app struct {
 	trimMode bool
 	trail    *Trail
 
-	mu      sync.Mutex
-	proj    *Project
-	jobs    map[string]string // job -> folder
-	cancel  context.CancelFunc
-	busy    atomic.Bool
-	frameMu sync.Mutex
-	quit    atomic.Bool
+	mu       sync.Mutex
+	proj     *Project
+	projPath string            // the project file being edited ("" = only the automatic draft)
+	lastVer  time.Time         // when the editing was last kept as a version
+	jobs     map[string]string // job -> folder
+	cancel   context.CancelFunc
+	busy     atomic.Bool
+	frameMu  sync.Mutex
+	quit     atomic.Bool
 }
 
 // Run opens the studio for a clip and returns when its window is closed.
-func Run(file string, trim bool) {
+func Run(file string, trim bool) { runStudio(file, trim, "") }
+
+// OpenProject opens a saved project file in the studio (SmileBooster.exe --project <file>).
+func OpenProject(path string) {
+	f, err := ReadProjectFile(path)
+	if err != nil {
+		i18n.SetLang(config.Open(filepath.Join(config.Dir(), "settings.json"), config.Defaults(false)).Get().Lang)
+		w32.MessageBox(0, i18n.T("هذا الملف مو مشروع Smile Booster، أو خربان."), config.AppTitle, w32.MB_OK|w32.MB_ICONWARNING)
+		return
+	}
+	runStudio(f.Project.Source, false, path)
+}
+
+func runStudio(file string, trim bool, projectPath string) {
 	a := &app{dataDir: config.Dir(), trimMode: trim, jobs: map[string]string{}}
 	a.store = config.Open(filepath.Join(a.dataDir, "settings.json"), config.Defaults(false))
 	i18n.SetLang(a.store.Get().Lang)
@@ -122,6 +138,21 @@ func Run(file string, trim bool) {
 		a.proj = p
 	} else {
 		a.proj = New(a.info)
+	}
+	if projectPath != "" {
+		f, err := ReadProjectFile(projectPath)
+		var p *Project
+		if err == nil {
+			p, err = f.ForClip(a.info)
+		}
+		if err != nil {
+			w32.MessageBox(0, i18n.T("المشروع ما يناسب هالمقطع (يمكن المقطع تغيّر بعد ما انحفظ المشروع). بيفتح المقطع بدون المشروع."), config.AppTitle, w32.MB_OK|w32.MB_ICONWARNING)
+		} else {
+			_ = AddVersion(a.dataDir, a.proj, "restore", time.Now()) // the draft that was there is kept
+			a.proj, a.projPath = p, projectPath
+			_ = p.Save(a.draft)
+			projlist.Add(a.dataDir, projlist.Recent{Path: projectPath, Title: f.Title, Source: file, At: time.Now().Unix()})
+		}
 	}
 
 	srv, err := NewServer()
@@ -890,7 +921,7 @@ func (a *app) bind() {
 				"w": a.info.Width, "h": a.info.Height, "fps": a.info.FPS, "codec": a.probe.VCodec, "tracks": a.info.Tracks,
 				"cam": cam, "markers": a.clip.Markers, "src": a.srv.Base() + "f/src"},
 			"cursor": a.trail != nil, "folder": a.outFolder(), "whisper": whisperState(a.dataDir),
-			"cpus": runtime.NumCPU(),
+			"cpus": runtime.NumCPU(), "projectPath": a.projPath, "keysOff": a.store.Get().StudioKeysOff,
 		}
 	})
 	b("stSave", func(p Project) bool {
@@ -899,10 +930,21 @@ func (a *app) bind() {
 		p.Normalize()
 		a.mu.Lock()
 		a.proj = &p
+		keep := time.Since(a.lastVer) >= 10*time.Minute // an automatic version every ten minutes of editing
+		if keep {
+			a.lastVer = time.Now()
+		}
 		a.mu.Unlock()
+		if keep {
+			_ = AddVersion(a.dataDir, &p, "auto", time.Now())
+		}
 		return p.Save(a.draft) == nil
 	})
 	b("stReset", func() *Project {
+		a.mu.Lock()
+		old := a.proj
+		a.mu.Unlock()
+		_ = AddVersion(a.dataDir, old, "reset", time.Now()) // the editing can still be brought back
 		_ = os.Remove(a.draft)
 		p := New(a.info)
 		a.mu.Lock()
@@ -910,6 +952,7 @@ func (a *app) bind() {
 		a.mu.Unlock()
 		return p
 	})
+	a.bindProjects(b)
 	b("stZoomPath", func(regions []Range, level float64) []ZoomPart {
 		return ZoomPath(a.trail, regions, level, a.info.Width, a.info.Height, a.info.Duration)
 	})

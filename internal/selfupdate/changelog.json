@@ -53,6 +53,22 @@
    {
     "ar": "TwitchTest داخل صفحة الشبكة: ينزل من موقعه الرسمي، ويتحدث بروحه، وينفحص بـ Windows Defender قبل أول تشغيل.",
     "en": "TwitchTest on the Network page: downloaded from its official site, kept up to date, and checked by Windows Defender before the first run."
+   },
+   {
+    "ar": "الاستوديو: احفظ تعديلك كمشروع (Ctrl+S) وافتحه بعدين، أو بضغطتين على ملف المشروع، والمشاريع الأخيرة بالاستوديو وبصفحة المكتبة.",
+    "en": "Studio: save your editing as a project (Ctrl+S) and open it later, or double-click the project file; recent projects are in the studio and on the Library page."
+   },
+   {
+    "ar": "النسخ القديمة: البرنامج يحفظ نسخة من تعديلك كل ما تحفظ وكل عشر دقايق، وتقدر ترجع لأي وحدة.",
+    "en": "Old versions: a copy of your editing is kept on every save and every ten minutes, and you can bring any of them back."
+   },
+   {
+    "ar": "مكسر ثابت تحت فيه صوت كل التراكات والموسيقى والمؤثرات، مع كتم وسولو ومؤشر للصوت وهو يشتغل.",
+    "en": "A fixed mixer with every track, the music and the effects, with mute, solo and live level meters."
+   },
+   {
+    "ar": "شريط اختصارات فوق، واختصارات جديدة: I و O للمنطقة، M للعلامات، + و − للتكبير، ونسخ ولصق وتكرار.",
+    "en": "A shortcuts bar at the top, and new shortcuts: I and O for a range, M for markers, + and − to zoom, and copy, paste and duplicate."
    }
   ]
  },
