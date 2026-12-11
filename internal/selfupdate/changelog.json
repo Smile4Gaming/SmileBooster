@@ -33,6 +33,26 @@
    {
     "ar": "دليل أول تشغيل: اللغة، وألعابك اللي لقيناها بجهازك، والبرامج اللي توقف، ومكان المقاطع، والتشغيل مع ويندوز.",
     "en": "A first-run guide: language, the games found on your PC, apps to pause, where clips go, and starting with Windows."
+   },
+   {
+    "ar": "صفحة «جاهزية اللعب»: نقاط جهازك من 100، وإعدادات ويندوز للألعاب (وضع الألعاب، جدولة كرت الشاشة، تسجيل Xbox بالخلفية، تسريع الماوس) تصلّحها بضغطة وترجعها متى ما تبي.",
+    "en": "A “Game readiness” page: your PC’s score out of 100, and Windows game settings (Game Mode, GPU scheduling, Xbox background recording, mouse acceleration) you fix in one click and can undo any time."
+   },
+   {
+    "ar": "البرنامج يقول لك شنو ماسك الفريمات وأنت تلعب: كرت الشاشة ولا المعالج ولا حد الفريمات، ومعاه نصيحة.",
+    "en": "The program tells you what holds your frames back while you play: the graphics card, the processor or a frame limit, with advice."
+   },
+   {
+    "ar": "وقت اللعب لكل لعبة، وآخر مرة لعبتها.",
+    "en": "Play time for each game, and when you last played it."
+   },
+   {
+    "ar": "تنبيه تعريف كرت الشاشة صار لكروت AMD و Intel بعد.",
+    "en": "The graphics driver alert now covers AMD and Intel cards too."
+   },
+   {
+    "ar": "TwitchTest داخل صفحة الشبكة: ينزل من موقعه الرسمي، ويتحدث بروحه، وينفحص بـ Windows Defender قبل أول تشغيل.",
+    "en": "TwitchTest on the Network page: downloaded from its official site, kept up to date, and checked by Windows Defender before the first run."
    }
   ]
  },

@@ -1,0 +1,51 @@
+//go:build windows
+
+package ui
+
+import (
+	"path/filepath"
+	"strings"
+	"time"
+
+	"gamebooster/internal/play"
+	"gamebooster/internal/sensors"
+)
+
+// initPlay starts keeping play time and the frame-limit check per game.
+func (a *App) initPlay() {
+	a.play = play.Open(filepath.Join(a.dataDir, "play.json"))
+	a.play.OnEnd = func(g play.Game, played time.Duration) {
+		a.emit("play_end", map[string]any{"game": g, "minutes": int(played.Minutes())})
+	}
+}
+
+// playSample feeds a sensor reading to the tracker with the games running now.
+func (a *App) playSample(r sensors.Reading) {
+	if a.play == nil {
+		return
+	}
+	st := a.currentState()
+	var running []string
+	if st.Active {
+		running = st.GameNames
+	}
+	var s *play.Sample
+	if len(running) > 0 {
+		s = &play.Sample{CPU: r.CPULoad, Core: r.CPUCoreMax, GPU: r.GPULoad, FPS: r.FPS}
+	}
+	a.play.Update(time.Now(), running, s)
+}
+
+func (a *App) bindPlay(b func(string, any)) {
+	b("gbPlayList", func() map[string]any {
+		if a.play == nil {
+			return map[string]any{"games": []play.Game{}}
+		}
+		now := time.Now()
+		live := map[string]play.Verdict{}
+		for exe, v := range a.play.Live(now) {
+			live[strings.ToLower(exe)] = v
+		}
+		return map[string]any{"games": a.play.List(now), "live": live}
+	})
+}

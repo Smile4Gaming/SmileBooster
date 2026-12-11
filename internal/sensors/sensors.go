@@ -21,6 +21,7 @@ type Reading struct {
 	CPUCores   *float64 `json:"cpu_cores"` // hottest core / CCD
 	GPUTemp    *float64 `json:"gpu_temp"`
 	CPULoad    *float64 `json:"cpu_load"`
+	CPUCoreMax *float64 `json:"cpu_core_max"` // the busiest logical processor (one maxed thread shows here)
 	GPULoad    *float64 `json:"gpu_load"`
 	RAMPercent *float64 `json:"ram_percent"`
 	RAMUsedGB  *float64 `json:"ram_used_gb"`

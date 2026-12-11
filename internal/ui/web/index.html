@@ -79,6 +79,7 @@
       <div class="nav-group" data-g="play">
         <button class="nav-head" type="button" aria-expanded="true"><span>اللعب</span><svg><use href="#i-chev"/></svg></button>
         <div class="nav-items">
+        <button data-page="ready"><svg><use href="#i-gauge"/></svg>جاهزية اللعب</button>
         <button data-page="games"><svg><use href="#i-game"/></svg>الألعاب</button>
         <button data-page="procs"><svg><use href="#i-apps"/></svg>البرامج بالخلفية</button>
         <button data-page="temps"><svg><use href="#i-temp"/></svg>الحرارة والنافذة العائمة</button>
@@ -219,6 +220,31 @@
         <div>برامج ويندوز الأساسية، تعريفات كرت الشاشة والصوت، وبرامج مكافحة الغش (Vanguard و EasyAntiCheat و BattlEye...) محمية وما تنوقف أبداً عشان ما تتبند أو يخرب الجهاز. واللانشر اللي شغّل اللعبة (Steam مثلاً) يتجاهله البرنامج تلقائياً.</div></div>
     </section>
 
+    <!-- ======================================================= READY -->
+    <section class="page" id="page-ready">
+      <div class="page-head">
+        <h1>جاهزية اللعب</h1>
+        <p class="lead">نقاط جهازك من 100 للعب، وكل شي ينقصه معاه زر يصلّحه. أي تعديل على ويندوز تقدر ترجعه.</p>
+      </div>
+      <div class="card ready-top">
+        <div class="ring" id="readyRing"></div>
+        <div class="ready-head">
+          <div class="ready-title" id="readyTitle">نفحص جهازك...</div>
+          <div class="sub" id="readySub"></div>
+          <button class="btn" onclick="readyLoad()"><svg><use href="#i-refresh"/></svg>افحص مرة ثانية</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>الفحوصات</h2>
+        <div id="readyList"></div>
+      </div>
+      <div class="card">
+        <h2>شنو ماسك الفريمات؟</h2>
+        <div class="sub">وأنت تلعب، البرنامج يشوف إذا كرت الشاشة هو اللي يحدد الفريمات، ولا المعالج، ولا حد للفريمات. النتيجة تطلع هني بعد كل جلسة لعب.</div>
+        <div id="playLast"></div>
+      </div>
+    </section>
+
     <!-- ======================================================= GAMES -->
     <section class="page" id="page-games">
       <h1>الألعاب</h1>
@@ -236,6 +262,11 @@
           <button class="btn" onclick="pickRunning()"><svg><use href="#i-plus"/></svg>من البرامج المفتوحة الحين</button>
         </div>
         <div class="game-list" id="gameList" style="margin-top:12px"></div>
+      </div>
+      <div class="card">
+        <h2>وقت اللعب</h2>
+        <div class="sub">كم لعبت كل لعبة وهو شغّال وضع اللعب، وشنو كان ماسك الفريمات آخر مرة.</div>
+        <div id="playList"></div>
       </div>
     </section>
 
@@ -699,6 +730,13 @@
       </div>
 
       <div class="card" style="margin-top:12px">
+        <div class="row"><div><h2 style="margin:0">اختبار سيرفرات تويتش (TwitchTest)</h2>
+          <div class="sub" style="margin:0">يقيس سرعة رفعك وثباتها لكل سيرفر تويتش، عشان تختار أفضل سيرفر للبث. برنامج مجاني ومفتوح المصدر من صاحبه R1CH. يطلب مفتاح البث بس ما يطلّع بث حقيقي، وما يرسل نتائجك لأحد.</div></div>
+          <span class="spacer"></span><button class="btn primary" id="ttBtn" onclick="ttOpen()"><svg><use href="#i-net"/></svg>افتح TwitchTest</button></div>
+        <div class="foot" id="ttStatus">البرنامج يحمّله من موقعه الرسمي ويحدّثه بروحه، ويفحصه بـ Windows Defender قبل أول تشغيل.</div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
         <h2>أدوات الإصلاح</h2>
         <div class="sub">الفحص فوق يقولك أي وحدة تحتاج. كل أداة تحفظ إعداداتك الأصلية قبل لا تغيّر.</div>
         <div class="net-tool">
@@ -909,7 +947,7 @@
         <label class="guard-opt"><input type="checkbox" id="updInstallAuto" onchange="updInstallAuto(this.checked)"> يحدّث نفسه بروحه (ينتظر لين تخلص لعب وتصوير، ويعلمك قبل)</label>
       </div>
       <div class="card" style="margin-top:12px">
-        <div class="row"><h2 style="margin:0">تعريف كرت الشاشة (NVIDIA)</h2><span class="spacer"></span>
+        <div class="row"><h2 style="margin:0">تعريف كرت الشاشة</h2><span class="spacer"></span>
           <button class="btn ghost small" id="nvCheckBtn" onclick="nvCheck()"><svg><use href="#i-refresh"/></svg>شيّك الحين</button>
           <button class="btn primary small" id="nvOpenBtn" style="display:none" onclick="call('gbNvOpen')">صفحة التحميل</button></div>
         <div class="sub" id="nvStatus" style="margin:8px 0 0" aria-live="polite"></div>

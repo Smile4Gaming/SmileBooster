@@ -237,6 +237,43 @@ func (a *amdK10) Close() { a.mod.close() }
 type systemLoad struct {
 	idle, kernel, user uint64
 	have               bool
+	cores              []coreTimes // last per-processor times
+}
+
+// coreTimes is SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION (48 bytes).
+type coreTimes struct {
+	Idle, Kernel, User int64
+	_                  [2]int64
+	_                  uint32
+	_                  uint32
+}
+
+// coreMax is the load of the busiest logical processor since the last call.
+func (s *systemLoad) coreMax() (float64, bool) {
+	n := runtime.NumCPU()
+	now := make([]coreTimes, n)
+	var got uint32
+	const systemProcessorPerformanceInformation = 8
+	if err := windows.NtQuerySystemInformation(systemProcessorPerformanceInformation, unsafe.Pointer(&now[0]),
+		uint32(n)*uint32(unsafe.Sizeof(now[0])), &got); err != nil {
+		return 0, false
+	}
+	now = now[:min(n, int(got/uint32(unsafe.Sizeof(now[0]))))]
+	prev := s.cores
+	s.cores = now
+	if len(prev) != len(now) {
+		return 0, false
+	}
+	best := 0.0
+	for i := range now {
+		total := (now[i].Kernel - prev[i].Kernel) + (now[i].User - prev[i].User) // kernel time includes idle
+		if total <= 0 {
+			continue
+		}
+		load := 100 * (1 - float64(now[i].Idle-prev[i].Idle)/float64(total))
+		best = max(best, min(100, max(0, load)))
+	}
+	return best, true
 }
 
 func ftU64(ft windows.Filetime) uint64 { return uint64(ft.HighDateTime)<<32 | uint64(ft.LowDateTime) }
@@ -259,6 +296,9 @@ func (s *systemLoad) Read(r *Reading) {
 			}
 		}
 		s.idle, s.kernel, s.user, s.have = i, k, u, true
+	}
+	if c, ok := s.coreMax(); ok {
+		r.CPUCoreMax = F(c)
 	}
 	var m struct {
 		Length, MemoryLoad                       uint32

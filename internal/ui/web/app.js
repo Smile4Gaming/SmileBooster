@@ -124,12 +124,14 @@ function go(page) {
   if (page === 'procs') { loadProcs(); S.procTimer = setInterval(loadProcs, 2500); }
   if (page === 'ram') { loadRam(); S.ramTimer = setInterval(loadRam, 2000); }
   if (page === 'clean' && !S.scanned) scanClean();
-  if (page === 'network') loadNet();
+  if (page === 'network') { loadNet(); call('gbTTState').then(renderTT).catch(() => {}); }
   if (page === 'record') loadRec();
   if (page === 'library') loadLib();
   if ((page === 'record') !== !!S.metersOn) { S.metersOn = page === 'record'; call('gbRecMeters', S.metersOn).catch(() => {}); call('gbRecPreview', S.metersOn).catch(() => {}); prevStream(S.metersOn); }
   if (page === 'record') call('gbRecCameras').catch(() => {});
   if (page === 'optimizer') loadOpt();
+  if (page === 'ready') { readyLoad(); loadPlay(); }
+  if (page === 'games') loadPlay();
   if (page === 'guard') loadGuard();
   if (page === 'about') renderAbout();
   if (page === 'appupdate') loadChangelog();
@@ -1565,23 +1567,29 @@ function preFix(btn) {
 function renderNv(n) {
   if (!n) return;
   S.nv = n;
-  const iv = `<b class="ltr">${esc(n.installed || '')}</b>`, lv = `<b class="ltr">${esc(n.latest || '')}</b>`;
+  const vn = { nvidia: 'NVIDIA', amd: 'AMD', intel: 'Intel' }[n.vendor] || '';
+  const iv = `<b class="ltr">${esc(n.installed || '')}</b>`, lv = `<b class="ltr">${esc(n.latest || '')}</b>`, age = L(String(n.age_days));
   let st;
-  if (n.checking) st = T('يشيّك على موقع NVIDIA...', 'Checking NVIDIA...');
+  if (n.checking) st = vn ? T(`يشيّك على موقع ${vn}...`, `Checking ${vn}...`) : T('يشيّك على تعريف كرت الشاشة...', 'Checking the graphics driver...');
   else if (n.err) st = `<span class="c-warn">${esc(n.err)}</span>`;
-  else if (!n.installed) st = T('ما فيه كرت NVIDIA في هالجهاز، أو البرنامج ما شيّك للحين.', "No NVIDIA card in this PC, or it hasn't checked yet.");
-  else if (n.latest && n.newer) st = T(`فيه تعريف جديد: ${lv} (عندك ${iv}).`, `A new driver is out: ${lv} (you have ${iv}).`);
+  else if (!n.installed) st = T('ما لقينا كرت شاشة نقدر نشيّك على تعريفه، أو البرنامج ما شيّك للحين.', "No graphics card we can check was found, or it hasn't checked yet.");
+  else if (n.latest && n.newer) st = T(`فيه تعريف ${vn} جديد: ${lv} (عندك ${iv}).`, `A new ${vn} driver is out: ${lv} (you have ${iv}).`);
   else if (n.latest) st = T(`تعريفك آخر نسخة (${iv}) ✓`, `Your driver is the latest (${iv}) ✓`);
+  else if (n.old) st = T(`تعريف ${esc(n.gpu)} (${iv}) عمره ${age} يوم، وغالباً فيه أجدد على موقع ${vn} الرسمي.`, `The ${esc(n.gpu)} driver (${iv}) is ${n.age_days} days old; ${vn}'s official site likely has a newer one.`);
+  else if (n.age_days >= 0) st = T(`تعريفك: ${iv} (عمره ${age} يوم) ✓`, `Your driver: ${iv} (${n.age_days} days old) ✓`);
   else st = T(`تعريفك: ${iv}`, `Your driver: ${iv}`);
   if (n.checked && !n.checking) st += T(` <span class="c-muted">· آخر فحص ${L(esc(n.checked))}</span>`, ` <span class="c-muted">· last checked ${L(esc(n.checked))}</span>`);
   $('nvStatus').innerHTML = st;
   $('nvCheckBtn').disabled = !!n.checking;
-  $('nvOpenBtn').style.display = n.latest && n.newer ? '' : 'none';
+  $('nvOpenBtn').style.display = (n.latest && n.newer) || n.old ? '' : 'none';
   $('nvAuto').checked = !!n.auto;
   $('nvBanner').style.display = n.banner ? '' : 'none';
-  if (n.banner) {
-    $('nvBannerTitle').textContent = T(`فيه تعريف NVIDIA جديد: ${n.latest}`, `A new NVIDIA driver is out: ${n.latest}`);
-    $('nvBannerSub').textContent = T(`عندك ${n.installed}. التحميل من موقع NVIDIA الرسمي.`, `You have ${n.installed}. Download it from NVIDIA's official site.`);
+  if (n.banner && n.old && !n.latest) {
+    $('nvBannerTitle').textContent = T(`تعريف كرت الشاشة عمره ${n.age_days} يوم`, `Your graphics driver is ${n.age_days} days old`);
+    $('nvBannerSub').textContent = T(`عندك ${n.installed}. غالباً فيه أجدد على موقع ${vn} الرسمي.`, `You have ${n.installed}. ${vn}'s official site likely has a newer one.`);
+  } else if (n.banner) {
+    $('nvBannerTitle').textContent = T(`فيه تعريف ${vn} جديد: ${n.latest}`, `A new ${vn} driver is out: ${n.latest}`);
+    $('nvBannerSub').textContent = T(`عندك ${n.installed}. التحميل من موقع ${vn} الرسمي.`, `You have ${n.installed}. Download it from ${vn}'s official site.`);
   }
 }
 function nvCheck() { call('gbNvCheck').catch(() => {}); }
@@ -2537,6 +2545,10 @@ window.gbEvent = (name, data) => {
     case 'reading': onReading(data); break;
     case 'procs': onProcs(data); if (S.guide && S.guide.step === 2) guideRender(); break;
     case 'found_games': S.guide.found = data || []; guideRender(); break;
+    case 'ready': renderReady(data); break;
+    case 'tt_state': renderTT(data); break;
+    case 'ready_done': onReadyDone(data || {}); break;
+    case 'play_end': onPlayEnd(data || {}); break;
     case 'log': appendLog(data); break;
     case 'clean_scan': onCleanScan(data); break;
     case 'clean_progress': $('cleanStatus').textContent = data; break;
@@ -2601,6 +2613,175 @@ function renderFoot() {
     `<div>PawnIO: ${S.pawnio ? esc(S.pawnio) + ' ✔' : T('غير مثبت', 'Not installed')}</div>`;
 }
 
+/* ------------------------------------------------------------ game readiness, play time */
+// each check: its name, what it means when it needs fixing, and what the button does
+const READY = {
+  gamemode: { t: () => T('وضع الألعاب بويندوز', 'Windows Game Mode'),
+    bad: () => T('مطفي. لما يكون شغّال، ويندوز يعطي اللعبة الأولوية ويوقف تحديثاته وقت اللعب.', 'Off. When on, Windows gives the game priority and holds its updates while you play.'), fix: 'set' },
+  hags: { t: () => T('جدولة كرت الشاشة (HAGS)', 'Hardware GPU scheduling (HAGS)'),
+    bad: () => T('مطفية. تقلل التأخير، وتحتاجها ميزة توليد الفريمات بكروت NVIDIA الجديدة. تشتغل بعد إعادة تشغيل الجهاز.', "Off. It lowers latency, and newer NVIDIA cards need it for frame generation. It starts after a restart."), fix: 'set' },
+  dvr: { t: () => T('تسجيل Xbox بالخلفية', 'Xbox background recording'),
+    bad: () => T('شغّال ويسجّل اللعب طول الوقت، وهذا ياخذ من الفريمات. Smile Booster يصوّر بداله.', 'On: it records your play all the time, which costs frames. Smile Booster records instead.'), fix: 'set' },
+  mouse: { t: () => T('تسريع الماوس', 'Mouse acceleration'),
+    bad: () => T('شغّال («تحسين دقة المؤشر»). يخلي حركة الماوس تتغير حسب سرعتك، فالتصويب ما يكون ثابت.', 'On (“Enhance pointer precision”). The pointer moves by how fast you move, so aiming isn’t consistent.'), fix: 'set' },
+  windowed: { t: () => T('تحسين الألعاب اللي بنافذة', 'Optimisations for windowed games'),
+    bad: () => T('مطفي. يقلل التأخير بالألعاب اللي بنافذة أو بدون حواف (ويندوز 11).', 'Off. It lowers latency in windowed and borderless games (Windows 11).'), fix: 'set' },
+  power: { t: () => T('أعلى أداء للطاقة وقت اللعب', 'Top power plan while playing'),
+    bad: () => T('مطفي. البرنامج يقدر يحوّل الجهاز لأعلى أداء وقت اللعب ويرجّعه بعدها.', 'Off. The program can switch to the highest-performance plan while you play and back after.'),
+    btn: () => T('شغّله', 'Turn on'), run: () => setSetting('power_plan_switch', true).then(readyLoad) },
+  auto: { t: () => T('وضع اللعب يشتغل بروحه', 'Game mode turns on by itself'),
+    bad: () => T('مطفي، فلازم تشغّله بنفسك كل مرة.', 'Off, so you have to turn it on yourself each time.'),
+    btn: () => T('شغّله', 'Turn on'), run: () => setSetting('auto_boost', true).then(readyLoad) },
+  games: { t: () => T('ألعابك مضافة', 'Your games are added'),
+    bad: () => T('ما ضفت ولا لعبة. لو ضفتها البرنامج يعرف متى تلعب بالضبط.', "You haven't added any games. Add them so the program knows exactly when you play."),
+    btn: () => T('ضيف ألعابك', 'Add your games'), run: () => go('games') },
+  pause: { t: () => T('برامج توقف وقت اللعب', 'Apps that pause while you play'),
+    bad: () => T('ما اخترت ولا برنامج، فكلها تاخذ من جهازك وأنت تلعب.', 'None chosen, so they all keep using your PC while you play.'),
+    btn: () => T('اختار البرامج', 'Choose apps'), run: () => go('procs') },
+  driver: { t: () => T('تعريف كرت الشاشة', 'Graphics driver'),
+    bad: (i) => i && i.latest ? T(`فيه نسخة أجدد (${L(i.latest)})، وعندك ${L(i.installed)}.`, `A newer one is out (${i.latest}); you have ${i.installed}.`)
+      : T(`تعريفك عمره ${L(String((i && i.age_days) || 0))} يوم، وغالباً فيه أجدد.`, `Your driver is ${(i && i.age_days) || 0} days old; a newer one is likely out.`),
+    good: (i) => i && i.installed ? T(`آخر نسخة (${L(i.installed)}).`, `The latest (${i.installed}).`) : '',
+    btn: () => T('صفحة التحميل', 'Download page'), run: () => call('gbNvOpen') },
+  xmp: { t: () => T('الرام بسرعتها الكاملة (XMP / EXPO)', 'RAM at full speed (XMP / EXPO)'),
+    bad: (i) => T(`الرام تشتغل على ${L(((i && i.speed) || '?') + ' MT/s')}، وهذي غالباً أبطأ من سرعتها. السرعة الكاملة تنشغل من البايوس.`, `Your RAM runs at ${(i && i.speed) || '?'} MT/s, likely below its rated speed. Full speed is turned on in the BIOS.`),
+    good: (i) => i && i.speed ? T(`شغّالة على ${L(i.speed + ' MT/s')}.`, `Running at ${i.speed} MT/s.`) : '',
+    btn: () => T('شلون؟', 'How?'), run: () => modal(T('شغّل سرعة الرام الكاملة', 'Turn on full RAM speed'),
+      `<ol class="help-steps"><li>${T('أعد تشغيل الجهاز واضغط Delete أو F2 وهو يشتغل عشان تدخل البايوس.', 'Restart and press Delete or F2 while it starts to open the BIOS.')}</li>` +
+      `<li>${T('دوّر على XMP (إنتل) أو EXPO (AMD)، وغالباً تلقاه بصفحة الرام أو OC أو Ai Tweaker.', 'Find XMP (Intel) or EXPO (AMD), usually under the RAM, OC or Ai Tweaker page.')}</li>` +
+      `<li>${T('اختار Profile 1، واحفظ واطلع (غالباً F10).', 'Pick Profile 1, then save and exit (usually F10).')}</li></ol>` +
+      `<p class="muted">${T('لو الجهاز ما اشتغل بعدها، البايوس يرجع للإعدادات الآمنة بروحه بعد كم محاولة.', "If the PC doesn't start after that, the BIOS goes back to safe settings by itself after a few tries.")}</p>`, T('فهمت', 'Got it'), false, true) },
+  disk: { t: () => T('مساحة قرص ويندوز', 'Space on the Windows drive'),
+    bad: (i) => T(`باقي ${L(i.free + ' GB')} من ${L(i.total + ' GB')}. الألعاب والتحديثات تحتاج مساحة.`, `${i.free} GB left of ${i.total} GB. Games and updates need room.`),
+    good: (i) => i ? T(`باقي ${L(i.free + ' GB')}.`, `${i.free} GB free.`) : '',
+    btn: () => T('نظّف', 'Clean up'), run: () => go('clean') },
+  temp: { t: () => T('حرارة المعالج وهو مرتاح', 'Processor temperature at rest'),
+    bad: (i) => T(`${L(i.c + '°C')} وهو مرتاح، وهذي عالية. يمكن يحتاج تنظيف غبار، أو شيّك على المروحة والمعجون الحراري.`, `${i.c}°C at rest, which is high. It may need dusting, or check the fan and thermal paste.`),
+    good: (i) => i ? T(`${L(i.c + '°C')} وهو مرتاح.`, `${i.c}°C at rest.`) : '',
+    btn: () => T('شوف الحرارة', 'See temperatures'), run: () => go('temps') },
+};
+function readyLoad() { call('gbReady').catch(() => {}); }
+function renderReady(d) {
+  if (!d) return;
+  S.ready = d;
+  const items = d.items || [], waiting = items.some((i) => i.state === 'wait');
+  const cls = d.score >= 85 ? 'c-ok' : d.score >= 60 ? 'c-warn' : 'c-hot';
+  ring('readyRing', d.score, 100, cls, String(d.score), '/100');
+  const fix = items.filter((i) => i.state === 'fix').length;
+  $('readyTitle').textContent = fix ? T(`${fix} أشياء تقدر تحسّنها`, `${fix} things you can improve`) : T('جهازك جاهز للعب ✓', 'Your PC is ready to play ✓');
+  if (fix === 1) $('readyTitle').textContent = T('شي واحد تقدر تحسّنه', 'One thing you can improve');
+  $('readySub').textContent = waiting ? T('باقي كم فحص يخلص...', 'A few checks are still running...') : T('النقاط من الفحوصات اللي تنطبق على جهازك.', 'The score counts the checks that apply to your PC.');
+  const order = { fix: 0, wait: 1, ok: 2, na: 3 };
+  $('readyList').innerHTML = [...items].sort((a, b) => order[a.state] - order[b.state]).map((it) => {
+    const r = READY[it.id];
+    if (!r) return '';
+    const icon = { ok: '✓', fix: '!', wait: '…', na: '–' }[it.state];
+    let desc = '';
+    if (it.state === 'fix') desc = r.bad(it.info || {});
+    else if (it.state === 'ok') desc = r.good ? r.good(it.info) : T('تمام.', 'Fine.');
+    else if (it.state === 'wait') desc = T('نفحص...', 'Checking...');
+    else desc = T('ما ينطبق على جهازك.', "Doesn't apply to your PC.");
+    let btns = '';
+    if (it.state === 'fix') btns += `<button class="btn small primary" data-rfix="${it.id}">${esc(r.fix === 'set' ? T('صلّحه', 'Fix it') : r.btn())}</button>`;
+    if (it.changed) btns += `<button class="btn small ghost" data-rundo="${it.id}" title="${T('رجّعه مثل ما كان قبل البرنامج', 'Put it back as it was before the program')}">${T('رجّع', 'Undo')}</button>`;
+    if (it.state === 'fix' && it.admin && !d.admin) desc += ' ' + T('(يحتاج تشغيل البرنامج كمسؤول)', '(needs the program running as administrator)');
+    return `<div class="ready-row ${it.state}"><span class="ready-ico ${it.state}">${icon}</span><div class="ready-txt"><b>${esc(r.t())}</b><span>${esc(desc)}</span></div><div class="ready-btns">${btns}</div></div>`;
+  }).join('');
+}
+function onReadyDone(d) {
+  const r = READY[d.id], name = r ? r.t() : d.id;
+  if (d.ok) {
+    toast(d.undo ? T(`رجّعنا «${name}» مثل ما كان`, `“${name}” is back as it was`) : T(`تم: ${name} ✓`, `Done: ${name} ✓`), 'ok');
+    const it = (S.ready && S.ready.items || []).find((x) => x.id === d.id);
+    if (it && it.restart) toast(T('هالتغيير يشتغل بعد ما تعيد تشغيل الجهاز.', 'This change takes effect after you restart the PC.'), 'warn');
+  } else if (d.admin) {
+    modal(T('يحتاج صلاحية المسؤول', 'Needs administrator rights'), `<p>${T('هالإعداد ينحفظ لكل الجهاز، فلازم البرنامج يشتغل كمسؤول. نعيد تشغيله كمسؤول الحين؟', 'This setting is saved for the whole PC, so the program has to run as administrator. Restart it as administrator now?')}</p>`, T('أعد التشغيل كمسؤول', 'Restart as administrator')).then((ok) => { if (ok) gbRestartAdmin(); });
+  } else toast(T('ما قدرنا نغيّره: ', "Couldn't change it: ") + (d.error || ''), 'err');
+}
+function readyInit() {
+  $('readyList').addEventListener('click', (e) => {
+    const f = e.target.closest('[data-rfix]'), u = e.target.closest('[data-rundo]');
+    if (f) {
+      const r = READY[f.dataset.rfix];
+      if (r.fix === 'set') { f.disabled = true; call('gbReadyFix', f.dataset.rfix).catch(() => {}); } else r.run();
+    }
+    if (u) { u.disabled = true; call('gbReadyUndo', u.dataset.rundo).catch(() => {}); }
+  });
+}
+
+// what held the frames back, in words
+const VERDICT = {
+  gpu: { t: () => T('كرت الشاشة شغّال بكامل طاقته', 'The graphics card is working flat out'),
+    p: () => T('وهذا الطبيعي: الكرت هو اللي يحدد الفريمات. عشان فريمات أكثر، خفّف إعدادات الرسوم أو الدقة.', 'That’s normal: the card sets the frame rate. For more frames, lower the graphics settings or resolution.') },
+  cpu: { t: () => T('المعالج هو اللي ماسك الفريمات', 'The processor is holding the frames back'),
+    p: () => T('كرت الشاشة ينتظر المعالج. خلّ البرامج اللي بالخلفية توقف وقت اللعب، وتأكد إن الرام بسرعتها الكاملة، وخفّف الإعدادات اللي تتعب المعالج مثل مسافة الرؤية والزحمة.', 'The graphics card waits for the processor. Pause background apps while playing, make sure your RAM runs at full speed, and lower settings that load the processor such as view distance and crowds.') },
+  cap: { t: () => T('الفريمات واقفة عند حد', 'The frame rate is capped'),
+    p: () => T('لا الكرت ولا المعالج مضغوطين، فالفريمات محدودة بحد الفريمات أو V-Sync أو اللعبة نفسها. إذا تبي أكثر، ارفع حد الفريمات باللعبة.', 'Neither the card nor the processor is busy, so a frame limit, V-Sync or the game itself holds it. For more, raise the game’s frame limit.') },
+  mixed: { t: () => T('متوازن', 'Balanced'),
+    p: () => T('الضغط يتنقل بين الكرت والمعالج حسب المكان باللعبة، فما فيه شي واحد ماسك الفريمات.', 'The load moves between the card and the processor depending on where you are in the game; nothing single holds it back.') },
+};
+const gameTitle = (exe) => String(exe || '').replace(/\.exe$/i, '');
+function fmtPlayed(sec) {
+  const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+  if (h) return T(`${L(String(h))} ساعة و ${L(String(m))} دقيقة`, `${h} h ${m} min`);
+  return T(`${L(String(m))} دقيقة`, `${m} min`);
+}
+function fmtDay(unix) {
+  const d = new Date(unix * 1000), now = new Date(), day = 86400000;
+  const diff = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / day);
+  if (diff <= 0) return T('اليوم', 'today');
+  if (diff === 1) return T('أمس', 'yesterday');
+  return T(`قبل ${L(String(diff))} يوم`, `${diff} days ago`);
+}
+function verdictHtml(v, live) {
+  if (!v || !v.label) return '';
+  const x = VERDICT[v.label];
+  const nums = [T(`كرت الشاشة ${L(Math.round(v.gpu) + '%')}`, `GPU ${Math.round(v.gpu)}%`)];
+  if (v.core) nums.push(T(`أعلى نواة ${L(Math.round(v.core) + '%')}`, `Busiest core ${Math.round(v.core)}%`));
+  if (v.fps) nums.push(T(`الفريمات ${L(String(Math.round(v.fps)))}`, `FPS ${Math.round(v.fps)}`));
+  return `<div class="verdict"><div><b>${live ? T('الحين: ', 'Now: ') : ''}${esc(x.t())}</b><p>${esc(x.p())}</p><div class="v-nums">${nums.map((n) => `<span>${n}</span>`).join('')}</div></div></div>`;
+}
+function renderPlay(d) {
+  if (!d) return;
+  S.play = d;
+  const games = d.games || [], live = d.live || {};
+  // the readiness page: a game being played now, otherwise the last one with a result
+  const now = Object.entries(live).find(([, v]) => v && v.label);
+  const last = games.find((g) => g.check && g.check.label);
+  let html = '';
+  if (now) html = `<div class="sub" style="margin:10px 0 0">${esc(gameTitle(now[0]))}</div>` + verdictHtml(now[1], true);
+  else if (last) html = `<div class="sub" style="margin:10px 0 0">${esc(gameTitle(last.exe))} · ${fmtDay(last.last)}</div>` + verdictHtml(last.check, false);
+  else html = `<div class="empty">${T('ما فيه نتيجة للحين. العب شوي ووضع اللعب شغّال، والنتيجة تطلع هني.', 'No result yet. Play a while with game mode on and it shows here.')}</div>`;
+  $('playLast').innerHTML = html;
+  $('playList').innerHTML = games.length ? games.map((g) => `<div class="play-row">${avatar(g.exe)}<div class="app-name">${esc(gameTitle(g.exe))}<small dir="${EN ? 'ltr' : 'rtl'}">${fmtPlayed(g.total)} · ${T('آخر مرة', 'last played')} ${fmtDay(g.last)}</small></div>` +
+    (g.check && g.check.label ? `<span class="vchip ${g.check.label}" title="${esc(VERDICT[g.check.label].p())}">${esc(VERDICT[g.check.label].t())}</span>` : '') + '</div>').join('')
+    : `<div class="empty">${T('للحين ما لعبت شي ووضع اللعب شغّال.', "You haven't played anything with game mode on yet.")}</div>`;
+}
+function loadPlay() { call('gbPlayList').then(renderPlay).catch(() => {}); }
+function onPlayEnd(d) {
+  const g = d.game || {}, v = g.check && g.check.label ? VERDICT[g.check.label] : null;
+  toast(T(`${gameTitle(g.exe)}: لعبت ${d.minutes} دقيقة.`, `${gameTitle(g.exe)}: played ${d.minutes} min.`) + (v ? ' ' + v.t() + '.' : ''));
+  if (S.page === 'games' || S.page === 'ready') loadPlay();
+}
+
+/* TwitchTest: fetched from its official page, kept up to date, started on request */
+function ttOpen() { $('ttBtn').disabled = true; call('gbTTOpen').catch(() => {}); }
+function renderTT(d) {
+  if (!d) return;
+  const msg = {
+    checking: T('نشيّك على آخر نسخة بموقع TwitchTest...', 'Checking TwitchTest’s site for the newest version...'),
+    downloading: T(`نحمّل TwitchTest ${d.latest || ''} من موقعه الرسمي...`, `Downloading TwitchTest ${d.latest || ''} from its official site...`),
+    scanning: T('نفحصه بـ Windows Defender قبل لا نشغّله...', 'Checking it with Windows Defender before starting it...'),
+    starting: T('نشغّله... لو طلع لك سؤال ويندوز وافق عليه.', 'Starting it... If Windows asks, say yes.'),
+    done: T(`اشتغل TwitchTest ${d.installed || ''} ✓ حط مفتاح البث فيه واختار السيرفرات القريبة منك.`, `TwitchTest ${d.installed || ''} is open ✓ Enter your stream key and pick the servers near you.`),
+    error: d.err || '',
+  }[d.phase];
+  if (msg) $('ttStatus').textContent = msg;
+  else if (d.installed) $('ttStatus').textContent = T(`عندك TwitchTest ${d.installed}، ويتحدث بروحه لما تفتحه.`, `You have TwitchTest ${d.installed}; it updates itself when you open it.`);
+  $('ttStatus').className = 'foot' + (d.phase === 'error' ? ' c-warn' : '');
+  $('ttBtn').disabled = !!d.busy;
+}
+
 /* ------------------------------------------------------------ ease: help for each page, words explained */
 // what each page does, and how to use it, in the window's language
 const H = (ar, en, sa, se) => ({ what: () => T(ar, en), steps: () => (EN ? se : sa) });
@@ -2613,6 +2794,10 @@ const HELP = {
     'Choose the programs that pause while you play so they don’t take processor time. They come back when you close the game.',
     ['فعّل المفتاح جنب أي برنامج تبيه يوقف وقت اللعب.', 'البرنامج الموقوف يبقى مفتوح بكل حالته، بس ما يشتغل.', 'الدسكورد و OBS ما يوقفون أبداً.'],
     ['Turn on the switch next to any program you want paused while playing.', 'A paused program stays open as it was; it just doesn’t run.', 'Discord and OBS are never paused.']),
+  ready: H('نقاط جهازك من 100 للعب: إعدادات ويندوز للألعاب، وتعريف كرت الشاشة، وسرعة الرام، والمساحة، والحرارة. وتحت تشوف شنو ماسك الفريمات وأنت تلعب.',
+    "Your PC's score out of 100 for gaming: Windows game settings, the graphics driver, RAM speed, disk space and temperature. Below, see what holds your frames back while you play.",
+    ['اضغط «صلّحه» جنب أي شي ناقص. تعديلات ويندوز لها زر «رجّع».', 'بعض الإعدادات تحتاج البرنامج يشتغل كمسؤول، وبعضها يشتغل بعد إعادة تشغيل الجهاز.', 'العب شوي ووضع اللعب شغّال، وتطلع لك نتيجة «شنو ماسك الفريمات».'],
+    ['Press “Fix it” next to anything missing. Windows changes have an “Undo” button.', 'Some settings need the program running as administrator, and some take effect after a restart.', 'Play a while with game mode on to see what holds your frames back.']),
   games: H('هني تقول للبرنامج شنو ألعابك، عشان يعرف متى تلعب ويشغّل وضع اللعب بروحه.',
     'Tell the program which games you play, so it knows when you’re playing and turns game mode on by itself.',
     ['اضغط «إضافة ملف exe» واختار ملف تشغيل اللعبة، أو «من البرامج المفتوحة الحين» واللعبة شغّالة، أو اسحب الملف على النافذة.', 'البرنامج يلقى ألعاب Steam و Epic وغيرها بروحه بعد.'],
@@ -3064,6 +3249,7 @@ function guideInit() {
 }
 
 function easeInit() {
+  readyInit();
   helpButtons(); tipInit(); tipsInit(); guideInit(); glossify(document.querySelector('section.page.on'));
   document.querySelectorAll('.nav-head').forEach((h) => h.addEventListener('click', () => navToggle(h.closest('.nav-group'))));
   document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('click', () => modeSet(b.dataset.v)));

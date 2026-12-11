@@ -12,6 +12,7 @@ import (
 	"gamebooster/internal/hotkey"
 	"gamebooster/internal/i18n"
 	"gamebooster/internal/pagesrv"
+	"gamebooster/internal/play"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -116,15 +117,16 @@ type App struct {
 	specsBusy atomic.Bool
 	updBusy   atomic.Bool
 	netBusy   atomic.Bool
-	toolBusy  atomic.Bool  // a protection / optimizer job is running
-	color     *colorState  // screen colours
-	upd       *updState    // GitHub update check
-	nv        *nvState     // NVIDIA driver check
-	pre       preState     // pre-stream check
-	meters    recMeters    // level bars on the Recording page
-	replay    *replayState // instant replay
-	preview   recPreview   // picture of the recorded screen
-	notes     notesState   // the notifications centre
+	toolBusy  atomic.Bool   // a protection / optimizer job is running
+	color     *colorState   // screen colours
+	upd       *updState     // GitHub update check
+	nv        *nvState      // NVIDIA driver check
+	pre       preState      // pre-stream check
+	meters    recMeters     // level bars on the Recording page
+	replay    *replayState  // instant replay
+	preview   recPreview    // picture of the recorded screen
+	notes     notesState    // the notifications centre
+	play      *play.Tracker // play time and the frame-limit check per game
 	page      *pagesrv.Server
 	temps     pctools.TempWatch
 	rec       *recorder.Recorder
@@ -199,6 +201,7 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 	a.hub.OnReading = func(r sensors.Reading) {
 		a.addFPS(&r)
 		a.temps.Add(r.CPUTemp, r.GPUTemp, r.CPULoad, r.GPULoad)
+		a.playSample(r)
 		if a.overlay != nil {
 			a.overlay.SetReading(r)
 		}
@@ -236,6 +239,8 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 	a.initNvDriver()
 	a.initMaint()
 	a.initReplay()
+	a.initPlay()
+	a.initReady()
 	go a.trayLoop()
 
 	a.bind()
@@ -353,6 +358,9 @@ func (a *App) shutdown() {
 	}
 	a.ctrl.Shutdown() // resume everything we froze + restore the power plan
 	a.hub.Stop()
+	if a.play != nil {
+		a.play.Flush(time.Now()) // a game still open: its time so far counts
+	}
 	a.fps.Stop()
 	a.hotkeys.Stop()
 	a.tray.Remove()
@@ -1017,6 +1025,9 @@ func (a *App) bind() {
 	a.bindLibrary(b)
 	a.bindPreview(b)
 	a.bindEase(b)
+	a.bindPlay(b)
+	a.bindReady(b)
+	a.bindTwitchTest(b)
 	a.bindRepair(b)
 	a.bindLineMon(b)
 	b("gbMemory", func() winsys.MemStatus { return winsys.Memory() })
