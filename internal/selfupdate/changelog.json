@@ -13,6 +13,26 @@
    {
     "ar": "قياس السرعة ومراقبة الخط يوقفون لما تطلع من صفحتهم.",
     "en": "The speed test and the line watch stop when you leave their page."
+   },
+   {
+    "ar": "معاينة التصوير صارت فيديو مباشر وناعم بنفس طريقة التصوير، ومعاها كاميرتك الحقيقية بمكانها.",
+    "en": "The recording preview is now smooth live video, captured the same way as the recording, with your real camera in its place."
+   },
+   {
+    "ar": "القائمة صارت خمس مجموعات تقدر تطويها، ووضع بسيط يطلع الأساسيات بس ووضع متقدم يطلع كل شي.",
+    "en": "The menu is now five groups you can fold, with a simple mode for the basics and an advanced mode for everything."
+   },
+   {
+    "ar": "زر «؟» بكل صفحة يشرح شنو تسوي، والكلمات التقنية لها شرح لما تأشر عليها.",
+    "en": "A ? button on every page explains what it does, and technical words explain themselves when you point at them."
+   },
+   {
+    "ar": "بحث داخل البرنامج (Ctrl+F)، ومركز تنبيهات، واقتراحات بالصفحة الرئيسية كل وحدة معاها زر يصلّحها.",
+    "en": "Search inside the program (Ctrl+F), a notifications centre, and home-page tips that each come with a fix button."
+   },
+   {
+    "ar": "دليل أول تشغيل: اللغة، وألعابك اللي لقيناها بجهازك، والبرامج اللي توقف، ومكان المقاطع، والتشغيل مع ويندوز.",
+    "en": "A first-run guide: language, the games found on your PC, apps to pause, where clips go, and starting with Windows."
    }
   ]
  },
