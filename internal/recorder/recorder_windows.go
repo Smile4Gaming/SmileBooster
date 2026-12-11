@@ -465,6 +465,7 @@ func (r *Recorder) start(cfg config.RecSettings, game string) error {
 		Encoder: enc, NoBFrame: noB, Quality: cfg.Quality, Cursor: cfg.Cursor, Mix: cfg.Mix}
 	plan.SoftScale = plan.NeedsSoftScale()
 	if cfg.Cam.Device != "" {
+		beforeCamera() // the live preview lets go of the camera first
 		if err := CameraOK(cfg.Cam.Device); err == nil {
 			w, h, _ := plan.outSize()
 			x, y, cw, ch := CamRect(cfg.Cam.Pos, cfg.Cam.Size, w, h)

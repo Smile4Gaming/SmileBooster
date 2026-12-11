@@ -2238,14 +2238,31 @@ function onCamTest(d) {
   $('recCamMsg').textContent = d.ok ? T('الكاميرا شغّالة ✓ بتطلع على التسجيل.', 'The camera works ✓ It will be on the recording.')
     : T('ما قدرنا نفتح الكاميرا. يمكن برنامج ثاني ماخذها (مثل OBS) — جرّب OBS Virtual Camera.', "Couldn't open the camera. Another program may be using it (like OBS) — try OBS Virtual Camera.");
 }
+// the live preview: each picture is decoded off the page's thread and drawn
+// on a canvas; the next one is asked for only after this one is on screen
 function onRecPreview(d) {
-  const img = $('recPrevImg'); if (!img) return;
-  img.src = d.img; img.hidden = false; $('recPrevEmpty').hidden = true;
-  const cam = $('recPrevCam');
-  cam.hidden = !d.cam;
-  if (d.cam) Object.assign(cam.style, { left: d.cx / d.w * 100 + '%', top: d.cy / d.h * 100 + '%', width: d.cw / d.w * 100 + '%', height: d.ch / d.h * 100 + '%' });
-  $('recPrev').style.aspectRatio = `${d.w} / ${d.h}`;
+  const ack = () => call('gbRecPrevAck').catch(() => {});
+  const cv = $('recPrevCv');
+  if (!cv || !d.img) { ack(); return; }
+  const img = new Image();
+  img.src = d.img;
+  img.decode().then(() => {
+    if (cv.width !== img.naturalWidth || cv.height !== img.naturalHeight) { cv.width = img.naturalWidth; cv.height = img.naturalHeight; S.prevCtx = null; }
+    if (!S.prevCtx) S.prevCtx = cv.getContext('2d', { alpha: false });
+    S.prevCtx.drawImage(img, 0, 0);
+    cv.hidden = false; $('recPrevEmpty').hidden = true;
+  }).catch(() => {}).finally(ack);
+  // the camera is drawn into the picture when it could be opened; otherwise a box shows where it goes
+  const cam = $('recPrevCam'), busy = d.cam === 'busy';
+  cam.hidden = !busy; $('recPrevNote').hidden = !busy;
+  if (busy) Object.assign(cam.style, { left: d.cx / d.w * 100 + '%', top: d.cy / d.h * 100 + '%', width: d.cw / d.w * 100 + '%', height: d.ch / d.h * 100 + '%' });
+  $('recPrevLive').hidden = !d.live;
+  if (d.w && d.h) $('recPrev').style.aspectRatio = `${d.w} / ${d.h}`;
 }
+// the preview stops while the window is hidden or minimised
+document.addEventListener('visibilitychange', () => {
+  if (S.page === 'record') call('gbRecPreview', !document.hidden).catch(() => {});
+});
 
 /* ------------------------------------------------------------ library */
 S.lib = { clips: [], thumbs: {}, asked: {} };

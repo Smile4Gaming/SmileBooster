@@ -5,12 +5,15 @@ package ui
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"image"
 	"image/jpeg"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unsafe"
 
+	"gamebooster/internal/config"
 	"gamebooster/internal/recorder"
 	"gamebooster/internal/w32"
 )
@@ -35,9 +38,9 @@ type bitmapInfoHeader struct {
 	ClrImportant  uint32
 }
 
-// screenShot takes a small picture of one screen (for the preview on the
-// Recording page). Exclusive full-screen games may show as black here; the
-// recording itself is not affected.
+// screenShot takes a small picture of one screen: the preview's fallback when
+// the live picture can't run on this PC. Exclusive full-screen games may show
+// as black here; the recording itself is not affected.
 func screenShot(m recorder.Monitor, width int) ([]byte, bool) {
 	if m.W <= 0 || m.H <= 0 {
 		return nil, false
@@ -81,37 +84,209 @@ func screenShot(m recorder.Monitor, width int) ([]byte, bool) {
 	return out.Bytes(), true
 }
 
-// recPreview sends a picture of the recorded screen about once a second while
-// the Recording page is open.
-type recPreview struct{ on atomic.Bool }
+// recPreview is the live preview on the Recording page: a moving picture of
+// the recorded screen (same capture as the recording) with the real camera
+// where the recording puts it. It runs only while the page is open and seen.
+type recPreview struct {
+	on       atomic.Bool   // the Recording page is open and seen
+	gen      atomic.Uint64 // each start gets its own number; an older loop ends
+	mu       sync.Mutex
+	run      *recorder.Preview
+	runCam   bool      // the running preview has the camera open
+	camHold  time.Time // don't open the camera before this (a recording is taking it)
+	inflight atomic.Bool
+	sentAt   atomic.Int64
+	pending  atomic.Pointer[prevFrame]
+}
 
-func (a *App) previewLoop() {
-	for a.preview.on.Load() && !a.quitting.Load() {
-		cfg := a.store.Get().Rec
-		if m, ok := recorder.PickMonitor(recorder.Monitors(), cfg.Monitor); ok && a.visible.Load() {
-			if b, ok := screenShot(m, 640); ok {
-				x, y, w, h := recorder.CamRect(cfg.Cam.Pos, cfg.Cam.Size, m.W, m.H)
-				a.emit("rec_preview", map[string]any{"img": "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(b),
-					"w": m.W, "h": m.H, "cam": cfg.Cam.Device != "", "cx": x, "cy": y, "cw": w, "ch": h})
-			}
+// prevFrame is one picture for the page, with what it shows.
+type prevFrame struct {
+	img  []byte
+	meta map[string]any
+}
+
+// captureKey changes when a recording or the instant replay starts or stops
+// (the camera may then be taken or free again).
+func (a *App) captureKey() string {
+	rp := a.replay != nil && a.replay.rec != nil && a.replay.rec.Active()
+	return fmt.Sprint(a.rec != nil && a.rec.Active(), rp)
+}
+
+// previewReleaseCamera stops a preview that holds the camera and keeps it off
+// the camera for a few seconds, so the recording (or the camera test) can open it.
+func (a *App) previewReleaseCamera() {
+	a.preview.mu.Lock()
+	a.preview.camHold = time.Now().Add(6 * time.Second)
+	run, hasCam := a.preview.run, a.preview.runCam
+	a.preview.mu.Unlock()
+	if run != nil && hasCam {
+		run.Stop()
+	}
+}
+
+// previewSend hands a picture to the page, one at a time: the next goes when
+// the page says it has drawn the last one, so nothing piles up.
+func (a *App) previewSend(f *prevFrame) {
+	if !a.visible.Load() || !a.preview.on.Load() {
+		return
+	}
+	now := time.Now().UnixMilli()
+	if a.preview.inflight.Load() && now-a.preview.sentAt.Load() < 1000 {
+		a.preview.pending.Store(f) // newest wins
+		return
+	}
+	a.preview.inflight.Store(true)
+	a.preview.sentAt.Store(now)
+	m := map[string]any{"img": "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(f.img)}
+	for k, v := range f.meta {
+		m[k] = v
+	}
+	a.emit("rec_preview", m)
+}
+
+func (a *App) previewAck() {
+	a.preview.inflight.Store(false)
+	if f := a.preview.pending.Swap(nil); f != nil {
+		a.previewSend(f)
+	}
+}
+
+// previewMeta tells the page the screen size and where the camera goes;
+// cam is "" (no camera), "live" (in the picture) or "busy" (shown as a box).
+func previewMeta(m recorder.Monitor, cfg config.RecSettings, cam string, live bool) map[string]any {
+	x, y, w, h := recorder.CamRect(cfg.Cam.Pos, cfg.Cam.Size, m.W, m.H)
+	return map[string]any{"w": m.W, "h": m.H, "cam": cam, "live": live, "cx": x, "cy": y, "cw": w, "ch": h}
+}
+
+func (a *App) previewLoop(gen uint64) {
+	var (
+		cur     *recorder.Preview
+		sig     string    // what the running preview was started with
+		started time.Time // when it was started
+		camUsed string    // the camera it opened ("" = none)
+		camBusy string    // camera + capture state where the camera couldn't be opened
+		fails   int       // quick ends in a row: after 3, still pictures instead
+	)
+	forget := func(p *recorder.Preview) { // only ours: a newer loop may run already
+		a.preview.mu.Lock()
+		if a.preview.run == p {
+			a.preview.run, a.preview.runCam = nil, false
 		}
-		time.Sleep(1200 * time.Millisecond)
+		a.preview.mu.Unlock()
+	}
+	stop := func() {
+		if cur != nil {
+			cur.Stop()
+			forget(cur)
+			cur = nil
+		}
+	}
+	defer stop()
+	for a.preview.on.Load() && a.preview.gen.Load() == gen && !a.quitting.Load() {
+		cfg := a.store.Get().Rec
+		m, ok := recorder.PickMonitor(recorder.Monitors(), cfg.Monitor)
+		if !ok || !a.visible.Load() {
+			stop()
+			time.Sleep(500 * time.Millisecond)
+			continue
+		}
+		key := a.captureKey()
+		a.preview.mu.Lock()
+		held := time.Now().Before(a.preview.camHold)
+		a.preview.mu.Unlock()
+		// held is part of it: when the hold ends, the camera is tried again
+		want := fmt.Sprint(m.Output, m.W, m.H, cfg.Cursor, cfg.Cam.Device, cfg.Cam.Pos, cfg.Cam.Size, key, held)
+		if cur != nil && want != sig {
+			stop()
+			fails = 0
+		}
+		if cur == nil && fails >= 3 {
+			// the live picture doesn't work on this PC: a still picture a few
+			// times a second, as before
+			if want != sig {
+				fails, sig = 0, ""
+				continue
+			}
+			if b, ok := screenShot(m, 640); ok {
+				cam := ""
+				if cfg.Cam.Device != "" {
+					cam = "busy"
+				}
+				a.previewSend(&prevFrame{img: b, meta: previewMeta(m, cfg, cam, false)})
+			}
+			time.Sleep(330 * time.Millisecond)
+			continue
+		}
+		if cur == nil {
+			var cam *recorder.CamIn
+			camState := ""
+			if dev := cfg.Cam.Device; dev != "" {
+				camState = "busy"
+				if !held && camBusy != dev+key {
+					pw, ph := recorder.PreviewSize(m.W, m.H)
+					x, y, w, h := recorder.CamRect(cfg.Cam.Pos, cfg.Cam.Size, pw, ph)
+					cam = &recorder.CamIn{Device: dev, X: x, Y: y, W: w, H: h}
+					camState = "live"
+				}
+			}
+			meta := previewMeta(m, cfg, camState, true)
+			p, err := recorder.StartPreview(m.Output, m.W, m.H, cfg.Cursor, cam, func(b []byte) {
+				a.previewSend(&prevFrame{img: b, meta: meta})
+			})
+			sig, started, camUsed = want, time.Now(), ""
+			if cam != nil {
+				camUsed = cam.Device
+			}
+			if err != nil {
+				fails = 3
+				continue
+			}
+			cur = p
+			a.preview.mu.Lock()
+			a.preview.run, a.preview.runCam = p, cam != nil
+			a.preview.mu.Unlock()
+		}
+		select {
+		case <-cur.Done():
+			quick := time.Since(started) < 5*time.Second
+			a.preview.mu.Lock()
+			released := time.Now().Before(a.preview.camHold)
+			a.preview.mu.Unlock()
+			switch {
+			case released && camUsed != "": // stopped on purpose for the recording: start again without the camera
+			case quick && camUsed != "":
+				camBusy = camUsed + key // the camera is taken: go on without it
+			case quick:
+				fails++
+				time.Sleep(time.Second)
+			default:
+				fails = 0
+			}
+			forget(cur)
+			cur = nil
+		case <-time.After(time.Second):
+		}
 	}
 }
 
 func (a *App) bindPreview(b func(string, any)) {
+	recorder.BeforeCamera = a.previewReleaseCamera
 	b("gbRecPreview", func(on bool) {
 		if on && a.preview.on.CompareAndSwap(false, true) {
-			go a.previewLoop()
+			a.preview.inflight.Store(false)
+			go a.previewLoop(a.preview.gen.Add(1))
 		} else if !on {
 			a.preview.on.Store(false)
+			a.preview.gen.Add(1)
 		}
 	})
+	b("gbRecPrevAck", func() { a.previewAck() })
 	b("gbRecCameras", func() {
 		go func() { a.emit("rec_cameras", recorder.Cameras()) }()
 	})
 	b("gbRecCameraTest", func(name string) {
 		go func() {
+			a.previewReleaseCamera() // the preview may hold it
 			err := recorder.CameraOK(name)
 			a.emit("rec_camera_test", map[string]any{"name": name, "ok": err == nil})
 		}()
