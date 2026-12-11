@@ -55,6 +55,9 @@
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
   <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.5 18a9 9 0 1 1 15 0"/><path d="m12 13 4-4"/><circle cx="12" cy="13" r="1.2"/></symbol>
   <symbol id="i-net" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8 15.5a5 5 0 0 1 8 0"/><circle cx="12" cy="19" r="1"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
 </svg>
 
 <div class="app">
@@ -65,27 +68,58 @@
       <div class="brand-sub">سرّع ألعابك وراقب الحرارة</div>
     </div>
     <button class="lang-btn" id="langBtn" translate="no" onclick="switchLang()"><svg><use href="#i-globe"/></svg><span class="lang-ar">English</span><span class="lang-en">العربية</span></button>
+    <div class="side-tools">
+      <label class="side-search"><svg><use href="#i-search"/></svg><input id="findBox" type="search" placeholder="دوّر بالبرنامج..." autocomplete="off" spellcheck="false" aria-label="دوّر بالبرنامج"></label>
+      <button class="bell" id="bellBtn" type="button" aria-label="التنبيهات" title="التنبيهات"><svg><use href="#i-bell"/></svg><i class="bell-n" id="bellN" hidden></i></button>
+    </div>
+    <div class="find-list" id="findList" hidden></div>
+    <div class="seg mode-seg" id="modeSeg" role="radiogroup" aria-label="شكل البرنامج"><button data-v="simple" title="الصفحات والخيارات الأساسية بس">بسيط</button><button data-v="advanced" title="كل الصفحات والخيارات">متقدم</button></div>
     <nav class="nav" id="nav">
       <button data-page="home" class="on"><svg><use href="#i-home"/></svg>الرئيسية<span class="dot"></span></button>
-      <button data-page="procs"><svg><use href="#i-apps"/></svg>البرامج بالخلفية</button>
-      <button data-page="games"><svg><use href="#i-game"/></svg>الألعاب</button>
-      <button data-page="clean"><svg><use href="#i-clean"/></svg>تنظيف الملفات المؤقتة</button>
-      <button data-page="ram"><svg><use href="#i-ram"/></svg>الرام</button>
-      <button data-page="temps"><svg><use href="#i-temp"/></svg>الحرارة والنافذة العائمة</button>
-      <button data-page="colors"><svg><use href="#i-palette"/></svg>ألوان الشاشة</button>
-      <button data-page="specs"><svg><use href="#i-spec"/></svg>مواصفات الجهاز</button>
-      <button data-page="updates"><svg><use href="#i-update"/></svg>تحديث البرامج</button>
-      <button data-page="record"><svg><use href="#i-rec"/></svg>التصوير<span class="dot rec-dot"></span></button>
-      <button data-page="library"><svg><use href="#i-film"/></svg>المكتبة</button>
-      <button data-page="network"><svg><use href="#i-net"/></svg>الشبكة</button>
-      <button data-page="optimizer"><svg><use href="#i-tune"/></svg>تحسين الجهاز</button>
-      <button data-page="maint"><svg><use href="#i-wrench"/></svg>الصيانة</button>
-      <button data-page="guard"><svg><use href="#i-shield"/></svg>الحماية</button>
-      <button data-page="settings"><svg><use href="#i-gear"/></svg>الإعدادات و PowerShell</button>
-      <button data-page="log"><svg><use href="#i-log"/></svg>السجل</button>
-      <button data-page="appupdate"><svg><use href="#i-update"/></svg>تحديث<i class="nav-dot" id="updDot" hidden></i></button>
-      <button data-page="support"><svg><use href="#i-gift"/></svg>الدعم</button>
-      <button data-page="about"><svg><use href="#i-heart"/></svg>عني</button>
+      <div class="nav-group" data-g="play">
+        <button class="nav-head" type="button" aria-expanded="true"><span>اللعب</span><svg><use href="#i-chev"/></svg></button>
+        <div class="nav-items">
+        <button data-page="games"><svg><use href="#i-game"/></svg>الألعاب</button>
+        <button data-page="procs"><svg><use href="#i-apps"/></svg>البرامج بالخلفية</button>
+        <button data-page="temps"><svg><use href="#i-temp"/></svg>الحرارة والنافذة العائمة</button>
+        <button data-page="colors" data-adv><svg><use href="#i-palette"/></svg>ألوان الشاشة</button>
+        </div>
+      </div>
+      <div class="nav-group" data-g="rec">
+        <button class="nav-head" type="button" aria-expanded="true"><span>التصوير</span><svg><use href="#i-chev"/></svg></button>
+        <div class="nav-items">
+        <button data-page="record"><svg><use href="#i-rec"/></svg>التصوير<span class="dot rec-dot"></span></button>
+        <button data-page="library"><svg><use href="#i-film"/></svg>المكتبة</button>
+        </div>
+      </div>
+      <div class="nav-group" data-g="net">
+        <button class="nav-head" type="button" aria-expanded="true"><span>الشبكة</span><svg><use href="#i-chev"/></svg></button>
+        <div class="nav-items">
+        <button data-page="network"><svg><use href="#i-net"/></svg>الشبكة</button>
+        </div>
+      </div>
+      <div class="nav-group" data-g="care">
+        <button class="nav-head" type="button" aria-expanded="true"><span>العناية بالجهاز</span><svg><use href="#i-chev"/></svg></button>
+        <div class="nav-items">
+        <button data-page="clean"><svg><use href="#i-clean"/></svg>تنظيف الملفات المؤقتة</button>
+        <button data-page="ram"><svg><use href="#i-ram"/></svg>الرام</button>
+        <button data-page="guard"><svg><use href="#i-shield"/></svg>الحماية</button>
+        <button data-page="updates"><svg><use href="#i-update"/></svg>تحديث البرامج</button>
+        <button data-page="optimizer" data-adv><svg><use href="#i-tune"/></svg>تحسين الجهاز</button>
+        <button data-page="maint" data-adv><svg><use href="#i-wrench"/></svg>الصيانة</button>
+        <button data-page="specs" data-adv><svg><use href="#i-spec"/></svg>مواصفات الجهاز</button>
+        </div>
+      </div>
+      <div class="nav-group" data-g="set">
+        <button class="nav-head" type="button" aria-expanded="true"><span>الإعدادات</span><svg><use href="#i-chev"/></svg></button>
+        <div class="nav-items">
+        <button data-page="settings"><svg><use href="#i-gear"/></svg>الإعدادات و PowerShell</button>
+        <button data-page="log" data-adv><svg><use href="#i-log"/></svg>السجل</button>
+        <button data-page="appupdate"><svg><use href="#i-update"/></svg>تحديث<i class="nav-dot" id="updDot" hidden></i></button>
+        <button data-page="support"><svg><use href="#i-gift"/></svg>الدعم</button>
+        <button data-page="about"><svg><use href="#i-heart"/></svg>عني</button>
+        </div>
+      </div>
     </nav>
     <div class="side-foot" id="sideFoot"></div>
   </aside>
@@ -130,6 +164,10 @@
         <div class="gcard"><div class="ring" id="hGpu"></div><div class="g-label"><svg><use href="#i-gpu"/></svg>حرارة كرت الشاشة</div><div class="g-sub" id="hGpuSub"></div></div>
         <div class="gcard"><div class="ring" id="hRam"></div><div class="g-label"><svg><use href="#i-ram"/></svg>الرام المستخدمة</div><div class="g-sub" id="hRamSub"></div></div>
         <div class="gcard"><div class="ring" id="hSusp"></div><div class="g-label"><svg><use href="#i-pause"/></svg>برامج موقوفة الحين</div><div class="g-sub" id="hSuspSub">ترجع لحالها بعد اللعب</div></div>
+      </div>
+      <div class="card tips-card" id="tipsCard">
+        <h2>اقتراحات لجهازك</h2>
+        <div id="tipsList"></div>
       </div>
       <h2 class="sec">إجراءات سريعة</h2>
       <div class="actions">
@@ -223,7 +261,7 @@
       <div class="note" style="margin-top:14px"><svg><use href="#i-info"/></svg>
         <div>ما نمسح مجلد Prefetch عن قصد: ويندوز يستخدمه عشان يفتح البرامج والألعاب أسرع، ومسحه يبطّئ التشغيل. وكاش الشيدرز مطفي افتراضياً لأن مسحه يسبب تقطيع بأول تشغيل للعبة.</div></div>
 
-      <div class="card" style="margin-top:14px">
+      <div class="card" data-adv style="margin-top:14px">
         <div class="row">
           <div><h2 style="margin:0">مجلدات فاضية</h2><div class="sub" style="margin:0">مجلدات فاضية خلّتها برامج انحذفت (ببيانات البرامج والمستندات). أنت تختار اللي ينحذف، وما ينحذف شي لحاله.</div></div>
           <span class="spacer"></span>
@@ -320,7 +358,7 @@
           </div>
         </div>
       </div>
-      <div class="card">
+      <div class="card" data-adv>
         <h2>دقة القراءة والتنبيه</h2>
         <div class="sub">الألوان: أحمر نيون طبيعي، برتقالي دافي، ويصير ينبض لما يكون حار.</div>
         <div class="form">
@@ -827,7 +865,7 @@
         <details class="net-details" id="guardChangesWrap"><summary id="guardChangesSum">شنو تغيّر من آخر فحص</summary><div id="guardChanges"></div></details>
       </div>
 
-      <div class="card" id="guardCompareCard" style="margin-top:12px;display:none">
+      <div class="card" id="guardCompareCard" data-adv style="margin-top:12px;display:none">
         <h2>مقارنة بين فحصين</h2>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <span>القديم</span><select id="guardOld"></select>
@@ -837,7 +875,7 @@
         <div id="guardDiff"></div>
       </div>
 
-      <div class="card" style="margin-top:12px">
+      <div class="card" data-adv style="margin-top:12px">
         <h2>سجل الإصلاحات والرجوع</h2>
         <div class="sub">كل مرة تضغط «صلّح»، البرنامج يحفظ نسخة من كل شي قبل لا يغيّره. تقدر ترجّع أي عملية إصلاح من هني.</div>
         <div id="guardRuns"></div>
@@ -957,7 +995,7 @@
         <p class="muted" id="usParts"></p>
         <p class="muted">لما تسكّر النافذة والبرنامج يقعد جنب الساعة، الواجهة تنام وترجّع أغلب ذاكرتها للجهاز، وتصحى أول ما تفتحها.</p>
       </div>
-      <div class="card">
+      <div class="card" data-adv>
         <h2>PowerShell</h2>
         <div class="opt"><div class="o-text"><div class="o-title">إظهار نافذة PowerShell مع البرنامج</div><div class="o-desc">تفتح نافذة PowerShell تعرض كل اللي يسويه البرنامج لحظة بلحظة. تقدر تسكّرها وقت ما تبي.</div></div><label class="switch"><input type="checkbox" id="showConsole"><span class="knob"></span></label></div>
         <div class="row" style="margin-top:10px">
@@ -965,7 +1003,7 @@
           <button class="btn" onclick="gbPowerShell(true)"><svg><use href="#i-shield"/></svg>فتح PowerShell كمسؤول</button>
         </div>
       </div>
-      <div class="card">
+      <div class="card" data-adv>
         <h2>أداء إضافي وقت اللعب</h2>
         <div class="opt"><div class="o-text"><div class="o-title">خطة طاقة "أداء عالي" وقت اللعب</div><div class="o-desc">ترجع الخطة القديمة بعد اللعب. باللابتوب تزيد الحرارة واستهلاك البطارية.</div></div><label class="switch"><input type="checkbox" data-key="power_plan_switch"><span class="knob"></span></label></div>
         <div class="opt"><div class="o-text"><div class="o-title">أولوية عالية للعبة (High Priority)</div><div class="o-desc">يفيد إذا المعالج مضغوط. بعض الألعاب ما تسمح بتغيير الأولوية.</div></div><label class="switch"><input type="checkbox" data-key="game_priority_high"><span class="knob"></span></label></div>
@@ -983,6 +1021,7 @@
           <button class="btn" onclick="gbOpen('data')"><svg><use href="#i-folder"/></svg>فتح مجلد البيانات</button>
           <button class="btn" onclick="gbSettingsBackup()"><svg><use href="#i-update"/></svg>نسخة احتياطية للإعدادات</button>
           <button class="btn" onclick="gbSettingsImport()"><svg><use href="#i-folder"/></svg>استرجاع من نسخة</button>
+          <button class="btn" onclick="guideOpen(0)"><svg><use href="#i-info"/></svg>دليل أول تشغيل</button>
         </div>
         <div class="row" style="margin-top:10px">
           <button class="btn danger" onclick="gbResumeAll()"><svg><use href="#i-play"/></svg>طوارئ: رجّع كل البرامج الموقوفة</button>
@@ -1008,6 +1047,12 @@
 <div class="modal-bg" id="modal"><div class="modal">
   <h3 id="mTitle"></h3><div class="m-body" id="mBody"></div>
   <div class="m-actions"><button class="btn primary" id="mOk">تمام</button><button class="btn" id="mCancel">إلغاء</button></div>
+</div></div>
+<div class="guide-bg" id="guide" hidden><div class="guide" role="dialog" aria-modal="true" aria-labelledby="gTitle">
+  <div class="g-dots" id="gDots"></div>
+  <h2 id="gTitle"></h2>
+  <div class="g-body" id="gBody"></div>
+  <div class="g-actions"><button class="btn primary big" id="gNext"></button><button class="btn" id="gBack">رجوع</button><span class="spacer"></span><button class="btn ghost" id="gSkip">تخطّي الدليل</button></div>
 </div></div>
 <div class="toasts" id="toasts"></div>
 

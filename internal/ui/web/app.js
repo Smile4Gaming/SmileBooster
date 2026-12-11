@@ -84,6 +84,7 @@ function call(name, ...args) {
 
 /* ------------------------------------------------------------ toasts & modal */
 function toast(text, kind = '') {
+  if (typeof noteAdd === 'function' && S.settings) noteAdd(text, kind);
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
   el.textContent = text;
@@ -92,12 +93,13 @@ function toast(text, kind = '') {
   setTimeout(() => el.remove(), 4600);
 }
 
-function modal(title, html, okText = T('تمام', 'OK'), danger = false, hideCancel = false) {
+function modal(title, html, okText = T('تمام', 'OK'), danger = false, hideCancel = false, cancelText = '') {
   return new Promise((resolve) => {
     $('mTitle').textContent = title;
     $('mBody').innerHTML = html;
     const ok = $('mOk'), cancel = $('mCancel');
     ok.textContent = okText;
+    cancel.textContent = cancelText || T('إلغاء', 'Cancel');
     ok.className = 'btn ' + (danger ? 'danger' : 'primary');
     cancel.style.display = hideCancel ? 'none' : '';
     $('modal').classList.add('on');
@@ -112,7 +114,9 @@ function go(page) {
   // the speed test and the line watch only run while their page is open
   if (S.page === 'network' && page !== 'network' && (S.netRunning || (S.line && S.line.on))) call('gbNetLeave').catch(() => {});
   S.page = page;
-  document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.page === page));
+  document.querySelectorAll('.nav button[data-page]').forEach((b) => b.classList.toggle('on', b.dataset.page === page));
+  navReveal(page);
+  if (typeof glossify === 'function') setTimeout(() => glossify($('page-' + page)), 0);
   document.querySelectorAll('.page').forEach((p) => p.classList.toggle('on', p.id === 'page-' + page));
   $('main').scrollTop = 0;
   clearInterval(S.procTimer); clearInterval(S.ramTimer); clearInterval(S.usageTimer);
@@ -1062,6 +1066,7 @@ async function onRecNeedFolder() {
 
 function onRecFolder(d) {
   if (!d.ok) { S.rec && (S.rec.startAfterFolder = false); return; }
+  if (S.guide && S.guide.rec) { S.guide.rec.folder = d.folder; guideRender(); }
   if (S.rec) { S.rec.settings.folder = d.folder; renderRecSettings(); }
   toast(T('انحفظ مكان المقاطع ✓', 'Clip folder saved ✓'));
   if (S.rec && S.rec.startAfterFolder) { S.rec.startAfterFolder = false; recToggle(); }
@@ -2522,7 +2527,8 @@ window.gbEvent = (name, data) => {
   switch (name) {
     case 'state': S.state = data; renderState(); break;
     case 'reading': onReading(data); break;
-    case 'procs': onProcs(data); break;
+    case 'procs': onProcs(data); if (S.guide && S.guide.step === 2) guideRender(); break;
+    case 'found_games': S.guide.found = data || []; guideRender(); break;
     case 'log': appendLog(data); break;
     case 'clean_scan': onCleanScan(data); break;
     case 'clean_progress': $('cleanStatus').textContent = data; break;
@@ -2574,7 +2580,7 @@ window.gbEvent = (name, data) => {
     case 'replay_saved': toast(T('انحفظت الإعادة ✓ وتلقاها بالمكتبة', 'Replay saved ✓ You can find it in the library')); break;
     case 'voice_take': onVoiceTake(data || {}); break;
     case 'voice_heard': onVoiceHeard(data || {}); break;
-    case 'settings': S.settings = data; renderSettings(); renderGames(); break;
+    case 'settings': S.settings = data; renderSettings(); renderGames(); modeApply(); navApply(); tipsRender(); break;
     case 'startup': $('startupToggle').disabled = false; $('startupToggle').checked = !!data.on; if (!data.ok) toast(T('ما قدرنا نضبط التشغيل مع ويندوز', "Couldn't set up start with Windows"), 'err'); break;
     case 'pawnio': S.pawnio = data || ''; renderFoot(); if (data) toast(T('تم تثبيت PawnIO ✔ — سكّر البرنامج وافتحه من جديد عشان تشتغل حرارة المعالج', 'PawnIO installed ✔ — close the program and open it again for CPU temperature to work')); break;
     case 'toast': toast(data.text, data.kind || ''); break;
@@ -2585,6 +2591,477 @@ window.gbEvent = (name, data) => {
 function renderFoot() {
   $('sideFoot').innerHTML = `<div><b>v${esc(S.version)}</b> • ${S.admin ? T('مسؤول ✔', 'Admin ✔') : T('مو مسؤول ✖', 'Not admin ✖')}</div>` +
     `<div>PawnIO: ${S.pawnio ? esc(S.pawnio) + ' ✔' : T('غير مثبت', 'Not installed')}</div>`;
+}
+
+/* ------------------------------------------------------------ ease: help for each page, words explained */
+// what each page does, and how to use it, in the window's language
+const H = (ar, en, sa, se) => ({ what: () => T(ar, en), steps: () => (EN ? se : sa) });
+const HELP = {
+  home: H('الصفحة الأولى: تشغّل منها وضع اللعب، وتشوف حرارة جهازك والرام، وفيها اقتراحات تسرّع جهازك بضغطة.',
+    'The first page: turn game mode on, see your temperatures and RAM, and get tips that speed up your PC in one click.',
+    ['اضغط زر التشغيل الكبير قبل لا تلعب، أو شغّل «تفعيل تلقائي لما تشتغل لعبة» وهو يشتغل بروحه.', 'تحت «اقتراحات لجهازك» كل اقتراح معاه زر يصلّحه.', 'الإجراءات السريعة تحت تنظّف وتفضّي الرام وتصوّر بضغطة.'],
+    ['Press the big power button before you play, or turn on “Turn on automatically when a game starts”.', 'Under “Tips for your PC”, each tip has a button that fixes it.', 'The quick actions below clean, free RAM and record in one click.']),
+  procs: H('تختار البرامج اللي توقف مؤقتاً وقت اللعب عشان ما تاخذ من المعالج. ترجع لحالها لما تسكّر اللعبة.',
+    'Choose the programs that pause while you play so they don’t take processor time. They come back when you close the game.',
+    ['فعّل المفتاح جنب أي برنامج تبيه يوقف وقت اللعب.', 'البرنامج الموقوف يبقى مفتوح بكل حالته، بس ما يشتغل.', 'الدسكورد و OBS ما يوقفون أبداً.'],
+    ['Turn on the switch next to any program you want paused while playing.', 'A paused program stays open as it was; it just doesn’t run.', 'Discord and OBS are never paused.']),
+  games: H('هني تقول للبرنامج شنو ألعابك، عشان يعرف متى تلعب ويشغّل وضع اللعب بروحه.',
+    'Tell the program which games you play, so it knows when you’re playing and turns game mode on by itself.',
+    ['اضغط «إضافة ملف exe» واختار ملف تشغيل اللعبة، أو «من البرامج المفتوحة الحين» واللعبة شغّالة، أو اسحب الملف على النافذة.', 'البرنامج يلقى ألعاب Steam و Epic وغيرها بروحه بعد.'],
+    ['Press “Add exe file” and pick the game’s .exe, or “From the apps open now” while the game runs, or drag the file onto the window.', 'The program also finds Steam, Epic and other library games by itself.']),
+  clean: H('تنظّف الملفات المؤقتة اللي تتجمع وتاخذ مساحة من الهارديسك.', 'Cleans the temporary files that pile up and take disk space.',
+    ['اضغط «فحص» عشان تشوف الحجم.', 'اختار اللي تبيه واضغط «نظّف المحدد». الملفات المستخدمة الحين ما تنلمس.'],
+    ['Press “Scan” to see the size.', 'Pick what you want and press “Clean selected”. Files in use are left alone.']),
+  ram: H('تشوف شكثر رام مستخدمة، وتفضّي الرام المحجوزة بدون فايدة قبل اللعب.', 'See how much RAM is used, and free RAM that is held for nothing before you play.',
+    ['اضغط «فضّي الرام الحين» قبل لا تلعب.', 'تقدر تخليه يفضّيها بروحه من «تلقائي وقت اللعب».'],
+    ['Press “Free up RAM now” before you play.', 'You can let it free RAM by itself under “Automatic while gaming”.']),
+  temps: H('حرارة المعالج وكرت الشاشة والفريمات، والنافذة العائمة اللي تطلع فوق اللعبة.', 'Processor and graphics card temperatures and FPS, and the overlay that shows on top of your game.',
+    ['شغّل النافذة العائمة واختار شنو يطلع فيها.', 'تحرّكها بـ Ctrl+Shift+M وتخفيها بـ Ctrl+Shift+O.'],
+    ['Turn the overlay on and choose what it shows.', 'Move it with Ctrl+Shift+M and hide it with Ctrl+Shift+O.']),
+  colors: H('تغيّر سطوع وتباين وألوان الشاشة، وتحفظها بروفايلات تتحول بينها بضغطة أو لكل لعبة.', 'Change your screen’s brightness, contrast and colours, and save them as profiles to switch in one click or per game.',
+    ['اختار الشاشة، وحرّك الأشرطة لين يعجبك الشكل.', 'اضغط «احفظ كبروفايل».'],
+    ['Pick the screen and move the sliders until you like it.', 'Press “Save as profile”.']),
+  specs: H('قطع جهازك وأرقامها، وصحة الهارديسكات والرام والحرارة.', 'Your PC’s parts and their numbers, and the health of your drives, RAM and temperatures.',
+    ['تقدر تنسخ المواصفات وترسلها لأي أحد يساعدك.'], ['You can copy the specs and send them to someone helping you.']),
+  updates: H('تفحص برامجك وتحدّثها من مصدرها الرسمي بدون ما تفتح كل برنامج.', 'Checks your programs and updates them from their official source without opening each one.',
+    ['اضغط «فحص التحديثات»، بعدين حدّث اللي تبيه.'], ['Press “Check for updates”, then update what you want.']),
+  record: H('تصوّر اللعب بكرت الشاشة بدون OBS، وكل صوت بتراك. وفيها المعاينة والكاميرا والإعادة الفورية.', 'Record your games on the graphics card without OBS, with each sound on its own track. Preview, camera and instant replay are here too.',
+    ['اختار مجلد الحفظ، واضغط «ابدأ التسجيل» أو Ctrl+Alt+R من داخل اللعبة.', 'المعاينة توريك بالضبط اللي بيتصوّر.', 'الإعادة الفورية تحفظ آخر دقائق من اللعب بكلمة أو اختصار.'],
+    ['Pick a folder, then press “Start recording” or Ctrl+Alt+R from inside the game.', 'The preview shows exactly what gets recorded.', 'Instant replay saves the last minutes of play with a word or a shortcut.']),
+  library: H('كل المقاطع اللي صوّرتها. تفتح أي مقطع بالاستوديو أو تقصّه بسرعة.', 'All the clips you recorded. Open any of them in the studio or trim it quickly.',
+    ['اضغط على مقطع عشان تفتحه.', 'تقدر تدوّر باسم اللعبة.'], ['Click a clip to open it.', 'You can search by game name.']),
+  network: H('تفحص الإنترنت، وتقيس السرعة، وتعرف إذا المشكلة من الراوتر ولا من شركة الإنترنت.', 'Checks your internet, measures its speed, and tells whether a problem is your router or your provider.',
+    ['اضغط «ابدأ الفحص» وانتظر لين يخلص.', 'كل مشكلة يطلع لها حل بزر، وكل تعديل تقدر ترجعه.'],
+    ['Press “Start check” and wait until it’s done.', 'Each problem comes with a fix button, and every change can be undone.']),
+  optimizer: H('يوقف البرامج والخدمات اللي تشتغل مع الويندوز بدون فايدة. ما ينحذف شي، وكل تعديل له رجوع.', 'Turns off programs and services that start with Windows for no reason. Nothing is deleted, and every change can be undone.',
+    ['اضغط «افحص الجهاز» وشوف المقترحات.', 'البرامج المهمة مثل الدسكورد و OBS و MSI Center ما تنلمس.'],
+    ['Press “Scan the PC” and look at the suggestions.', 'Important programs like Discord, OBS and MSI Center are never touched.']),
+  maint: H('صيانة تلقائية لجهازك بالموعد اللي تختاره، مع تقرير.', 'Automatic care for your PC at the time you choose, with a report.',
+    ['اختار الأيام والساعة وشنو يسوي، أو اضغط «شغّل الصيانة الحين».', 'لو كنت تلعب أو تصوّر، ينتظر لين تخلص.'], ['Pick the days, the hour and what it does, or press “Run maintenance now”.', 'If you’re playing or recording, it waits until you’re done.']),
+  guard: H('يفحص جهازك من البرامج الضارة والتعديلات المشبوهة. الفحص يقرا بس وما يرسل شي للإنترنت.', 'Scans your PC for malware and suspicious changes. It only reads, and sends nothing to the internet.',
+    ['اضغط «ابدأ الفحص» وانتظر.', 'تقدر تفحص أي ملف قبل لا تفتحه من «افحص ملف».'], ['Press “Start check” and wait.', 'You can check any file before opening it under “Check a file”.']),
+  settings: H('شلون يشتغل البرنامج مع ويندوز، ونسخة من إعداداتك.', 'How the program works with Windows, and a copy of your settings.',
+    ['تقدر تخلي البرنامج يشتغل مع ويندوز.', 'فوق تشوف كم ياخذ البرنامج من جهازك.'], ['You can have the program start with Windows.', 'At the top you see how much the program itself uses.']),
+  log: H('كل شي يسويه البرنامج ينكتب هني.', 'Everything the program does is written here.',
+    ['لو صارت مشكلة، صدّر السجل وأرسله.'], ['If something goes wrong, export the log and send it.']),
+  appupdate: H('نسختك من البرنامج، وشنو الجديد في كل تحديث.', 'Your version of the program, and what’s new in each update.',
+    ['لو فيه نسخة جديدة، اضغط «حدّث الحين».'], ['If there’s a new version, press “Update now”.']),
+  support: H('لو حاب تدعم البرنامج عشان يستمر ويتطور.', 'If you’d like to support the program so it keeps growing.', [], []),
+  about: H('عن البرنامج وعني، وروابط قنواتي.', 'About the program and me, and links to my channels.', [], []),
+};
+function helpOpen(page) {
+  const h = HELP[page];
+  if (!h) return;
+  const b = document.querySelector(`.nav button[data-page="${page}"]`), name = b ? b.textContent.trim() : '';
+  const steps = h.steps();
+  const html = `<p class="help-what">${esc(h.what())}</p>` + (steps.length ? `<b class="help-how">${T('شلون تستعملها', 'How to use it')}</b><ul class="help-steps">${steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+  modal(T(`شنو تسوي صفحة «${name}»؟`, `What does “${name}” do?`), html, T('فهمت', 'Got it'), false, true);
+  glossify($('mBody'));
+}
+function helpButtons() {
+  document.querySelectorAll('section.page').forEach((sec) => {
+    const page = sec.id.replace('page-', ''), h1 = sec.querySelector('h1');
+    if (!HELP[page] || !h1 || h1.querySelector('.help-btn')) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'help-btn'; b.textContent = EN ? '?' : '؟';
+    b.title = T('شنو تسوي هالصفحة؟', 'What does this page do?'); b.setAttribute('aria-label', b.title);
+    b.addEventListener('click', () => helpOpen(page));
+    h1.appendChild(b);
+  });
+}
+
+// technical words get a dotted line and a short explanation when you point at them
+const TERMS = {
+  'DISM': ['أداة من ويندوز تصلّح ملفات النظام الخربانة من نسخة ويندوز الأصلية.', 'A Windows tool that repairs broken system files from the original copy of Windows.'],
+  'SFC': ['يفحص ملفات ويندوز ويرجّع أي ملف خربان.', 'Checks Windows’ files and restores any broken one.'],
+  'XMP': ['وضع السرعة الكاملة للرام (إنتل). ينشغل من البايوس، وبدونه الرام تشتغل أبطأ من سرعتها.', 'Your RAM’s full-speed profile (Intel). It’s turned on in the BIOS; without it the RAM runs slower than it can.'],
+  'EXPO': ['وضع السرعة الكاملة للرام (AMD). ينشغل من البايوس، وبدونه الرام تشتغل أبطأ من سرعتها.', 'Your RAM’s full-speed profile (AMD). It’s turned on in the BIOS; without it the RAM runs slower than it can.'],
+  'DNS': ['مثل دليل للإنترنت: يحوّل أسماء المواقع لعناوين. السريع يخلي المواقع تفتح أسرع.', 'Like the internet’s phone book: it turns site names into addresses. A fast one makes sites open sooner.'],
+  'FPS': ['الفريمات: كم صورة تطلع بالثانية. كل ما زادت، اللعب أنعم.', 'Frames per second: how many pictures are shown each second. Higher is smoother.'],
+  'HEVC': ['صيغة فيديو (H.265) تعطي نفس الجودة بحجم أصغر من H.264.', 'A video format (H.265) that gives the same quality in a smaller file than H.264.'],
+  'H.265': ['صيغة فيديو (HEVC) تعطي نفس الجودة بحجم أصغر من H.264.', 'A video format (HEVC) that gives the same quality in a smaller file than H.264.'],
+  'H.264': ['أشهر صيغة فيديو، تشتغل على كل الأجهزة والمواقع.', 'The most common video format; it plays on every device and site.'],
+  'AV1': ['أحدث صيغة فيديو: أصغر حجم بنفس الجودة، بس تحتاج كرت شاشة حديث.', 'The newest video format: the smallest files for the same quality, but it needs a recent graphics card.'],
+  'PowerShell': ['نافذة أوامر ويندوز. البرنامج يستخدمها لبعض الإعدادات.', 'Windows’ command window. The program uses it for some settings.'],
+  'BattlEye': ['حماية ضد الغش في ألعاب مثل تركوف. البرنامج ما يدخل في اللعبة، فهو آمن معاها.', 'Anti-cheat in games like Tarkov. The program never goes into the game, so it’s safe with it.'],
+  'Ping': ['البنج: الوقت اللي تاخذه الإشارة توصل السيرفر وترجع. كل ما قل أحسن.', 'The time a signal takes to reach the server and come back. Lower is better.'],
+  'Jitter': ['التذبذب: كم يتغير البنج. إذا عالي تحس بلاق حتى لو البنج زين.', 'How much your ping jumps around. High jitter feels laggy even with a good ping.'],
+  'البنج': ['الوقت اللي تاخذه الإشارة توصل السيرفر وترجع. كل ما قل أحسن.', 'The time a signal takes to reach the server and come back. Lower is better.'],
+  'التذبذب': ['كم يتغير البنج. إذا عالي تحس بلاق حتى لو البنج زين.', 'How much your ping jumps around. High jitter feels laggy even with a good ping.'],
+  'فقدان الحزم': ['إشارات تضيع بالطريق. أي فقدان يسبب لاق وتقطيع.', 'Signals lost on the way. Any loss causes lag and stutter.'],
+  'الفريمات': ['كم صورة تطلع بالثانية. كل ما زادت، اللعب أنعم.', 'How many pictures are shown each second. Higher is smoother.'],
+};
+const termRe = new RegExp('(?<![A-Za-z0-9.])(' + Object.keys(TERMS).filter((k) => /^[A-Za-z]/.test(k)).map((k) => k.replace('.', '\\.')).join('|') + ')(?![A-Za-z0-9])' +
+  '|(' + Object.keys(TERMS).filter((k) => !/^[A-Za-z]/.test(k)).join('|') + ')(?![\\u0600-\\u06FF])');
+function glossify(root) {
+  if (!root) return;
+  const done = new Set([...root.querySelectorAll('.term')].map((t) => t.dataset.t));
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (!n.nodeValue.trim() || n.parentElement.closest('script, style, button, input, textarea, select, option, .term, .log, .nav, .find-list, .toast, [translate=no], svg, code')) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  });
+  const nodes = [];
+  while (walk.nextNode()) nodes.push(walk.currentNode);
+  for (const n of nodes) {
+    const m = termRe.exec(n.nodeValue);
+    if (!m) continue;
+    const word = m[1] || m[2];
+    if (done.has(word)) continue; // one explained word per page is enough
+    done.add(word);
+    const after = n.splitText(m.index);
+    after.splitText(word.length);
+    const span = document.createElement('span');
+    span.className = 'term'; span.dataset.t = word; span.tabIndex = 0; span.textContent = word;
+    after.replaceWith(span);
+  }
+}
+function tipInit() {
+  const tip = document.createElement('div');
+  tip.className = 'tip'; tip.hidden = true; tip.setAttribute('role', 'tooltip');
+  document.body.appendChild(tip);
+  const show = (el) => {
+    const t = TERMS[el.dataset.t];
+    if (!t) return;
+    tip.textContent = EN ? t[1] : t[0];
+    tip.hidden = false;
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    tip.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : r.bottom + 8) + 'px';
+  };
+  const hide = () => { tip.hidden = true; };
+  document.addEventListener('mouseover', (e) => { const t = e.target.closest && e.target.closest('.term'); if (t) show(t); });
+  document.addEventListener('mouseout', (e) => { if (e.target.closest && e.target.closest('.term')) hide(); });
+  document.addEventListener('focusin', (e) => { if (e.target.classList && e.target.classList.contains('term')) show(e.target); });
+  document.addEventListener('focusout', hide);
+  $('main').addEventListener('scroll', hide, { passive: true });
+  // pages fill in as data comes: explain the words there too (a moment later, all at once)
+  let timer;
+  new MutationObserver(() => {
+    clearTimeout(timer);
+    timer = setTimeout(() => glossify(document.querySelector('section.page.on')), 400);
+  }).observe($('main'), { childList: true, subtree: true });
+}
+
+/* ------------------------------------------------------------ ease: menu groups, simple mode, search, notifications */
+// Arabic and English text made comparable: no diacritics, one form of alef, taa marbuta and yaa
+const normText = (s) => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+
+function navApply() {
+  const closed = new Set(S.settings.nav_closed || []);
+  document.querySelectorAll('.nav-group').forEach((g) => {
+    const shut = closed.has(g.dataset.g), head = g.querySelector('.nav-head');
+    g.classList.toggle('closed', shut);
+    head.setAttribute('aria-expanded', String(!shut));
+    head.classList.toggle('has-on', !!g.querySelector('button[data-page].on'));
+  });
+}
+function navSaveClosed(list) {
+  S.settings.nav_closed = list;
+  call('gbSetSetting', 'nav_closed', list).then((s) => { if (s) S.settings = s; }).catch(() => {});
+  navApply();
+}
+function navToggle(g) {
+  const list = new Set(S.settings.nav_closed || []);
+  if (list.has(g.dataset.g)) list.delete(g.dataset.g); else list.add(g.dataset.g);
+  navSaveClosed([...list]);
+}
+// opening a page opens its group
+function navReveal(page) {
+  const b = document.querySelector(`.nav button[data-page="${page}"]`), g = b && b.closest('.nav-group');
+  if (g && (S.settings.nav_closed || []).includes(g.dataset.g)) navSaveClosed(S.settings.nav_closed.filter((x) => x !== g.dataset.g));
+  else navApply();
+}
+
+const isSimple = () => S.settings.ui_mode !== 'advanced';
+function modeApply() {
+  document.body.classList.toggle('simple', isSimple());
+  segSet('modeSeg', isSimple() ? 'simple' : 'advanced');
+  const cur = document.querySelector(`.nav button[data-page="${S.page}"]`);
+  if (isSimple() && cur && cur.hasAttribute('data-adv')) go('home');
+}
+function modeSet(v) {
+  if ((v === 'advanced') === !isSimple()) return;
+  S.settings.ui_mode = v; modeApply();
+  call('gbSetSetting', 'ui_mode', v).then((s) => { if (s) S.settings = s; }).catch(() => {});
+  toast(v === 'advanced' ? T('الوضع المتقدم: تطلع كل الصفحات والخيارات.', 'Advanced: every page and option shows.')
+    : T('الوضع البسيط: تطلع الصفحات والخيارات الأساسية بس.', 'Simple: only the main pages and options show.'));
+}
+
+/* search: pages, headings, settings and the help texts */
+function findIndex() {
+  const out = [], seen = new Set();
+  const add = (text, page, el, kind) => {
+    text = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!text || text.length < 2 || text.length > 140) return;
+    const k = page + '|' + text;
+    if (seen.has(k)) return;
+    seen.add(k); out.push({ text, page, el, kind, n: normText(text) });
+  };
+  document.querySelectorAll('.nav button[data-page]').forEach((b) => {
+    if (isSimple() && b.hasAttribute('data-adv')) return;
+    add(b.textContent, b.dataset.page, null, 'page');
+  });
+  document.querySelectorAll('section.page').forEach((sec) => {
+    const page = sec.id.replace('page-', '');
+    const nb = document.querySelector(`.nav button[data-page="${page}"]`);
+    if (isSimple() && nb && nb.hasAttribute('data-adv')) return;
+    sec.querySelectorAll('h2, h3, label, .o-title, .btn').forEach((el) => {
+      if (isSimple() && el.closest('[data-adv]')) return;
+      if (el.closest('.modal, .find-list')) return;
+      add(el.textContent, page, el, el.tagName === 'BUTTON' ? 'button' : 'item');
+    });
+    const h = HELP[page];
+    if (h) add(h.what(), page, null, 'help');
+  });
+  return out;
+}
+function findRun() {
+  const box = $('findBox'), list = $('findList'), q = normText(box.value);
+  if (!q) { list.hidden = true; list.innerHTML = ''; return; }
+  const words = q.split(' ');
+  const rank = { page: 0, item: 1, button: 2, help: 3 };
+  const hits = findIndex().filter((e) => words.every((w) => e.n.includes(w)))
+    .sort((a, b) => (rank[a.kind] - rank[b.kind]) || (a.n.indexOf(words[0]) - b.n.indexOf(words[0])) || a.text.length - b.text.length).slice(0, 12);
+  S.findHits = hits;
+  const pageName = (p) => { const b = document.querySelector(`.nav button[data-page="${p}"]`); return b ? b.textContent.trim() : p; };
+  list.innerHTML = hits.length ? hits.map((h, i) => `<button type="button" data-i="${i}" class="${i === 0 ? 'on' : ''}">${esc(h.kind === 'help' ? T('شرح صفحة ', 'About the page ') + pageName(h.page) : h.text)}<small>${esc(h.kind === 'page' ? T('صفحة', 'Page') : pageName(h.page))}</small></button>`).join('')
+    : `<div class="find-none">${T('ما لقينا شي بهالكلمة.', 'Nothing found for that.')}</div>`;
+  list.hidden = false;
+}
+function findGo(i) {
+  const h = (S.findHits || [])[i];
+  if (!h) return;
+  $('findBox').value = ''; $('findList').hidden = true;
+  go(h.page);
+  if (h.kind === 'help') { helpOpen(h.page); return; }
+  const el = h.el && (h.el.closest('.card, .set-row, .row, label') || h.el);
+  if (el && h.kind !== 'page') {
+    setTimeout(() => {
+      el.scrollIntoView({ block: 'center' });
+      el.classList.add('found');
+      setTimeout(() => el.classList.remove('found'), 1800);
+    }, 60);
+  }
+}
+function findInit() {
+  const box = $('findBox'), list = $('findList');
+  let timer;
+  box.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(findRun, 120); });
+  box.addEventListener('keydown', (e) => {
+    const items = [...list.querySelectorAll('button')], cur = items.findIndex((b) => b.classList.contains('on'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!items.length) return;
+      const n = (cur + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items.forEach((b, i) => b.classList.toggle('on', i === n));
+      items[n].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') { e.preventDefault(); findGo(cur < 0 ? 0 : cur); }
+    else if (e.key === 'Escape') { box.value = ''; list.hidden = true; box.blur(); }
+  });
+  list.addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) findGo(+b.dataset.i); });
+  box.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== box) list.hidden = true; }, 200));
+  box.addEventListener('focus', () => { if (box.value) findRun(); });
+  // Ctrl+F searches the program
+  window.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); box.focus(); box.select(); } });
+}
+
+/* notifications centre: every message the program showed this session */
+S.notes = { list: [], seen: 0 };
+function notesLoad() { call('gbNotes').then((d) => { if (d) { S.notes = { list: d.list || [], seen: d.seen || 0 }; bellRender(); } }).catch(() => {}); }
+function noteAdd(text, kind) {
+  const now = Date.now(), last = S.notes.list[S.notes.list.length - 1];
+  if (last && last.text === text && now - last.at < 5000) last.at = now;
+  else S.notes.list.push({ at: now, text, kind });
+  if (S.notes.list.length > 60) S.notes.list.shift();
+  call('gbNoteAdd', text, kind || '').catch(() => {});
+  bellRender();
+}
+function bellRender() {
+  const unread = S.notes.list.filter((n) => n.at > S.notes.seen).length;
+  $('bellN').hidden = !unread;
+  $('bellN').textContent = unread > 9 ? '9+' : String(unread);
+}
+function fmtAgo(ms) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return T('الحين', 'just now');
+  if (m < 60) return T(`قبل ${L(m)} دقيقة`, `${m} min ago`);
+  const d = new Date(ms), p = (n) => String(n).padStart(2, '0');
+  return L(`${p(d.getHours())}:${p(d.getMinutes())}`);
+}
+function bellOpen() {
+  const items = [...S.notes.list].reverse();
+  const html = items.length ? `<div class="notes">${items.map((n) => `<div class="note-row ${esc(n.kind || '')}${n.at > S.notes.seen ? ' new' : ''}"><span>${esc(n.text)}</span><small>${fmtAgo(n.at)}</small></div>`).join('')}</div>`
+    : `<div class="foot">${T('ما فيه تنبيهات للحين. كل رسالة يطلعها البرنامج تنحفظ هني لين تسكّره.', 'No notifications yet. Every message the program shows is kept here until you close it.')}</div>`;
+  S.notes.seen = Date.now(); bellRender();
+  call('gbNotesSeen').catch(() => {});
+  modal(T('التنبيهات', 'Notifications'), html, T('تمام', 'OK'), false, !items.length, T('امسح الكل', 'Clear all')).then((ok) => {
+    if (ok || !items.length) return;
+    S.notes.list = []; bellRender(); call('gbNotesClear').catch(() => {});
+  });
+}
+
+/* home: tips for this PC, each with a button that does it */
+const TIPS = [
+  { id: 'games', show: () => !(S.settings.games || []).length,
+    text: () => T('ما ضفت ولا لعبة. لو ضفت ألعابك، البرنامج يعرف متى تلعب بالضبط.', "You haven't added any games. Add yours so the program knows exactly when you play."),
+    btn: () => T('ضيف ألعابك', 'Add your games'), run: () => go('games') },
+  { id: 'auto', show: () => !S.settings.auto_boost,
+    text: () => T('وضع اللعب ما يشتغل بروحه لما تفتح لعبة.', "Game mode doesn't turn on by itself when a game opens."),
+    btn: () => T('شغّله تلقائي', 'Turn it on automatically'), run: () => setSetting('auto_boost', true).then(tipsRender) },
+  { id: 'pause', show: () => !(S.settings.suspend_list || []).length,
+    text: () => T('ما اخترت ولا برنامج يوقف وقت اللعب، فكل البرامج تاخذ من جهازك وأنت تلعب.', 'No programs are set to pause while you play, so they all keep using your PC.'),
+    btn: () => T('اختار البرامج', 'Choose programs'), run: () => go('procs') },
+  { id: 'startup', show: () => $('startupToggle') && !$('startupToggle').checked,
+    text: () => T('البرنامج ما يشتغل مع ويندوز، فما يسرّع لعبتك إلا إذا فتحته بنفسك.', "The program doesn't start with Windows, so it only helps when you open it yourself."),
+    btn: () => T('شغّله مع ويندوز', 'Start with Windows'), run: () => { const t = $('startupToggle'); t.checked = true; t.disabled = true; call('gbStartup', true); setTimeout(tipsRender, 1500); } },
+  { id: 'ram', show: () => S.reading && S.reading.ram_percent >= 80 && !(S.state && S.state.active),
+    text: () => T(`الرام مستخدمة ${L(Math.round(S.reading.ram_percent) + '%')}، وهذا واجد قبل اللعب.`, `RAM is ${Math.round(S.reading.ram_percent)}% used, which is a lot before playing.`),
+    btn: () => T('فضّي الرام', 'Free up RAM'), run: () => freeRam() },
+  { id: 'hot', show: () => S.reading && S.reading.cpu_temp >= (S.settings.temp_hot_cpu || 90) && (S.reading.cpu_load ?? 100) < 30,
+    text: () => T(`حرارة المعالج ${L(Math.round(S.reading.cpu_temp) + '°C')} وهو مرتاح. يمكن يحتاج تنظيف غبار أو شيّك على المروحة.`, `The processor is at ${Math.round(S.reading.cpu_temp)}°C while idle. It may need dusting, or check the fan.`),
+    btn: () => T('شوف الحرارة', 'See temperatures'), run: () => go('temps') },
+  { id: 'maint', show: () => S.settings.maint && !S.settings.maint.on,
+    text: () => T('الصيانة التلقائية مطفية. تنظّف جهازك وتفحصه بروحها بالموعد اللي تختاره.', 'Automatic maintenance is off. It cleans and checks your PC by itself at the time you choose.'),
+    btn: () => T('شغّلها', 'Turn it on'), run: () => go('maint') },
+];
+function tipsRender() {
+  const off = new Set(S.settings.tips_off || []);
+  const list = TIPS.filter((t) => !off.has(t.id) && t.show());
+  const key = list.map((t) => t.id + ':' + t.text()).join('|');
+  if (key === S.tipsKey) return; // nothing changed: leave the buttons alone
+  S.tipsKey = key;
+  $('tipsList').innerHTML = list.length ? list.map((t) => `<div class="tip-row" data-id="${t.id}"><span>${esc(t.text())}</span>` +
+    `<button class="btn small primary" data-do="${t.id}">${esc(t.btn())}</button>` +
+    `<button class="btn ghost small tip-x" data-off="${t.id}" title="${T('لا تقترحها مرة ثانية', "Don't suggest this again")}" aria-label="${T('لا تقترحها مرة ثانية', "Don't suggest this again")}"><svg><use href="#i-x"/></svg></button></div>`).join('')
+    : `<div class="tips-ok">${T('جهازك جاهز، ما عندنا اقتراحات الحين.', 'Your PC is ready. No tips right now.')}</div>`;
+}
+function tipsInit() {
+  $('tipsList').addEventListener('click', (e) => {
+    const d = e.target.closest('[data-do]'), x = e.target.closest('[data-off]');
+    if (d) { const t = TIPS.find((t) => t.id === d.dataset.do); if (t) t.run(); }
+    if (x) {
+      const list = [...new Set([...(S.settings.tips_off || []), x.dataset.off])];
+      S.settings.tips_off = list; tipsRender();
+      call('gbSetSetting', 'tips_off', list).then((s) => { if (s) { S.settings = s; tipsRender(); } }).catch(() => {});
+    }
+  });
+  tipsRender();
+  setInterval(() => { if (S.page === 'home' && !document.hidden) tipsRender(); }, 3000);
+}
+
+/* first-run guide: language, games, apps to pause, recording, start with Windows */
+S.guide = { step: 0, found: null, pick: {} };
+const GUIDE = [
+  { title: () => T('أهلاً فيك بـ Smile Booster', 'Welcome to Smile Booster'),
+    body: () => `<p>${T('خلنا نجهّز البرنامج لك بخمس خطوات سريعة. أول شي: شنو لغتك؟', "Let's set the program up for you in five quick steps. First: which language?")}</p>
+      <div class="g-langs"><button class="btn ${EN ? '' : 'primary'}" data-lang="ar">العربية</button><button class="btn ${EN ? 'primary' : ''}" data-lang="en">English</button></div>` },
+  { title: () => T('ألعابك', 'Your games'),
+    enter: () => { if (!S.guide.found) call('gbFindGames').catch(() => {}); },
+    body: () => {
+      const f = S.guide.found;
+      if (!f) return `<p>${T('ندوّر على الألعاب المثبتة بجهازك...', 'Looking for the games installed on your PC...')}</p>`;
+      const head = `<p>${T('هذي الألعاب اللي لقيناها. حدد اللي تلعبها، ووضع اللعب يشتغل بروحه معاها.', 'These are the games we found. Tick the ones you play, and game mode turns on by itself with them.')}</p>`;
+      if (!f.length) return `<p>${T('ما لقينا ألعاب مثبتة. البرنامج يعرف ألعاب Steam و Epic وغيرها لما تشغّلها، وتقدر تضيف أي لعبة من صفحة الألعاب.', "We didn't find installed games. The program still spots Steam, Epic and other games when you run them, and you can add any game on the Games page.")}</p>`;
+      const have = new Set(S.settings.games || []);
+      return head + `<div class="g-list">${f.map((g) => `<label class="g-item"><input type="checkbox" data-exe="${esc(g.exe)}" ${S.guide.pick[g.exe] ?? true ? 'checked' : ''} ${have.has(g.exe) ? 'checked disabled' : ''}><span>${esc(g.name)}</span><small>${esc(g.from || '')}</small></label>`).join('')}</div>`;
+    },
+    leave: () => {
+      const have = new Set(S.settings.games || []);
+      document.querySelectorAll('#gBody input[data-exe]').forEach((c) => {
+        S.guide.pick[c.dataset.exe] = c.checked;
+        if (c.checked && !have.has(c.dataset.exe)) call('gbAddGame', c.dataset.exe).then((s) => { if (s) S.settings = s; }).catch(() => {});
+      });
+    } },
+  { title: () => T('البرامج اللي توقف وقت اللعب', 'Apps that pause while you play'),
+    enter: () => call('gbProcesses').catch(() => {}),
+    body: () => {
+      const rows = (S.procs || []).filter((p) => p.running && !p.protected && p.mem_mb >= 40).sort((a, b) => b.mem_mb - a.mem_mb).slice(0, 10);
+      const head = `<p>${T('هذي البرامج المفتوحة الحين وتاخذ أكثر من جهازك. حدد اللي تبيها توقف مؤقتاً وقت اللعب، وترجع بروحها بعد. الدسكورد و OBS ما يوقفون أبداً.', "These apps are open now and use the most. Tick the ones to pause while you play; they come back by themselves after. Discord and OBS are never paused.")}</p>`;
+      if (!S.procs || !S.procs.length) return head + `<p class="muted">${T('نقرا البرامج...', 'Reading the apps...')}</p>`;
+      if (!rows.length) return head + `<p class="muted">${T('ما فيه برامج ثقيلة مفتوحة الحين. تقدر تختار بعدين من «البرامج بالخلفية».', 'No heavy apps are open now. You can choose later under “Background apps”.')}</p>`;
+      return head + `<div class="g-list">${rows.map((p) => `<label class="g-item"><input type="checkbox" data-proc="${esc(p.key)}" ${p.selected ? 'checked' : ''}><span>${esc(p.name)}</span><small>${fmtMB(p.mem_mb)}</small></label>`).join('')}</div>`;
+    } },
+  { title: () => T('التصوير', 'Recording'),
+    enter: () => call('gbRecInfo').then((d) => { if (d) { S.guide.rec = d.settings || {}; guideRender(); } }).catch(() => {}),
+    body: () => {
+      const folder = (S.guide.rec && S.guide.rec.folder) || '';
+      return `<p>${T('وين تبي تنحفظ مقاطعك؟', 'Where should your clips be saved?')}</p>
+        <div class="g-folder"><span>${folder ? esc(folder) : T('ما اخترت مجلد للحين', 'No folder chosen yet')}</span><button class="btn small" id="gFolder">${T('اختار مجلد', 'Choose folder')}</button></div>
+        <p>${T('تبدأ التصوير وتوقفه من داخل اللعبة بـ', 'Start and stop recording from inside the game with')} <span class="kbd">${esc(S.settings.rec_hotkey || 'Ctrl+Alt+R')}</span>. ${T('تقدر تغيّره من صفحة التصوير.', 'You can change it on the Recording page.')}</p>`;
+    } },
+  { title: () => T('آخر شي', 'One last thing'),
+    body: () => `<div class="opt"><div class="o-text"><div class="o-title">${T('شغّل البرنامج مع ويندوز', 'Start the program with Windows')}</div><div class="o-desc">${T('عشان وضع اللعب يشتغل بروحه لما تفتح لعبة، حتى لو ما فتحت البرنامج.', 'So game mode turns on by itself when a game opens, even if you never opened the program.')}</div></div><label class="switch"><input type="checkbox" id="gStartup" ${$('startupToggle').checked ? 'checked' : ''}><span class="knob"></span></label></div>
+      <div class="opt"><div class="o-text"><div class="o-title">${T('شكل البرنامج', 'Window layout')}</div><div class="o-desc">${T('البسيط يطلع الأساسيات بس. تقدر تغيّره أي وقت من فوق القائمة.', 'Simple shows only the basics. You can change it any time above the menu.')}</div></div>
+      <div class="seg" id="gMode"><button data-v="simple" class="${isSimple() ? 'on' : ''}">${T('بسيط', 'Simple')}</button><button data-v="advanced" class="${isSimple() ? '' : 'on'}">${T('متقدم', 'Advanced')}</button></div></div>` },
+];
+function guideOpen(step) {
+  S.guide.step = Math.max(0, Math.min(GUIDE.length - 1, step || 0));
+  $('guide').hidden = false;
+  guideEnter();
+}
+function guideEnter() {
+  const g = GUIDE[S.guide.step];
+  call('gbGuideSetStep', S.guide.step).catch(() => {});
+  if (g.enter) g.enter();
+  guideRender();
+}
+function guideRender() {
+  if ($('guide').hidden) return;
+  const g = GUIDE[S.guide.step], last = S.guide.step === GUIDE.length - 1;
+  $('gDots').innerHTML = GUIDE.map((_, i) => `<i class="${i <= S.guide.step ? 'on' : ''}"></i>`).join('');
+  $('gTitle').textContent = g.title();
+  $('gBody').innerHTML = g.body();
+  $('gNext').textContent = last ? T('يلا نبدأ', "Let's go") : T('التالي', 'Next');
+  $('gBack').hidden = S.guide.step === 0;
+}
+function guideClose() {
+  $('guide').hidden = true;
+  call('gbGuideSetStep', 0).catch(() => {});
+  if (S.settings.setup !== 1) call('gbSetSetting', 'setup', 1).then((s) => { if (s) S.settings = s; }).catch(() => {});
+  S.settings.setup = 1;
+}
+function guideStep(d) {
+  const g = GUIDE[S.guide.step];
+  if (d > 0 && g.leave) g.leave();
+  if (d > 0 && S.guide.step === GUIDE.length - 1) { guideClose(); go('home'); toast(T('البرنامج جاهز ✓', 'All set ✓'), 'ok'); return; }
+  S.guide.step += d;
+  guideEnter();
+}
+function guideInit() {
+  $('gNext').addEventListener('click', () => guideStep(1));
+  $('gBack').addEventListener('click', () => guideStep(-1));
+  $('gSkip').addEventListener('click', guideClose);
+  $('gBody').addEventListener('click', (e) => {
+    const lang = e.target.closest('[data-lang]');
+    if (lang) {
+      if ((lang.dataset.lang === 'en') === EN) { guideStep(1); return; }
+      call('gbGuideSetStep', 1).then(() => switchLang()).catch(() => {}); // the page reloads in the other language, the guide goes on
+      return;
+    }
+    if (e.target.closest('#gFolder')) call('gbRecPickFolder').catch(() => {});
+    const m = e.target.closest('#gMode button');
+    if (m) { modeSet(m.dataset.v); segSet('gMode', m.dataset.v); }
+  });
+  $('gBody').addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.proc) {
+      const p = (S.procs || []).find((x) => x.key === t.dataset.proc);
+      if (p) p.selected = t.checked;
+      call('gbSetSuspend', t.dataset.proc, t.checked).catch(() => {});
+    }
+    if (t.id === 'gStartup') { const s = $('startupToggle'); s.checked = t.checked; s.disabled = true; call('gbStartup', t.checked); }
+  });
+  // a new user gets the guide; a language change in the middle of it carries on where it was
+  call('gbGuideStep').then((n) => { if (S.settings.setup !== 1 || n > 0) guideOpen(n || 0); })
+    .catch(() => { if (S.settings.setup !== 1) guideOpen(0); });
+}
+
+function easeInit() {
+  helpButtons(); tipInit(); tipsInit(); guideInit(); glossify(document.querySelector('section.page.on'));
+  document.querySelectorAll('.nav-head').forEach((h) => h.addEventListener('click', () => navToggle(h.closest('.nav-group'))));
+  document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('click', () => modeSet(b.dataset.v)));
+  $('bellBtn').addEventListener('click', bellOpen);
+  findInit();
+  navApply(); modeApply(); notesLoad();
 }
 
 /* ------------------------------------------------------------ start */
@@ -2604,7 +3081,7 @@ function blockBrowserKeys() {
 
 async function start() {
   blockBrowserKeys();
-  document.querySelectorAll('.nav button').forEach((b) => b.addEventListener('click', () => go(b.dataset.page)));
+  document.querySelectorAll('.nav button[data-page]').forEach((b) => b.addEventListener('click', () => go(b.dataset.page)));
   bindSettings(); bindProcs(); bindGames(); bindClean();
   let init;
   try { init = await call('gbInit'); } catch (e) { toast(T('تعذر الاتصال بالبرنامج: ', "Couldn't connect to the program: ") + e, 'err'); return; }
@@ -2613,6 +3090,7 @@ async function start() {
   $('adminBanner').style.display = S.admin ? 'none' : '';
   $('startupToggle').checked = !!init.startup;
   renderSettings(); renderState(); renderGames(); renderClean(); renderFoot();
+  easeInit();
   (init.log || []).forEach(appendLog);
   if (init.reading) onReading(init.reading);
   else { gauge($('gCpu'), null, 'c-muted'); gauge($('gGpu'), null, 'c-muted'); }

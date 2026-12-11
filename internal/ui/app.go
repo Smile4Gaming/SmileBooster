@@ -123,6 +123,7 @@ type App struct {
 	meters    recMeters    // level bars on the Recording page
 	replay    *replayState // instant replay
 	preview   recPreview   // picture of the recorded screen
+	notes     notesState   // the notifications centre
 	temps     pctools.TempWatch
 	rec       *recorder.Recorder
 	markAt    atomic.Int64 // when the last marker was set (for the overlay flash)
@@ -998,6 +999,7 @@ func (a *App) bind() {
 	a.bindReplay(b)
 	a.bindLibrary(b)
 	a.bindPreview(b)
+	a.bindEase(b)
 	a.bindRepair(b)
 	a.bindLineMon(b)
 	b("gbMemory", func() winsys.MemStatus { return winsys.Memory() })

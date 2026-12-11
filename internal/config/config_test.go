@@ -32,3 +32,24 @@ func TestStore(t *testing.T) {
 		t.Fatal("broken file should give defaults")
 	}
 }
+
+func TestFirstRunAndMode(t *testing.T) {
+	dir := t.TempDir()
+	// a new user: the guide is shown, the window starts simple
+	fresh := Open(filepath.Join(dir, "new.json"), Defaults(false)).Get()
+	if fresh.Setup != 0 || fresh.UIMode != "simple" || fresh.NavClosed == nil {
+		t.Fatalf("new user: %+v %q %v", fresh.Setup, fresh.UIMode, fresh.NavClosed)
+	}
+	// someone who used the program before: no guide, everything shown
+	old := filepath.Join(dir, "old.json")
+	_ = os.WriteFile(old, []byte(`{"lang":"ar","games":["tarkov.exe"]}`), 0o644)
+	if s := Open(old, Defaults(false)).Get(); s.Setup != 1 || s.UIMode != "advanced" {
+		t.Fatalf("old user: %d %q", s.Setup, s.UIMode)
+	}
+	// a choice made in the guide stays
+	st := Open(filepath.Join(dir, "chosen.json"), Defaults(false))
+	st.Update(func(s *Settings) { s.Setup, s.UIMode = 1, "simple" })
+	if s := Open(filepath.Join(dir, "chosen.json"), Defaults(false)).Get(); s.Setup != 1 || s.UIMode != "simple" {
+		t.Fatalf("kept: %d %q", s.Setup, s.UIMode)
+	}
+}

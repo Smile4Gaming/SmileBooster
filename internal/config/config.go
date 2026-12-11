@@ -132,6 +132,13 @@ type Settings struct {
 	Replay      ReplaySettings `json:"replay"`
 	Notify      bool           `json:"notify"`
 	PawnIOAsked bool           `json:"pawnio_asked"`
+	// The window: "simple" shows the main pages and options, "advanced" all;
+	// the side-menu groups folded shut; 1 once the first-run guide is done or
+	// skipped (people who used the program before it came count as done).
+	UIMode    string   `json:"ui_mode"`
+	NavClosed []string `json:"nav_closed"`
+	Setup     int      `json:"setup"`
+	TipsOff   []string `json:"tips_off"` // home-page tips the user closed
 }
 
 // ColorAdjust is one screen colour setting. Per channel (red, green, blue):
@@ -415,6 +422,12 @@ func Open(path string, defaults Settings) *Store {
 		loaded := defaults
 		if json.Unmarshal(data, &loaded) == nil {
 			st.s = loaded
+			if st.s.Setup == 0 { // used the program before the first-run guide: no guide, everything shown as before
+				st.s.Setup = 1
+				if st.s.UIMode == "" {
+					st.s.UIMode = "advanced"
+				}
+			}
 		}
 	}
 	st.s.normalize()
@@ -433,6 +446,15 @@ func (s *Settings) normalize() {
 	}
 	if s.Lang != "ar" {
 		s.Lang = "en"
+	}
+	if s.UIMode != "advanced" {
+		s.UIMode = "simple"
+	}
+	if s.NavClosed == nil {
+		s.NavClosed = []string{}
+	}
+	if s.TipsOff == nil {
+		s.TipsOff = []string{}
 	}
 	if hotkey.Normalize(s.RecHotkey) == "" {
 		s.RecHotkey = "Ctrl+Alt+R"
