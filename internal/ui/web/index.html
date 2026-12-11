@@ -68,11 +68,11 @@
       <div class="brand-sub">سرّع ألعابك وراقب الحرارة</div>
     </div>
     <button class="lang-btn" id="langBtn" translate="no" onclick="switchLang()"><svg><use href="#i-globe"/></svg><span class="lang-ar">English</span><span class="lang-en">العربية</span></button>
-    <div class="side-tools">
+    <div class="side-tools" id="sideTools">
       <label class="side-search"><svg><use href="#i-search"/></svg><input id="findBox" type="search" placeholder="دوّر بالبرنامج..." autocomplete="off" spellcheck="false" aria-label="دوّر بالبرنامج"></label>
       <button class="bell" id="bellBtn" type="button" aria-label="التنبيهات" title="التنبيهات"><svg><use href="#i-bell"/></svg><i class="bell-n" id="bellN" hidden></i></button>
+      <div class="find-list" id="findList" hidden></div>
     </div>
-    <div class="find-list" id="findList" hidden></div>
     <div class="seg mode-seg" id="modeSeg" role="radiogroup" aria-label="شكل البرنامج"><button data-v="simple" title="الصفحات والخيارات الأساسية بس">بسيط</button><button data-v="advanced" title="كل الصفحات والخيارات">متقدم</button></div>
     <nav class="nav" id="nav">
       <button data-page="home" class="on"><svg><use href="#i-home"/></svg>الرئيسية<span class="dot"></span></button>
