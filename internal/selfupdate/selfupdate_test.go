@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gamebooster/internal/config"
 )
 
 const sample = `{"tag_name":"v2.7.1","html_url":"https://github.com/Smile4Gaming/SmileBooster/releases/tag/v2.7.1","draft":false,"prerelease":false,
@@ -75,7 +77,7 @@ func TestDownloadChecksSum(t *testing.T) {
 
 func TestChangelog(t *testing.T) {
 	list := Changelog()
-	if len(list) < 5 || list[0].Version != "2.8.0" || len(list[0].Items) == 0 {
+	if len(list) < 5 || list[0].Version != config.Version || len(list[0].Items) == 0 {
 		t.Fatalf("built-in changelog: %+v", list)
 	}
 	for _, e := range list {

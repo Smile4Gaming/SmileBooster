@@ -8,7 +8,9 @@ import (
 )
 
 func TestEmptyDirs(t *testing.T) {
-	root := t.TempDir()
+	// The root sits under a folder named Temp, like the test folder on Windows:
+	// only names below the root may decide what stays.
+	root := filepath.Join(t.TempDir(), "Temp", "root")
 	mk := func(p string) { _ = os.MkdirAll(filepath.Join(root, p), 0o755) }
 	mk("OldApp/cache/x")      // empty branch: OldApp listed once
 	mk("Microsoft/Something") // kept

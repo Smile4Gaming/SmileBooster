@@ -1,5 +1,22 @@
 [
  {
+  "version": "2.9.0",
+  "items": [
+   {
+    "ar": "البرنامج صار أخف: لما تسكّر النافذة الصفحة تنام وترجّع أغلب الذاكرة للجهاز، ولما تفتحها ترجع مثل ما كانت.",
+    "en": "Lighter: when you close the window its page goes to sleep and gives most of its memory back, and it comes back as it was when you open it."
+   },
+   {
+    "ar": "في الإعدادات تشوف كم ياخذ البرنامج من الرام والمعالج.",
+    "en": "Settings shows how much RAM and CPU the program itself uses."
+   },
+   {
+    "ar": "قياس السرعة ومراقبة الخط يوقفون لما تطلع من صفحتهم.",
+    "en": "The speed test and the line watch stop when you leave their page."
+   }
+  ]
+ },
+ {
   "version": "2.8.0",
   "items": [
    {

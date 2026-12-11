@@ -20,7 +20,12 @@ type EmptyDir struct {
 var emptyKeep = []string{`\microsoft\`, `\packages\`, `\windowsapps\`, `\temp\`, `\nvidia corporation\`, `\steam\`, `\battlestate games\`,
 	`\battleye\`, `\easyanticheat\`, `\riot`, `\vanguard\`, `\obs-studio\`, `\discord\`, `\elgato\`, `\smilebooster\`, `\microsoft `, `\windows\`}
 
-func keepEmpty(path string) bool {
+// keepEmpty checks only the part of path below root, so a root that itself
+// sits under such a name (a user folder called "Steam", say) still works.
+func keepEmpty(root, path string) bool {
+	if rel, err := filepath.Rel(root, path); err == nil && !strings.HasPrefix(rel, "..") {
+		path = string(os.PathSeparator) + rel
+	}
 	p := strings.ToLower(filepath.ToSlash(path))
 	p = strings.ReplaceAll(p, "/", `\`) + `\`
 	for _, k := range emptyKeep {
@@ -53,6 +58,7 @@ func isEmptyTree(dir string) bool {
 func FindEmptyDirs(roots []string, minAge time.Duration, maxDepth int) []EmptyDir {
 	var out []EmptyDir
 	now := time.Now()
+	var root string
 	var walk func(dir string, depth int)
 	walk = func(dir string, depth int) {
 		entries, err := os.ReadDir(dir)
@@ -67,7 +73,7 @@ func FindEmptyDirs(roots []string, minAge time.Duration, maxDepth int) []EmptyDi
 			if fi, err := os.Lstat(p); err != nil || isReparse(fi) {
 				continue
 			}
-			if keepEmpty(p) {
+			if keepEmpty(root, p) {
 				continue
 			}
 			if isEmptyTree(p) {
@@ -84,6 +90,7 @@ func FindEmptyDirs(roots []string, minAge time.Duration, maxDepth int) []EmptyDi
 	}
 	for _, r := range roots {
 		if r != "" {
+			root = r
 			walk(r, 1)
 		}
 	}
@@ -96,13 +103,13 @@ var ErrNotEmpty = errors.New("the folder is no longer empty")
 
 // RemoveEmptyDir deletes a folder only if it (still) holds no files.
 func RemoveEmptyDir(path string, roots []string) error {
-	inside := false
+	inside := ""
 	for _, r := range roots {
 		if r != "" && strings.HasPrefix(strings.ToLower(filepath.Clean(path)), strings.ToLower(filepath.Clean(r))+string(os.PathSeparator)) {
-			inside = true
+			inside = r
 		}
 	}
-	if !inside || keepEmpty(path) {
+	if inside == "" || keepEmpty(inside, path) {
 		return errors.New("not allowed")
 	}
 	if !isEmptyTree(path) {
