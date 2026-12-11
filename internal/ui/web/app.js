@@ -127,7 +127,7 @@ function go(page) {
   if (page === 'network') loadNet();
   if (page === 'record') loadRec();
   if (page === 'library') loadLib();
-  if ((page === 'record') !== !!S.metersOn) { S.metersOn = page === 'record'; call('gbRecMeters', S.metersOn).catch(() => {}); call('gbRecPreview', S.metersOn).catch(() => {}); }
+  if ((page === 'record') !== !!S.metersOn) { S.metersOn = page === 'record'; call('gbRecMeters', S.metersOn).catch(() => {}); call('gbRecPreview', S.metersOn).catch(() => {}); prevStream(S.metersOn); }
   if (page === 'record') call('gbRecCameras').catch(() => {});
   if (page === 'optimizer') loadOpt();
   if (page === 'guard') loadGuard();
@@ -2243,20 +2243,28 @@ function onCamTest(d) {
   $('recCamMsg').textContent = d.ok ? T('الكاميرا شغّالة ✓ بتطلع على التسجيل.', 'The camera works ✓ It will be on the recording.')
     : T('ما قدرنا نفتح الكاميرا. يمكن برنامج ثاني ماخذها (مثل OBS) — جرّب OBS Virtual Camera.', "Couldn't open the camera. Another program may be using it (like OBS) — try OBS Virtual Camera.");
 }
-// the live preview: each picture is decoded off the page's thread and drawn
-// on a canvas; the next one is asked for only after this one is on screen
+// the live preview: a picture stream from the program that the page shows by
+// itself (like a camera); messages only say what the picture shows
+function prevStream(on) {
+  const img = $('recPrevImg');
+  if (!img) return;
+  const live = /^https?:/.test(location.href);
+  if (on && live && !img.dataset.on) {
+    img.dataset.on = '1';
+    img.onload = () => { img.hidden = false; $('recPrevEmpty').hidden = true; };
+    // the stream can drop (the program restarted it): try again while the page is open
+    img.onerror = () => { delete img.dataset.on; setTimeout(() => { if (S.page === 'record' && !document.hidden) prevStream(true); }, 1000); };
+    img.src = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + 'preview.mjpg?t=' + Date.now();
+  } else if (!on && img.dataset.on) {
+    delete img.dataset.on;
+    img.onload = img.onerror = null;
+    img.removeAttribute('src'); // closes the stream
+    img.hidden = true; $('recPrevEmpty').hidden = false;
+  }
+}
 function onRecPreview(d) {
-  const ack = () => call('gbRecPrevAck').catch(() => {});
-  const cv = $('recPrevCv');
-  if (!cv || !d.img) { ack(); return; }
-  const img = new Image();
-  img.src = d.img;
-  img.decode().then(() => {
-    if (cv.width !== img.naturalWidth || cv.height !== img.naturalHeight) { cv.width = img.naturalWidth; cv.height = img.naturalHeight; S.prevCtx = null; }
-    if (!S.prevCtx) S.prevCtx = cv.getContext('2d', { alpha: false });
-    S.prevCtx.drawImage(img, 0, 0);
-    cv.hidden = false; $('recPrevEmpty').hidden = true;
-  }).catch(() => {}).finally(ack);
+  const img = $('recPrevImg');
+  if (d.img && img) { img.src = d.img; img.hidden = false; $('recPrevEmpty').hidden = true; } // no stream: pictures as messages
   // the camera is drawn into the picture when it could be opened; otherwise a box shows where it goes
   const cam = $('recPrevCam'), busy = d.cam === 'busy';
   cam.hidden = !busy; $('recPrevNote').hidden = !busy;
@@ -2266,7 +2274,7 @@ function onRecPreview(d) {
 }
 // the preview stops while the window is hidden or minimised
 document.addEventListener('visibilitychange', () => {
-  if (S.page === 'record') call('gbRecPreview', !document.hidden).catch(() => {});
+  if (S.page === 'record') { call('gbRecPreview', !document.hidden).catch(() => {}); prevStream(!document.hidden); }
 });
 
 /* ------------------------------------------------------------ library */

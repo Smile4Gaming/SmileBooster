@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"gamebooster/internal/hotkey"
 	"gamebooster/internal/i18n"
+	"gamebooster/internal/pagesrv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -124,6 +125,7 @@ type App struct {
 	replay    *replayState // instant replay
 	preview   recPreview   // picture of the recorded screen
 	notes     notesState   // the notifications centre
+	page      *pagesrv.Server
 	temps     pctools.TempWatch
 	rec       *recorder.Recorder
 	markAt    atomic.Int64 // when the last marker was set (for the overlay flash)
@@ -237,7 +239,12 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 	go a.trayLoop()
 
 	a.bind()
-	a.wv.SetHtml(Page())
+	// the page comes from the program itself (like the studio window), so it
+	// can show the live recording preview as a stream
+	if srv, err := pagesrv.Start(func() []byte { return []byte(Page()) }); err == nil {
+		a.page = srv
+	}
+	a.loadPage()
 	if minimized {
 		a.scheduleSleep(15 * time.Second) // let the page load first
 	}
@@ -354,6 +361,16 @@ func (a *App) shutdown() {
 }
 
 // emit pushes an event to the page (any thread).
+// loadPage (re)loads the window's page: from the program's own address, or
+// handed over directly if that couldn't start.
+func (a *App) loadPage() {
+	if a.page != nil {
+		a.wv.Navigate(a.page.Base())
+		return
+	}
+	a.wv.SetHtml(Page())
+}
+
 func (a *App) emit(name string, payload any) {
 	if a.wv == nil || a.quitting.Load() {
 		return
@@ -621,7 +638,7 @@ func (a *App) bind() {
 		a.store.Update(func(s *config.Settings) { s.Lang = lang })
 		i18n.SetLang(lang)
 		a.wv.Dispatch(func() {
-			a.wv.SetHtml(Page())
+			a.loadPage()
 			a.overlay.Refresh()
 			a.stateMu.Lock()
 			active := a.state.Active

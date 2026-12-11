@@ -63,8 +63,16 @@ func TestPreviewSize(t *testing.T) {
 	}
 }
 
+func TestPreviewRate(t *testing.T) {
+	for fps, want := range map[int]int{24: 30, 30: 30, 60: 60, 120: 60, 144: 60} {
+		if got := PreviewRate(fps); got != want {
+			t.Errorf("%d: %d, want %d", fps, got, want)
+		}
+	}
+}
+
 func TestPreviewArgs(t *testing.T) {
-	a := strings.Join(PreviewArgs(1, 2560, 1440, true, nil), " ")
+	a := strings.Join(PreviewArgs(1, 2560, 1440, 30, true, nil), " ")
 	for _, want := range []string{"ddagrab=output_idx=1:framerate=30:draw_mouse=1:dup_frames=0",
 		"[0:v]hwdownload,format=bgra,scale=960:540:flags=bilinear,format=yuvj420p[v]", "-c:v mjpeg", "-f image2pipe pipe:1"} {
 		if !strings.Contains(a, want) {
@@ -75,8 +83,8 @@ func TestPreviewArgs(t *testing.T) {
 		t.Error("no camera asked")
 	}
 	x, y, w, h := CamRect("br", 25, 960, 540)
-	a = strings.Join(PreviewArgs(0, 2560, 1440, false, &CamIn{Device: "OBS Virtual Camera", X: x, Y: y, W: w, H: h}), " ")
-	for _, want := range []string{"draw_mouse=0:dup_frames=1", "-f dshow -rtbufsize 64M -i video=OBS Virtual Camera",
+	a = strings.Join(PreviewArgs(0, 2560, 1440, 60, false, &CamIn{Device: "OBS Virtual Camera", X: x, Y: y, W: w, H: h}), " ")
+	for _, want := range []string{"framerate=60:draw_mouse=0:dup_frames=1", "-f dshow -rtbufsize 64M -i video=OBS Virtual Camera",
 		"[1:v]scale=240:134:force_original_aspect_ratio=increase,crop=240:134[c]", "[s][c]overlay=702:388:"} {
 		if !strings.Contains(a, want) {
 			t.Errorf("missing %q in %s", want, a)
@@ -92,7 +100,7 @@ func TestPreviewGraph(t *testing.T) {
 		t.Skip("no ffmpeg")
 	}
 	x, y, w, h := CamRect("br", 25, 960, 540)
-	args := PreviewArgs(0, 2560, 1440, true, &CamIn{Device: "x", X: x, Y: y, W: w, H: h})
+	args := PreviewArgs(0, 2560, 1440, 30, true, &CamIn{Device: "x", X: x, Y: y, W: w, H: h})
 	// swap the Windows-only inputs for test patterns (made faster than real
 	// time, so they keep their own clock instead of the wall clock)
 	var out []string

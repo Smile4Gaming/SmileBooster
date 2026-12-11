@@ -94,9 +94,8 @@ type recPreview struct {
 	run      *recorder.Preview
 	runCam   bool      // the running preview has the camera open
 	camHold  time.Time // don't open the camera before this (a recording is taking it)
-	inflight atomic.Bool
+	lastMeta string    // what the page was last told about the picture
 	sentAt   atomic.Int64
-	pending  atomic.Pointer[prevFrame]
 }
 
 // prevFrame is one picture for the page, with what it shows.
@@ -124,31 +123,35 @@ func (a *App) previewReleaseCamera() {
 	}
 }
 
-// previewSend hands a picture to the page, one at a time: the next goes when
-// the page says it has drawn the last one, so nothing piles up.
+// previewSend hands a picture to the page's picture stream, which the page
+// shows by itself; the page is told only when what it shows changes (screen
+// size, camera). Without the stream, pictures go as messages, ten a second.
 func (a *App) previewSend(f *prevFrame) {
 	if !a.visible.Load() || !a.preview.on.Load() {
 		return
 	}
-	now := time.Now().UnixMilli()
-	if a.preview.inflight.Load() && now-a.preview.sentAt.Load() < 1000 {
-		a.preview.pending.Store(f) // newest wins
+	if a.page != nil {
+		a.page.Frame(f.img)
+		meta := fmt.Sprint(f.meta)
+		a.preview.mu.Lock()
+		changed := meta != a.preview.lastMeta
+		a.preview.lastMeta = meta
+		a.preview.mu.Unlock()
+		if changed {
+			a.emit("rec_preview", f.meta)
+		}
 		return
 	}
-	a.preview.inflight.Store(true)
+	now := time.Now().UnixMilli()
+	if now-a.preview.sentAt.Load() < 100 {
+		return
+	}
 	a.preview.sentAt.Store(now)
 	m := map[string]any{"img": "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(f.img)}
 	for k, v := range f.meta {
 		m[k] = v
 	}
 	a.emit("rec_preview", m)
-}
-
-func (a *App) previewAck() {
-	a.preview.inflight.Store(false)
-	if f := a.preview.pending.Swap(nil); f != nil {
-		a.previewSend(f)
-	}
 }
 
 // previewMeta tells the page the screen size and where the camera goes;
@@ -195,7 +198,8 @@ func (a *App) previewLoop(gen uint64) {
 		held := time.Now().Before(a.preview.camHold)
 		a.preview.mu.Unlock()
 		// held is part of it: when the hold ends, the camera is tried again
-		want := fmt.Sprint(m.Output, m.W, m.H, cfg.Cursor, cfg.Cam.Device, cfg.Cam.Pos, cfg.Cam.Size, key, held)
+		fps := recorder.PreviewRate(cfg.FPS)
+		want := fmt.Sprint(m.Output, m.W, m.H, fps, cfg.Cursor, cfg.Cam.Device, cfg.Cam.Pos, cfg.Cam.Size, key, held)
 		if cur != nil && want != sig {
 			stop()
 			fails = 0
@@ -230,7 +234,7 @@ func (a *App) previewLoop(gen uint64) {
 				}
 			}
 			meta := previewMeta(m, cfg, camState, true)
-			p, err := recorder.StartPreview(m.Output, m.W, m.H, cfg.Cursor, cam, func(b []byte) {
+			p, err := recorder.StartPreview(m.Output, m.W, m.H, fps, cfg.Cursor, cam, func(b []byte) {
 				a.previewSend(&prevFrame{img: b, meta: meta})
 			})
 			sig, started, camUsed = want, time.Now(), ""
@@ -273,14 +277,15 @@ func (a *App) bindPreview(b func(string, any)) {
 	recorder.BeforeCamera = a.previewReleaseCamera
 	b("gbRecPreview", func(on bool) {
 		if on && a.preview.on.CompareAndSwap(false, true) {
-			a.preview.inflight.Store(false)
+			a.preview.mu.Lock()
+			a.preview.lastMeta = "" // the page shows it again from the start
+			a.preview.mu.Unlock()
 			go a.previewLoop(a.preview.gen.Add(1))
 		} else if !on {
 			a.preview.on.Store(false)
 			a.preview.gen.Add(1)
 		}
 	})
-	b("gbRecPrevAck", func() { a.previewAck() })
 	b("gbRecCameras", func() {
 		go func() { a.emit("rec_cameras", recorder.Cameras()) }()
 	})

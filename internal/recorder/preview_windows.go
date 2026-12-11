@@ -31,11 +31,11 @@ type Preview struct {
 // StartPreview starts the live preview of a screen; onFrame gets each JPEG
 // picture (from another goroutine). The camera, if any, is in preview
 // coordinates.
-func StartPreview(output, srcW, srcH int, cursor bool, cam *CamIn, onFrame func([]byte)) (*Preview, error) {
+func StartPreview(output, srcW, srcH, fps int, cursor bool, cam *CamIn, onFrame func([]byte)) (*Preview, error) {
 	if !EngineReady() {
 		return nil, ErrNoEngine
 	}
-	cmd := hiddenCmd(FFmpegPath(), PreviewArgs(output, srcW, srcH, cursor, cam)...)
+	cmd := hiddenCmd(FFmpegPath(), PreviewArgs(output, srcW, srcH, fps, cursor, cam)...)
 	cmd.SysProcAttr.CreationFlags |= belowNormalPrio // the game and the recording come first
 	p := &Preview{cmd: cmd, stderr: &tail{}, done: make(chan struct{})}
 	cmd.Stdout = &jpegSplitter{onFrame: onFrame}

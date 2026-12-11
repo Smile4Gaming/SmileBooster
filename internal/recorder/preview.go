@@ -10,8 +10,16 @@ import (
 // webcam laid on top where the recording puts it.
 const (
 	PreviewWidth = 960
-	PreviewFPS   = 30
+	PreviewFPS   = 30 // at least; 60 when the recording is 60 or more
 )
+
+// PreviewRate is the preview's pictures per second for a recording at fps.
+func PreviewRate(fps int) int {
+	if fps >= 60 {
+		return 60
+	}
+	return PreviewFPS
+}
 
 // PreviewSize is the preview picture for a w x h screen: PreviewWidth wide
 // (or the screen's width if smaller), same shape, even numbers.
@@ -25,9 +33,9 @@ func PreviewSize(w, h int) (pw, ph int) {
 }
 
 // PreviewArgs builds the FFmpeg command for the live preview: JPEG pictures,
-// one after another, on standard output. cam (if any) is placed in preview
-// coordinates (see CamRect with the PreviewSize).
-func PreviewArgs(output, srcW, srcH int, cursor bool, cam *CamIn) []string {
+// one after another, on standard output, fps a second at most. cam (if any)
+// is placed in preview coordinates (see CamRect with the PreviewSize).
+func PreviewArgs(output, srcW, srcH, fps int, cursor bool, cam *CamIn) []string {
 	w, h := PreviewSize(srcW, srcH)
 	mouse := "0"
 	if cursor {
@@ -39,9 +47,10 @@ func PreviewArgs(output, srcW, srcH int, cursor bool, cam *CamIn) []string {
 	if cam != nil {
 		dup = "1"
 	}
-	a := []string{"-hide_banner", "-loglevel", "error", "-nostats", "-nostdin",
+	// two threads for the scaling: a 1440p or 4K screen made small 60 times a second
+	a := []string{"-hide_banner", "-loglevel", "error", "-nostats", "-nostdin", "-filter_complex_threads", "2",
 		"-use_wallclock_as_timestamps", "1", "-thread_queue_size", "8", "-f", "lavfi", "-i",
-		fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=%s:dup_frames=%s", output, PreviewFPS, mouse, dup)}
+		fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=%s:dup_frames=%s", output, fps, mouse, dup)}
 	screen := fmt.Sprintf("[0:v]hwdownload,format=bgra,scale=%d:%d:flags=bilinear", w, h)
 	graph := screen + ",format=yuvj420p[v]"
 	if cam != nil {
