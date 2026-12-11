@@ -58,3 +58,24 @@ func (i *ICoreWebView2) GetICoreWebView2_3() *ICoreWebView2_3 {
 func (e *Chromium) GetICoreWebView2_3() *ICoreWebView2_3 {
 	return e.webview.GetICoreWebView2_3()
 }
+
+// TrySuspend asks WebView2 to suspend the page (it must be invisible first).
+func (i *ICoreWebView2_3) TrySuspend(handler *ICoreWebView2TrySuspendCompletedHandler) error {
+	_, _, err := i.vtbl.TrySuspend.Call(
+		uintptr(unsafe.Pointer(i)),
+		uintptr(unsafe.Pointer(handler)),
+	)
+	if err != windows.ERROR_SUCCESS {
+		return err
+	}
+	return nil
+}
+
+// Resume wakes a suspended page.
+func (i *ICoreWebView2_3) Resume() error {
+	_, _, err := i.vtbl.Resume.Call(uintptr(unsafe.Pointer(i)))
+	if err != windows.ERROR_SUCCESS {
+		return err
+	}
+	return nil
+}

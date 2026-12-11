@@ -2,6 +2,8 @@
 
 package pctools
 
+import "context"
+
 import "gamebooster/internal/i18n"
 
 // NetworkCheck is unsupported off Windows.
@@ -19,8 +21,8 @@ func NetBackupInfo() NetBackup { return NetBackup{} }
 func NetLast() NetworkResult { return NetworkResult{} }
 
 // RunSpeedTest runs the speed test (works anywhere) without saving history.
-func RunSpeedTest(progress func(stage string, value float64)) (SpeedResult, []SpeedResult) {
-	return SpeedTest(progress), nil
+func RunSpeedTest(ctx context.Context, progress func(stage string, value float64)) (SpeedResult, []SpeedResult) {
+	return SpeedTestCtx(ctx, progress), nil
 }
 
 // SpeedHistory is empty off Windows.

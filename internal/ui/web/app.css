@@ -829,3 +829,9 @@ html[dir=ltr] .cl-ver[open] summary::before { transform: rotate(90deg); }
 .h-temps b { font-family: var(--display); font-weight: 400; color: var(--text); }
 
 .log .log-err { color: var(--warn); }
+
+/* how much Smile Booster itself uses (Settings) */
+.usage { display: flex; gap: 34px; flex-wrap: wrap; margin: 4px 0 8px; }
+.usage > div { display: flex; flex-direction: column; gap: 2px; }
+.usage .u-val { font: 600 30px/1.15 var(--display); text-shadow: var(--neon-text); direction: ltr; text-align: start; font-variant-numeric: tabular-nums; }
+.usage .u-lbl { color: var(--muted, #b9b9c0); font-size: 13px; }

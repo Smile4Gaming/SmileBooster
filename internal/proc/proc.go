@@ -23,8 +23,9 @@ type Info struct {
 
 // Usage is the memory/CPU footprint of a process.
 type Usage struct {
-	MemBytes uint64
-	CPUTime  int64 // total CPU time in 100ns units
+	MemBytes     uint64 // working set
+	PrivateBytes uint64 // private working set (what Task Manager shows as memory)
+	CPUTime      int64  // total CPU time in 100ns units
 }
 
 // Norm lowercases and trims a process name.

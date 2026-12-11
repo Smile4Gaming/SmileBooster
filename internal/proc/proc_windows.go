@@ -180,6 +180,9 @@ type memCounters struct {
 	QuotaNonPagedPoolUsage     uintptr
 	PagefileUsage              uintptr
 	PeakPagefileUsage          uintptr
+	PrivateUsage               uintptr // PROCESS_MEMORY_COUNTERS_EX
+	PrivateWorkingSetSize      uintptr // PROCESS_MEMORY_COUNTERS_EX2
+	SharedCommitUsage          uint64
 }
 
 // GetUsage returns memory (working set) and total CPU time of a process.
@@ -197,6 +200,18 @@ func GetUsage(pid uint32) (Usage, bool) {
 	mc.Cb = uint32(unsafe.Sizeof(mc))
 	if r, _, _ := w32.K32GetProcessMemInfo.Call(uintptr(h), uintptr(unsafe.Pointer(&mc)), uintptr(mc.Cb)); r != 0 {
 		u.MemBytes = uint64(mc.WorkingSetSize)
+		u.PrivateBytes = uint64(mc.PrivateWorkingSetSize)
+	} else {
+		// older Windows: no private working set, so use the private bytes
+		mc = memCounters{}
+		mc.Cb = uint32(unsafe.Offsetof(mc.PrivateWorkingSetSize))
+		if r, _, _ := w32.K32GetProcessMemInfo.Call(uintptr(h), uintptr(unsafe.Pointer(&mc)), uintptr(mc.Cb)); r != 0 {
+			u.MemBytes = uint64(mc.WorkingSetSize)
+			u.PrivateBytes = uint64(mc.PrivateUsage)
+		}
+	}
+	if u.PrivateBytes == 0 {
+		u.PrivateBytes = u.MemBytes
 	}
 	var c, x, k, us windows.Filetime
 	if windows.GetProcessTimes(h, &c, &x, &k, &us) == nil {

@@ -382,6 +382,27 @@ func (w *webview) Terminate() {
 	_, _, _ = w32.User32PostQuitMessage.Call(0)
 }
 
+// sleeper is a browser that can suspend its page while the window is hidden.
+type sleeper interface {
+	Sleep()
+	Wake()
+}
+
+// Sleep suspends the page (it stops running and frees most of its memory).
+// Call it on the UI thread, after hiding the window.
+func (w *webview) Sleep() {
+	if s, ok := w.browser.(sleeper); ok {
+		s.Sleep()
+	}
+}
+
+// Wake resumes a page put to sleep by Sleep. Call it on the UI thread.
+func (w *webview) Wake() {
+	if s, ok := w.browser.(sleeper); ok {
+		s.Wake()
+	}
+}
+
 func (w *webview) Window() unsafe.Pointer {
 	return unsafe.Pointer(w.hwnd)
 }

@@ -3,6 +3,7 @@
 package pctools
 
 import (
+	"context"
 	"gamebooster/internal/i18n"
 	"gamebooster/internal/winsys"
 	"os"
@@ -95,10 +96,10 @@ func NetLast() NetworkResult {
 func speedHistoryPath() string { return filepath.Join(toolsDir(), "network", "speed-history.json") }
 
 // RunSpeedTest runs a speed test and saves it to the history (last 20 runs).
-func RunSpeedTest(progress func(stage string, value float64)) (SpeedResult, []SpeedResult) {
-	r := SpeedTest(progress)
+func RunSpeedTest(ctx context.Context, progress func(stage string, value float64)) (SpeedResult, []SpeedResult) {
+	r := SpeedTestCtx(ctx, progress)
 	r.When = time.Now().Format("2006-01-02 15:04")
-	if !r.OK {
+	if !r.OK || ctx.Err() != nil {
 		return r, SpeedHistory()
 	}
 	return r, appendSpeedHistory(speedHistoryPath(), r, 20)

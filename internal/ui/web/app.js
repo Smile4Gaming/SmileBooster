@@ -109,11 +109,14 @@ function modal(title, html, okText = T('تمام', 'OK'), danger = false, hideCa
 
 /* ------------------------------------------------------------ navigation */
 function go(page) {
+  // the speed test and the line watch only run while their page is open
+  if (S.page === 'network' && page !== 'network' && (S.netRunning || (S.line && S.line.on))) call('gbNetLeave').catch(() => {});
   S.page = page;
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.page === page));
   document.querySelectorAll('.page').forEach((p) => p.classList.toggle('on', p.id === 'page-' + page));
   $('main').scrollTop = 0;
-  clearInterval(S.procTimer); clearInterval(S.ramTimer);
+  clearInterval(S.procTimer); clearInterval(S.ramTimer); clearInterval(S.usageTimer);
+  if (page === 'settings') { loadUsage(); S.usageTimer = setInterval(loadUsage, 2000); }
   if (page === 'procs') { loadProcs(); S.procTimer = setInterval(loadProcs, 2500); }
   if (page === 'ram') { loadRam(); S.ramTimer = setInterval(loadRam, 2000); }
   if (page === 'clean' && !S.scanned) scanClean();
@@ -135,6 +138,17 @@ function go(page) {
   if (page === 'specs' && !S.healthLoaded) loadHealth();
   if (page === 'updates') enterUpdates();
   if (page === 'log') { const v = $('logView'); v.scrollTop = v.scrollHeight; }
+}
+
+/* ------------------------------------------------------------ usage (Settings) */
+async function loadUsage() {
+  let u;
+  try { u = await call('gbUsage'); } catch (e) { return; }
+  if (!u) return;
+  const mb = (v) => v >= 1024 ? (v / 1024).toFixed(1) + ' ' + T('جيجا', 'GB') : Math.round(v) + ' ' + T('ميغا', 'MB');
+  $('usRam').textContent = mb((u.app_mb || 0) + (u.page_mb || 0));
+  $('usCpu').textContent = (u.cpu || 0).toFixed(1) + '%';
+  $('usParts').textContent = T('البرنامج نفسه: ', 'The program: ') + mb(u.app_mb || 0) + T(' · الواجهة: ', ' · The window: ') + mb(u.page_mb || 0);
 }
 
 /* ------------------------------------------------------------ settings binding */

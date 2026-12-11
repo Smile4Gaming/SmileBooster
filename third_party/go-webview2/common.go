@@ -41,6 +41,11 @@ type WebView interface {
 	// Destroy destroys a webview and closes the native window.
 	Destroy()
 
+	// Sleep suspends the page while the window is hidden; Wake resumes it.
+	// Both must be called on the UI thread.
+	Sleep()
+	Wake()
+
 	// Window returns a native window handle pointer. When using GTK backend the
 	// pointer is GtkWindow pointer, when using Cocoa backend the pointer is
 	// NSWindow pointer, when using Win32 backend the pointer is HWND pointer.

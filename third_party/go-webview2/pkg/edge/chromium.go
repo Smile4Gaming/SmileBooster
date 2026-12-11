@@ -27,6 +27,9 @@ type Chromium struct {
 	webResourceRequested  *iCoreWebView2WebResourceRequestedEventHandler
 	acceleratorKeyPressed *ICoreWebView2AcceleratorKeyPressedEventHandler
 	navigationCompleted   *ICoreWebView2NavigationCompletedEventHandler
+	trySuspendCompleted   *ICoreWebView2TrySuspendCompletedHandler
+	asleep                bool
+	whileAsleep           []string
 
 	environment *ICoreWebView2Environment
 
@@ -136,6 +139,13 @@ func (e *Chromium) Init(script string) {
 }
 
 func (e *Chromium) Eval(script string) {
+	if e.asleep {
+		// held until Wake, so nothing the page waits for is lost
+		if len(e.whileAsleep) < 1000 {
+			e.whileAsleep = append(e.whileAsleep, script)
+		}
+		return
+	}
 	_script, err := windows.UTF16PtrFromString(script)
 	if err != nil {
 		log.Fatal(err)
@@ -358,4 +368,42 @@ func (e *Chromium) Focus() {
 		return
 	}
 	_ = e.controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+}
+
+// TrySuspendCompleted is called when WebView2 has (or hasn't) suspended the page.
+func (e *Chromium) TrySuspendCompleted(errorCode uintptr, isSuccessful bool) uintptr {
+	return 0
+}
+
+// Sleep hides the page and asks WebView2 to suspend it: its scripts stop and
+// it gives back most of its memory until Wake. Call it on the UI thread.
+func (e *Chromium) Sleep() {
+	if e.controller == nil || e.webview == nil || e.asleep {
+		return
+	}
+	_ = e.controller.PutIsVisible(false)
+	if wv3 := e.webview.GetICoreWebView2_3(); wv3 != nil {
+		if e.trySuspendCompleted == nil {
+			e.trySuspendCompleted = newICoreWebView2TrySuspendCompletedHandler(e)
+		}
+		_ = wv3.TrySuspend(e.trySuspendCompleted)
+	}
+	e.asleep = true
+}
+
+// Wake resumes the page and shows it again. Call it on the UI thread.
+func (e *Chromium) Wake() {
+	if e.controller == nil || e.webview == nil || !e.asleep {
+		return
+	}
+	if wv3 := e.webview.GetICoreWebView2_3(); wv3 != nil {
+		_ = wv3.Resume()
+	}
+	_ = e.controller.PutIsVisible(true)
+	e.asleep = false
+	held := e.whileAsleep
+	e.whileAsleep = nil
+	for _, js := range held {
+		e.Eval(js)
+	}
 }

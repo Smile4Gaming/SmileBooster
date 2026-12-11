@@ -101,12 +101,7 @@ func (a *App) bindLineMon(b func(string, any)) {
 	})
 	b("gbLineWatch", func(on bool, minutes int) {
 		if !on {
-			lineMon.mu.Lock()
-			if lineMon.stop != nil && lineMon.on.Load() {
-				close(lineMon.stop)
-				lineMon.stop = nil
-			}
-			lineMon.mu.Unlock()
+			a.lineWatchStop()
 			return
 		}
 		if !lineMon.on.CompareAndSwap(false, true) {
@@ -117,4 +112,14 @@ func (a *App) bindLineMon(b func(string, any)) {
 		lineMon.mu.Unlock()
 		go a.lineWatch(min(max(minutes, 1), 30))
 	})
+}
+
+// lineWatchStop ends a running line watch (its result is still shown).
+func (a *App) lineWatchStop() {
+	lineMon.mu.Lock()
+	if lineMon.stop != nil && lineMon.on.Load() {
+		close(lineMon.stop)
+		lineMon.stop = nil
+	}
+	lineMon.mu.Unlock()
 }

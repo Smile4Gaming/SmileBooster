@@ -13,6 +13,36 @@ permissions:
   contents: read
 
 jobs:
+  # Windows-only code is checked and its tests run on a real Windows machine,
+  # so problems like the Whisper download show up here before a release.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      GOFLAGS: -mod=mod
+      GOPROXY: 'off'
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Vet
+        run: go vet $(go list ./... | grep -v /third_party/)
+
+      - name: Test
+        run: go test ./...
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 340

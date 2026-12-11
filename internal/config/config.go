@@ -15,7 +15,7 @@ import (
 
 const AppName = "SmileBooster"
 const AppTitle = "Smile Booster"
-const Version = "2.8.0"
+const Version = "2.9.0"
 
 // LegacyAppName is the old name (Game Booster 2.0); its settings are moved over once.
 const LegacyAppName = "GameBooster"

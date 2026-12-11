@@ -78,6 +78,11 @@ func SpeedTest(progress func(stage string, value float64)) SpeedResult {
 	return speedTest(context.Background(), speedDefaults, progress)
 }
 
+// SpeedTestCtx is SpeedTest that stops as soon as ctx is cancelled.
+func SpeedTestCtx(ctx context.Context, progress func(stage string, value float64)) SpeedResult {
+	return speedTest(ctx, speedDefaults, progress)
+}
+
 // speedReq builds a request with the headers the speed-test site expects.
 func speedReq(ctx context.Context, method, url string, body io.Reader) *http.Request {
 	req, _ := http.NewRequestWithContext(ctx, method, url, body)

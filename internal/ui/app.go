@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"context"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -107,6 +108,8 @@ type App struct {
 
 	visible   atomic.Bool
 	quitting  atomic.Bool
+	light     lightState
+	speedStop atomic.Pointer[context.CancelFunc]
 	procBusy  atomic.Bool
 	cleanBusy atomic.Bool
 	specsBusy atomic.Bool
@@ -234,6 +237,10 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 
 	a.bind()
 	a.wv.SetHtml(Page())
+	if minimized {
+		a.scheduleSleep(15 * time.Second) // let the page load first
+	}
+	go func() { time.Sleep(45 * time.Second); trimMemory() }()
 
 	config.Log.OnLine(func(line string) { a.emit("log", line) })
 	go func() {
@@ -356,6 +363,10 @@ func (a *App) emit(name string, payload any) {
 	}
 	n, _ := json.Marshal(name)
 	js := "window.gbEvent&&gbEvent(" + string(n) + "," + string(data) + ")"
+	if !a.visible.Load() {
+		a.light.hold(name, js) // handed over when the window opens again
+		return
+	}
 	a.wv.Dispatch(func() { a.wv.Eval(js) })
 }
 
@@ -473,10 +484,15 @@ func (a *App) subclass() {
 }
 
 func (a *App) show() {
+	wasHidden := !a.visible.Swap(true)
+	if wasHidden {
+		a.light.hideGen.Add(1) // cancels a pending sleep
+		a.wv.Dispatch(a.wakeAndFlush)
+	}
 	w32.ShowWindow.Call(a.hwnd, w32.SW_RESTORE)
 	w32.ShowWindow.Call(a.hwnd, w32.SW_SHOW)
 	w32.SetForegroundWindow.Call(a.hwnd)
-	if !a.visible.Swap(true) {
+	if wasHidden {
 		a.emit("state", a.currentState())
 		a.emit("reading", a.hub.Last())
 	}
@@ -485,6 +501,7 @@ func (a *App) show() {
 func (a *App) hide() {
 	w32.ShowWindow.Call(a.hwnd, w32.SW_HIDE)
 	a.visible.Store(false)
+	a.scheduleSleep(sleepAfter)
 }
 
 func (a *App) quit() {
@@ -942,18 +959,33 @@ func (a *App) bind() {
 		if !a.netBusy.CompareAndSwap(false, true) {
 			return
 		}
+		ctx, cancel := context.WithCancel(context.Background())
+		a.speedStop.Store(&cancel)
 		go func() {
 			defer a.netBusy.Store(false)
+			defer cancel()
 			var last time.Time
-			r, hist := pctools.RunSpeedTest(func(stage string, v float64) {
+			r, hist := pctools.RunSpeedTest(ctx, func(stage string, v float64) {
 				if time.Since(last) < 200*time.Millisecond {
 					return
 				}
 				last = time.Now()
 				a.emit("net_speed_progress", map[string]any{"stage": stage, "value": v})
 			})
+			if ctx.Err() != nil {
+				r = pctools.SpeedResult{Err: i18n.T("وقف الاختبار لأنك طلعت من صفحته.")}
+			}
 			a.emit("net_speed", map[string]any{"result": r, "history": hist})
 		}()
+	})
+	// The speed test and the line watch only run while their page is open.
+	b("gbNetLeave", func() {
+		if c := a.speedStop.Swap(nil); c != nil {
+			(*c)()
+		}
+		if lineMon.on.Load() {
+			a.lineWatchStop()
+		}
 	})
 	a.bindRecorder(b)
 	a.bindTools(b)
@@ -970,6 +1002,7 @@ func (a *App) bind() {
 	a.bindLineMon(b)
 	b("gbMemory", func() winsys.MemStatus { return winsys.Memory() })
 	b("gbFreeRAM", func() { go a.freeRAM() })
+	b("gbUsage", func() Usage { return measureUsage() })
 	b("gbOverlay", func(action string) {
 		switch action {
 		case "toggle":
