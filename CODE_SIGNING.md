@@ -6,11 +6,10 @@ runners only. The installer attached to each
 [release](https://github.com/Smile4Gaming/SmileBooster/releases) is
 `SmileBoosterSetup.exe`, and every release lists its SHA-256 so it can be checked.
 
-**Status:** Smile Booster has applied to the SignPath Foundation open source
-program. Once the application is approved, release installers will use:
-Free code signing provided by [SignPath.io](https://about.signpath.io/),
-certificate by [SignPath Foundation](https://signpath.org/).
-Until then, releases are not signed.
+**Status:** releases are not signed yet. Until they are, check the SHA-256
+listed on each release against the file you downloaded. If free code signing
+(for example from the [SignPath Foundation](https://signpath.org/)) is approved
+later, this page will say who signs the installers.
 
 ## What is signed
 
