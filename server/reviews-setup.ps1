@@ -126,3 +126,8 @@ foreach ($i in 1..5) {
 if (-not $ok) { throw "the site on port $port does not answer /api/reviews yet" }
 Write-Host "[ok] the site answers /api/reviews ($($j.count) reviews)"
 Write-Host "     admin key: $Data\admin-key.txt  -  admin page: https://app.smileserver.uk/api/admin"
+# bring the new site (with its reviews section) now instead of tonight
+Start-ScheduledTask -TaskName 'S4G-APP nightly' -ErrorAction SilentlyContinue
+Write-Host '[ok] the site is being refreshed from GitHub now (a minute or two)'
+Write-Host ''
+Write-Host '  Done.' -ForegroundColor Red
