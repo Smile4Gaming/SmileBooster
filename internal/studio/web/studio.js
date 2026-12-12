@@ -775,7 +775,7 @@ function renderTimeline() {
       const mine = S.P.audio.filter((a) => (a.track || 0) === r.tk);
       const L = lanes(mine, (a) => a.start, (a) => a.start + a.len);
       r.h = Math.max(34, L.n * 26 + 8);
-      hh = `<div class="tl-head mu" data-tk="${r.tk}" style="height:${r.h}px"><svg class="tk"><use href="#i-music"/></svg><span class="nm">${esc(r.name)}</span></div>`;
+      hh = `<div class="tl-head mu${flashOn(r.tk) ? ' flash' : ''}" data-tk="${r.tk}" style="height:${r.h}px"><svg class="tk"><use href="#i-music"/></svg><span class="nm">${esc(r.name)}</span></div>`;
       if (!mine.length) html += `<span class="tl-empty">${T('اسحب صوت من «ملفات المشروع» لهني', 'Drag a sound here from “Project files”')}</span>`;
       for (const a of mine) {
         const sel = S.sel && S.sel.kind === 'au' && S.sel.id === a.id ? ' sel' : '';
@@ -783,7 +783,7 @@ function renderTimeline() {
       }
     }
     heads.push(hh);
-    rows.push(`<div class="tl-row${r.kind === 'v' ? ' v' : ''}" data-row="${r.kind}"${r.tk != null ? ` data-tk="${r.tk}"` : ''} style="${r.h ? 'height:' + r.h + 'px' : ''}">${html}</div>`);
+    rows.push(`<div class="tl-row${r.kind === 'v' ? ' v' : ''}${r.tk != null && flashOn(r.tk) ? ' flash' : ''}" data-row="${r.kind}"${r.tk != null ? ` data-tk="${r.tk}"` : ''} style="${r.h ? 'height:' + r.h + 'px' : ''}">${html}</div>`);
   }
   $('tlHeads').innerHTML = heads.join('');
   $('tlRows').innerHTML = rows.join('');
@@ -1061,6 +1061,7 @@ async function addAudio(kind, file, name, len, where = {}) {
   const a = { id: uid('a'), kind, file, name, start, in: 0, len: ln, volume: kind === 'music' ? 35 : 100, fade_in: kind === 'music' ? 1 : 0, fade_out: kind === 'music' ? 2 : 0, track: where.track != null ? where.track : freeTrack(start, ln) };
   commit(() => S.P.audio.push(a));
   select('au', a.id);
+  showTrack(a.track);
 }
 $('railBody').addEventListener('click', (e) => {
   const q = (s) => e.target.closest(s);
@@ -2056,11 +2057,28 @@ function dropInit() {
 }
 
 /* ------------------------------------------------------------ sound tracks */
+// a sound track that was just added lights up for a moment
+const flashOn = (k) => !!S.flashTk && S.flashTk.k === k && Date.now() < S.flashTk.until;
+// scroll the timeline so a sound track can be seen (the timeline is short, new tracks start below it)
+function showTrack(k, flash) {
+  if (flash) {
+    S.flashTk = { k, until: Date.now() + 1600 };
+    renderTimeline();
+    setTimeout(() => { if (S.flashTk && Date.now() >= S.flashTk.until) { S.flashTk = null; document.querySelectorAll('.tl-row.flash, .tl-head.flash').forEach((x) => x.classList.remove('flash')); } }, 1700);
+  }
+  const row = document.querySelector(`.tl-row[data-tk="${k}"]`), sc = $('tlScroll');
+  if (!row) return;
+  const r = row.getBoundingClientRect(), s = sc.getBoundingClientRect();
+  const top = s.top + sc.clientTop + 26, bottom = s.top + sc.clientTop + sc.clientHeight; // under the ruler, above the scroll bar
+  if (r.bottom > bottom) sc.scrollTop += r.bottom - bottom + 4;
+  else if (r.top < top) sc.scrollTop -= top - r.top + 4;
+}
 function addTrack() {
   closeMenus();
   const n = S.P.audio_tracks || 1;
   if (n >= 8) { toast(T('وصلت لأكثر عدد من تراكات الصوت (8).', 'That is the most audio tracks (8).')); return; }
   commit(() => { S.P.audio_tracks = n + 1; });
+  showTrack(n, true);
   toast(T(`انضاف «تراك صوت ${n + 1}». اسحب له أصوات من «ملفات المشروع».`, `“Audio track ${n + 1}” added. Drag sounds onto it from “Project files”.`));
 }
 function delTrack(k) {

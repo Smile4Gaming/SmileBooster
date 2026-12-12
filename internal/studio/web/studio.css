@@ -344,3 +344,5 @@ kbd { font: 11px/1 Tektur, monospace; direction: ltr; padding: 3px 6px; border-r
 .tl-empty { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #4a333a; font-size: 11.5px; white-space: nowrap; pointer-events: none; }
 .tool { transition: box-shadow .3s; }
 .tool.flash { box-shadow: 0 0 0 2px var(--accent-hover), 0 0 18px rgba(255, 43, 63, .35); }
+.tl-row.flash, .tl-head.flash { animation: trk-flash 1.6s ease-out; }
+@keyframes trk-flash { 0%, 45% { background: rgba(106, 169, 255, .24); } 100% { background: transparent; } }
