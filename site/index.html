@@ -27,6 +27,7 @@
 :root[data-theme=light]{color-scheme:light;--bg:#fff;--card:#f6f4f4;--line:#e8e3e3;--ink:#0b0b0c;--mute:#5b5b61;--red:#d0101f;--red2:#b00c19;--redt:#c20f1d;--band:#d0101f}
 @media (prefers-color-scheme:light){:root:not([data-theme]){color-scheme:light;--bg:#fff;--card:#f6f4f4;--line:#e8e3e3;--ink:#0b0b0c;--mute:#5b5b61;--red:#d0101f;--red2:#b00c19;--redt:#c20f1d;--band:#d0101f}}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html{scroll-behavior:smooth;scroll-padding-top:80px}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--text);overflow-x:clip;-webkit-font-smoothing:antialiased;transition:background .25s,color .25s}
 a{color:inherit}
@@ -51,6 +52,7 @@ h2{font-size:clamp(30px,4vw,44px);font-weight:750;letter-spacing:-.01em}
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/></symbol>
   <symbol id="i-temp" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/></symbol>
@@ -89,6 +91,7 @@ h2{font-size:clamp(30px,4vw,44px);font-weight:750;letter-spacing:-.01em}
       <a href="#features" data-t="navFeat">Features</a>
       <a href="#install" data-t="navInst">Install</a>
       <a href="#new" data-t="navNew">What's new</a>
+      <a href="#reviews" data-t="navRev" class="revlink" hidden>Reviews</a>
       <a href="#faq" data-t="navFaq">Questions</a>
     </nav>
     <button class="btn sq" id="themeBtn" type="button" aria-label="Day or night mode"><svg class="ic"><use id="themeIc" href="#i-sun"/></svg></button>
@@ -111,6 +114,10 @@ h2{font-size:clamp(30px,4vw,44px);font-weight:750;letter-spacing:-.01em}
 .dlcount[hidden]{display:none}
 .dlcount b{font:600 26px var(--disp);color:var(--ink);letter-spacing:.02em}
 .dlcount span{color:var(--mute);font-size:13.5px;margin-top:3px}
+.dlcount.rate{text-decoration:none}
+.dlcount.rate b{display:flex;align-items:center;gap:4px}
+.dlcount.rate .star{width:20px;height:20px;fill:var(--redt);stroke:var(--redt)}
+.dlcount.rate:hover span{color:var(--ink)}
 .meta{color:var(--mute);font-size:14.5px}
 .meta b{color:var(--ink);font:600 15px var(--disp)}
 .try{display:inline-flex;align-items:center;gap:14px;margin-top:30px;padding:8px 8px 8px 20px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:15px}
@@ -141,6 +148,7 @@ h2{font-size:clamp(30px,4vw,44px);font-weight:750;letter-spacing:-.01em}
       <div class="dlrow">
         <a class="btn red dl" href="https://github.com/Smile4Gaming/SmileBooster/releases/latest/download/SmileBoosterSetup.exe"><svg class="ic"><use href="#i-dl"/></svg><span data-t="dlBig">Download for Windows</span></a>
         <div class="dlcount" id="dlsWrap" hidden><b id="dls"></b><span id="dlsLbl">downloads</span></div>
+        <a class="dlcount rate" id="rateWrap" href="#reviews" hidden><b><span id="rateAvg"></span><svg class="ic star"><use href="#i-star"/></svg></b><span id="rateLbl"></span></a>
       </div>
       <div class="meta"><span data-t="ver">Version</span> <b id="ver">2.9.0</b> · <span id="size">64 MB</span> · <span data-t="os">Windows 10 and 11</span> · <span data-t="free">Free</span></div>
     </div>
@@ -265,6 +273,90 @@ kbd{font:600 14px var(--text);background:var(--bg);border:1px solid var(--line);
 </section>
 
 <style>
+.revs{border-top:1px solid var(--line)}
+.revs[hidden]{display:none}
+.revh{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.rsum{display:flex;align-items:center;gap:26px;flex-wrap:wrap;margin-top:28px}
+.ravg{font:600 64px/1 var(--disp);letter-spacing:.01em}
+.rstars{position:relative;display:inline-block;line-height:0;white-space:nowrap}
+.rstars .ic{width:22px;height:22px;stroke:none;fill:var(--line)}
+.rstars .on{position:absolute;inset-block:0;inset-inline-start:0;overflow:hidden;white-space:nowrap}
+.rstars .on .ic{fill:var(--redt)}
+.rcount{color:var(--mute);font-size:15px;margin-top:6px}
+.rbars{display:grid;gap:5px;min-width:min(260px,100%)}
+.rbar{display:grid;grid-template-columns:auto 1fr 2.5em;align-items:center;gap:10px;color:var(--mute);font-size:13.5px}
+.rbar i{display:block;height:7px;border-radius:9px;background:var(--line);overflow:hidden}
+.rbar i b{display:block;height:100%;background:var(--redt);border-radius:9px}
+.rbar span:last-child{text-align:end;font-family:var(--disp)}
+.rlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px;margin-top:34px}
+.rv{border:1px solid var(--line);border-radius:16px;padding:18px 20px;background:var(--card)}
+.rv.hide{display:none}
+.rv .who{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.rv b{font-size:16.5px;unicode-bidi:plaintext;overflow-wrap:anywhere}
+.rv time{color:var(--mute);font-size:13px;white-space:nowrap}
+.rv .rstars{margin-top:6px}
+.rv .rstars .ic{width:17px;height:17px}
+.rv p{margin:10px 0 0;color:var(--mute);white-space:pre-line;unicode-bidi:plaintext;overflow-wrap:anywhere}
+.rv.new{border-color:var(--redt)}
+.rempty{margin-top:28px;color:var(--mute)}
+#moreRev{margin-top:22px}
+.rform{position:relative;margin-top:30px;max-width:640px;border:1px solid var(--line);border-radius:18px;padding:22px;background:var(--card)}
+.rform[hidden]{display:none}
+.rform h3{font-size:21px}
+.rform label.f{display:block;font-weight:600;margin:16px 0 6px}
+.rform input[type=text],.rform textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:11px 14px}
+.rform textarea{min-height:120px;resize:vertical}
+.rform input[type=text]:focus,.rform textarea:focus{border-color:var(--red);outline:none}
+.pick{border:0;margin:0;padding:0}
+.pick legend{font-weight:600;margin:16px 0 6px;padding:0}
+.pickrow{position:relative;display:flex;flex-direction:row-reverse;justify-content:flex-end;gap:2px}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.pick label{cursor:pointer;padding:2px;line-height:0}
+.pick .ic{width:34px;height:34px;stroke:var(--mute);fill:none;stroke-width:1.6}
+.pick input:checked~label .ic,.pick label:hover .ic,.pick label:hover~label .ic{fill:var(--redt);stroke:var(--redt)}
+.pick input:focus-visible+label{outline:2px solid var(--red);outline-offset:2px;border-radius:6px}
+.rrow{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:6px;color:var(--mute);font-size:13.5px}
+.rtrap{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.rsend{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:18px}
+.rmsg{font-size:15px}
+.rmsg.err{color:var(--redt)}
+.rnote{color:var(--mute);font-size:13.5px;margin:14px 0 0}
+</style>
+<section class="band revs" id="reviews" hidden>
+  <div class="wrap">
+    <div class="revh">
+      <div><h2 data-t="revH">What people say</h2><p class="lead" data-t="revSub">Reviews from people who use Smile Booster.</p></div>
+      <button class="btn red" id="revOpen" type="button" aria-expanded="false" aria-controls="revForm"><svg class="ic"><use href="#i-star"/></svg><span data-t="revWrite">Write a review</span></button>
+    </div>
+    <div class="rsum" id="revSum"></div>
+    <form class="rform" id="revForm" hidden novalidate>
+      <h3 data-t="revFormH">Your review</h3>
+      <fieldset class="pick" id="revPick">
+        <legend data-t="revStars">How many stars?</legend>
+        <div class="pickrow">
+        <input type="radio" name="stars" id="rs5" value="5"><label for="rs5"><svg class="ic"><use href="#i-star"/></svg><span class="sr" data-t="rs5">5 stars</span></label>
+        <input type="radio" name="stars" id="rs4" value="4"><label for="rs4"><svg class="ic"><use href="#i-star"/></svg><span class="sr" data-t="rs4">4 stars</span></label>
+        <input type="radio" name="stars" id="rs3" value="3"><label for="rs3"><svg class="ic"><use href="#i-star"/></svg><span class="sr" data-t="rs3">3 stars</span></label>
+        <input type="radio" name="stars" id="rs2" value="2"><label for="rs2"><svg class="ic"><use href="#i-star"/></svg><span class="sr" data-t="rs2">2 stars</span></label>
+        <input type="radio" name="stars" id="rs1" value="1"><label for="rs1"><svg class="ic"><use href="#i-star"/></svg><span class="sr" data-t="rs1">1 star</span></label>
+        </div>
+      </fieldset>
+      <label class="f" for="revName" data-t="revName">Your name</label>
+      <input type="text" id="revName" maxlength="40" autocomplete="nickname">
+      <label class="f" for="revText" data-t="revText">What do you think of it?</label>
+      <textarea id="revText" maxlength="500"></textarea>
+      <div class="rrow"><span></span><span id="revLeft" dir="ltr">0 / 500</span></div>
+      <div class="rtrap" aria-hidden="true"><label for="revSite">Website</label><input type="text" id="revSite" tabindex="-1" autocomplete="off"></div>
+      <div class="rsend"><button class="btn red" type="submit" id="revSend" data-t="revSend">Post review</button><span class="rmsg" id="revMsg" role="status" aria-live="polite"></span></div>
+      <p class="rnote" data-t="revNote">Your name and review are shown to everyone. No email and nothing else is kept, and links aren't allowed.</p>
+    </form>
+    <div class="rlist" id="revList"></div>
+    <button class="btn" id="moreRev" type="button" hidden></button>
+  </div>
+</section>
+
+<style>
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .faq{background:var(--card)}
 .qs{margin-top:30px;max-width:860px}
 .qs details{border-top:1px solid var(--line)}
@@ -347,6 +439,10 @@ const AR = {
   ssNote: 'هالرسالة الزرقا تطلع لأن البرنامج للحين مو موقّع. الكود كامل موجود على GitHub، وكل إصدار مكتوب فيه بصمة الملف (SHA-256) عشان تتأكد منه.',
   spNote: 'شلون تنبني الإصدارات وشلون تتأكد منها: <a href="https://github.com/Smile4Gaming/SmileBooster/blob/main/CODE_SIGNING.md">سياسة توقيع البرنامج</a>',
   newH: 'شنو الجديد في', allRel: 'كل الإصدارات على GitHub', showAll: 'شوف الكل', showLess: 'أقل',
+  navRev: 'آراء', revH: 'آراء المستخدمين', revSub: 'شنو يقولون الناس اللي يستخدمون Smile Booster.', revWrite: 'اكتب رأيك',
+  revFormH: 'رأيك', revStars: 'كم نجمة تعطيه؟', rs5: '5 نجوم', rs4: '4 نجوم', rs3: '3 نجوم', rs2: 'نجمتين', rs1: 'نجمة وحدة',
+  revName: 'اسمك', revText: 'شنو رأيك فيه؟', revSend: 'انشر رأيك',
+  revNote: 'اسمك ورأيك ينعرضون بالموقع للكل. ما نحفظ إيميل ولا أي معلومة ثانية، والروابط مو مسموحة.',
   faqH: 'أسئلة',
   q1: 'البرنامج مجاني صدق؟', a1: 'إي. بدون حساب ولا إعلانات ولا فترة تجربة. البرنامج كله مجاني، والكود حقه موجود على GitHub.',
   q2: 'ممكن يتبندني في الألعاب اللي فيها منع غش؟', a2: 'البرنامج ما يدخل داخل الألعاب، وما يقرا ولا يغيّر ذاكرة اللعبة أو ملفاتها. ويصوّر الشاشة بنفس طريقة OBS، فهو آمن مع أنظمة منع الغش مثل BattlEye.',
@@ -432,6 +528,7 @@ let CHG = { version: '2.9.0', items: [
   ['Fixed: the studio window no longer goes white or black when you maximize it.', 'إصلاح: نافذة الاستوديو ما تصير بيضا أو سودا لما تكبّرها.']
 ] };
 
+const RV = { sum: null, all: false, opened: 0, mine: '' }; // the reviews section's state
 let lang = 'en', verNow = '2.9.0', sizeMB = 64, downloads = 0, showAllNew = false;
 const open = new Set([0]);
 const $ = (id) => document.getElementById(id);
@@ -479,7 +576,7 @@ function setLang(l) {
   }
   for (const im of document.querySelectorAll('img[data-shot]')) im.src = `assets/shots/${im.dataset.shot}_${lang}.webp`;
   $('langLbl').textContent = lang === 'ar' ? 'English' : 'العربية';
-  renderList(); renderNew(); renderMeta(); renderTry();
+  renderList(); renderNew(); renderMeta(); renderTry(); renderRev();
   try { localStorage.setItem('s4g-lang', lang); } catch (e) {}
 }
 function isLight() {
@@ -533,6 +630,75 @@ fetch(API).then((r) => r.ok ? r.json() : null).then((j) => {
     }
   });
 }).catch(() => {});
+// Reviews, kept by the site's own server (/api/reviews). If it can't be reached, the section stays hidden.
+const T2 = (ar, en) => (lang === 'ar' ? ar : en);
+const starsHTML = (v) => { const one = '<svg class="ic"><use href="#i-star"/></svg>', five = one.repeat(5); return `<span class="rstars" role="img" aria-label="${T2(`${v} من 5`, `${v} out of 5`)}">${five}<span class="on" style="width:${Math.max(0, Math.min(5, v)) / 5 * 100}%">${five}</span></span>`; };
+const revWord = (n) => lang === 'ar' ? (n === 1 ? 'رأي واحد' : n === 2 ? 'رأيين' : n <= 10 ? `${n} آراء` : `${n} رأي`) : `${n} review${n === 1 ? '' : 's'}`;
+function renderRev() {
+  const s = RV.sum; if (!s) return;
+  $('reviews').hidden = false;
+  for (const a of document.querySelectorAll('.revlink')) a.hidden = false;
+  if (s.count) {
+    $('rateAvg').textContent = s.avg.toFixed(1); $('rateLbl').textContent = revWord(s.count); $('rateWrap').hidden = false;
+    $('rateWrap').setAttribute('aria-label', T2(`التقييم ${s.avg.toFixed(1)} من 5، ${revWord(s.count)}`, `Rated ${s.avg.toFixed(1)} out of 5, ${revWord(s.count)}`));
+    $('revSum').innerHTML = `<div><div class="ravg">${s.avg.toFixed(1)}</div></div><div>${starsHTML(s.avg)}<div class="rcount">${revWord(s.count)}</div></div>
+      <div class="rbars">${[5, 4, 3, 2, 1].map((k) => `<div class="rbar"><span dir="ltr">${k} ★</span><i><b style="width:${s.count ? s.stars[k - 1] / s.count * 100 : 0}%"></b></i><span>${s.stars[k - 1]}</span></div>`).join('')}</div>`;
+  } else {
+    $('rateWrap').hidden = true;
+    $('revSum').innerHTML = `<p class="rempty">${T2('ما فيه آراء للحين. كن أول واحد يكتب رأيه.', 'No reviews yet. Be the first to write one.')}</p>`;
+  }
+  const fmtDay = (t) => new Date(t * 1000).toLocaleDateString(lang === 'ar' ? 'ar-KW-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  $('revList').innerHTML = s.items.map((r, i) => `<article class="rv${!RV.all && i >= 6 ? ' hide' : ''}${r.id === RV.mine ? ' new' : ''}"><div class="who"><b>${esc(r.name)}</b><time datetime="${new Date(r.at * 1000).toISOString()}">${fmtDay(r.at)}</time></div>${starsHTML(r.stars)}<p>${esc(r.text)}</p></article>`).join('');
+  $('moreRev').hidden = s.items.length <= 6;
+  $('moreRev').textContent = RV.all ? T2('أقل', 'Show less') : T2(`شوف كل الآراء (${s.items.length})`, `See all reviews (${s.items.length})`);
+}
+function loadRev() {
+  return fetch('/api/reviews', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((s) => {
+    if (s && Array.isArray(s.items)) { RV.sum = s; renderRev(); }
+  }).catch(() => {});
+}
+$('revOpen').addEventListener('click', () => {
+  const f = $('revForm'), open = f.hidden;
+  f.hidden = !open; $('revOpen').setAttribute('aria-expanded', open);
+  if (open) { RV.opened = Date.now(); const first = f.querySelector('input[name=stars]'); if (first) first.focus(); }
+});
+$('revText').addEventListener('input', () => { $('revLeft').textContent = `${[...$('revText').value].length} / 500`; });
+$('moreRev').addEventListener('click', () => { RV.all = !RV.all; renderRev(); });
+$('revForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const msg = $('revMsg'), say = (t, bad) => { msg.textContent = t; msg.classList.toggle('err', !!bad); };
+  const st = document.querySelector('#revPick input:checked');
+  const name = $('revName').value.trim(), text = $('revText').value.trim();
+  if (!st) return say(T2('اختار عدد النجوم.', 'Pick how many stars.'), 1);
+  if ([...name].length < 2) { $('revName').focus(); return say(T2('اكتب اسمك (حرفين على الأقل).', 'Write your name (at least 2 letters).'), 1); }
+  if ([...text].length < 3) { $('revText').focus(); return say(T2('اكتب رأيك (3 حروف على الأقل).', 'Write your review (at least 3 letters).'), 1); }
+  const ERR = {
+    name: T2('اكتب اسمك (من حرفين لين 40 حرف).', 'Write your name (2 to 40 letters).'),
+    stars: T2('اختار عدد النجوم.', 'Pick how many stars.'),
+    text: T2('رأيك لازم يكون من 3 لين 500 حرف.', 'Your review needs 3 to 500 letters.'),
+    links: T2('الروابط مو مسموحة بالاسم أو الرأي. شيلها وانشر مرة ثانية.', 'Links aren\'t allowed in the name or review. Take them out and post again.'),
+    fast: T2('شوي شوي: تأكد من رأيك واضغط «انشر رأيك» مرة ثانية.', 'Slow down a little: check your review and press Post review again.'),
+    limit: T2('نشرت رأي اليوم. تقدر تكتب رأي ثاني باجر.', 'You already posted a review today. You can post another tomorrow.'),
+    busy: T2('وصلتنا آراء كثيرة اليوم. جرّب باجر.', 'We got a lot of reviews today. Try again tomorrow.'),
+  };
+  $('revSend').disabled = true; say(T2('جاري النشر...', 'Posting...'));
+  fetch('/api/reviews', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, stars: +st.value, text, lang, website: $('revSite').value, ms: RV.opened ? Date.now() - RV.opened : 0 }) })
+    .then((r) => r.json().then((j) => [r.status, j]))
+    .then(([code, j]) => {
+      if (code === 201) {
+        RV.mine = j.id;
+        $('revForm').reset(); $('revLeft').textContent = '0 / 500';
+        say(T2('شكراً! رأيك انضاف.', 'Thanks! Your review is up.'));
+        return loadRev();
+      }
+      say(ERR[j && j.error] || T2('ما قدرنا ننشر رأيك الحين. جرّب بعد شوي.', 'Your review couldn\'t be posted right now. Try again in a little while.'), 1);
+    })
+    .catch(() => say(T2('ما قدرنا ننشر رأيك الحين. جرّب بعد شوي.', 'Your review couldn\'t be posted right now. Try again in a little while.'), 1))
+    .finally(() => { $('revSend').disabled = false; });
+});
+loadRev();
+
 // How many times the installer was downloaded (the site, GitHub and in-app updates all download it from GitHub).
 fetch(ALL).then((r) => r.ok ? r.json() : null).then((list) => {
   if (!Array.isArray(list)) return;

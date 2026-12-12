@@ -37,14 +37,24 @@ below:
 | Connection | When | Can it be turned off |
 |---|---|---|
 | GitHub (`api.github.com`) | Checks for a new Smile Booster version twice a day | Yes, on the Update page |
-| NVIDIA (`nvidia.com`) | Checks for a new graphics driver once a day | Yes, on the Update page |
+| NVIDIA or Intel (`nvidia.com`, `intel.com`) | Checks for a new driver for your graphics card once a day | Yes, on the Update page |
 | Cloudflare speed test | Only when you start the speed test | Runs only when you ask |
 | ipinfo.io | During the network check, to show your internet provider's name | Runs only when you start the check, or in scheduled maintenance if you chose the network check |
 | Ping and DNS tests (your router, public DNS servers, game servers) | During the network check and the line watch | Runs only when you start them, or in scheduled maintenance if you chose the network check |
 | winget (Microsoft) | When you check for app updates | Runs only when you ask, or in scheduled maintenance if you chose app updates |
 | GitHub and Hugging Face | The first time you use captions, to download Whisper and its model | Runs only when you ask |
+| r1ch.net | When you use TwitchTest on the Network page, to download it and check for a newer version | Runs only when you use it |
 
 Settings, logs and reports stay on your PC in `%APPDATA%\SmileBooster`.
+
+### The download site
+
+The site at app.smileserver.uk has no analytics, no ads and no cookies. Your
+browser asks GitHub for the latest version and the download count. If you post
+a review, the name, stars and text you write are shown to everyone. To allow
+one review a day from each visitor, the site keeps a one-way code made from
+your address, never the address itself. Reviews can be hidden or deleted by the
+site's owner.
 
 ## Changes to your system
 

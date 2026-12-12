@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>آراء المستخدمين: الإدارة</title>
+<style>
+:root{--bg:#0b0b0c;--card:#151517;--line:#26262a;--ink:#f4f4f5;--mute:#a1a1aa;--red:#e01426}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",Tahoma,sans-serif}
+main{max-width:860px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:24px;margin:0 0 4px}
+p.lead{color:var(--mute);margin:0 0 22px}
+form.key{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1;min-width:220px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;direction:ltr}
+button{font:inherit;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.red{background:var(--red);border-color:var(--red)}
+button:focus-visible,input:focus-visible{outline:2px solid #ff4b5c;outline-offset:2px}
+.msg{color:#ffb547;margin:12px 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:18px 0}
+.r{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:14px 16px;margin:10px 0}
+.r.off{opacity:.5}
+.r .h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.r b{font-size:17px;unicode-bidi:plaintext}
+.r .st{color:#ffb547;letter-spacing:2px}
+.r .when{color:var(--mute);font-size:13.5px}
+.r .tag{font-size:12.5px;padding:2px 8px;border-radius:999px;background:#2a1f05;color:#ffe7a6}
+.r p{margin:8px 0 12px;white-space:pre-wrap;unicode-bidi:plaintext}
+.r .acts{display:flex;gap:8px}
+</style>
+</head>
+<body>
+<main>
+  <h1>آراء المستخدمين</h1>
+  <p class="lead">من هني تخفي أي رأي ما تبيه يطلع بالموقع، أو تمسحه نهائياً.</p>
+  <form class="key" id="keyForm">
+    <input id="key" type="password" autocomplete="current-password" placeholder="مفتاح الإدارة" aria-label="مفتاح الإدارة">
+    <button class="red" type="submit">ادخل</button>
+  </form>
+  <div class="msg" id="msg" role="status"></div>
+  <div id="list"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let key = '';
+try { key = localStorage.getItem('s4gAdminKey') || ''; } catch {}
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Admin-Key': key, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 403) throw new Error('key');
+  if (!r.ok) throw new Error('server');
+  return r.json();
+}
+async function load() {
+  $('msg').textContent = '';
+  let list;
+  try { list = await api('/api/admin/list'); }
+  catch (e) {
+    $('list').innerHTML = '';
+    $('keyForm').hidden = false;
+    $('msg').textContent = e.message === 'key' ? (key ? 'المفتاح غلط.' : '') : 'ما قدرت أوصل للبرنامج على السيرفر.';
+    return;
+  }
+  $('keyForm').hidden = true;
+  try { localStorage.setItem('s4gAdminKey', key); } catch {}
+  const shown = list.filter((r) => !r.hidden).length;
+  $('list').innerHTML = `<div class="top"><span>${list.length} رأي (${shown} ظاهر)</span><button type="button" id="out">اطلع</button></div>` +
+    (list.length ? list.map((r) => `<div class="r${r.hidden ? ' off' : ''}">
+      <div class="h"><b>${esc(r.name)}</b><span class="st">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</span><span class="when">${new Date(r.at * 1000).toLocaleString('ar-KW-u-nu-latn')}</span>${r.hidden ? '<span class="tag">مخفي</span>' : ''}</div>
+      <p>${esc(r.text)}</p>
+      <div class="acts"><button type="button" data-id="${r.id}" data-hide="${r.hidden ? 0 : 1}">${r.hidden ? 'أظهره' : 'أخفه'}</button><button type="button" data-id="${r.id}" data-del="1">امسحه نهائياً</button></div>
+    </div>`).join('') : '<p>ما فيه آراء للحين.</p>');
+}
+$('keyForm').addEventListener('submit', (e) => { e.preventDefault(); key = $('key').value.trim(); load(); });
+$('list').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'out') { key = ''; try { localStorage.removeItem('s4gAdminKey'); } catch {} load(); return; }
+  if (b.dataset.del && !confirm('تمسح هالرأي نهائياً؟ ما تقدر ترجعه.')) return;
+  try { await api('/api/admin/set', { id: b.dataset.id, hidden: b.dataset.hide === '1', delete: !!b.dataset.del }); }
+  catch { $('msg').textContent = 'ما تم، جرّب مرة ثانية.'; }
+  load();
+});
+load();
+</script>
+</body>
+</html>
