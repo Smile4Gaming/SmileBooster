@@ -1,5 +1,7 @@
 # Builds Smile Booster on every push. A tag like v2.8.1 also signs the
 # installer with SignPath (once it is set up) and makes a draft release.
+# A draft release can also be made by hand: Actions > Build > Run workflow,
+# with "Make a draft release" ticked (its tag is made when it is published).
 name: Build
 
 on:
@@ -8,6 +10,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Make a draft release of the version in config.go
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -89,7 +96,7 @@ jobs:
       # SIGNPATH_API_TOKEN secret and the SIGNPATH_ORGANIZATION_ID variable.
       - name: Sign with SignPath
         id: sign
-        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: (startsWith(github.ref, 'refs/tags/v') || inputs.release) && vars.SIGNPATH_ORGANIZATION_ID != ''
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -102,11 +109,17 @@ jobs:
           output-artifact-directory: signed
 
       - name: Make the draft release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ver="${GITHUB_REF_NAME#v}"
+          ver=$(sed -n 's/^const Version = "\(.*\)"/\1/p' internal/config/config.go)
+          tag="v$ver"
+          # publishing a draft made by hand adds its tag, which runs this again
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag is already there."
+            exit 0
+          fi
           mkdir -p out
           if [ -f signed/SmileBoosterSetup.exe ]; then
             cp signed/SmileBoosterSetup.exe out/
@@ -115,5 +128,10 @@ jobs:
             cp dist/SmileBoosterSetup.exe out/
             python3 .github/scripts/release_notes.py "$ver" out/SmileBoosterSetup.exe > out/notes.md
           fi
-          gh release create "$GITHUB_REF_NAME" out/SmileBoosterSetup.exe \
-            --draft --verify-tag --title "Smile Booster $ver" --notes-file out/notes.md
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            gh release create "$tag" out/SmileBoosterSetup.exe \
+              --draft --verify-tag --title "Smile Booster $ver" --notes-file out/notes.md
+          else
+            gh release create "$tag" out/SmileBoosterSetup.exe \
+              --draft --target "$GITHUB_SHA" --title "Smile Booster $ver" --notes-file out/notes.md
+          fi
