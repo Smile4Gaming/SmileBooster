@@ -83,8 +83,8 @@
     "en": "New shortcuts: I and O for a range, M for markers, + and − to zoom, Ctrl+I for files, Ctrl+E to save the video, F1 for all shortcuts, plus copy, paste and duplicate."
    },
    {
-    "ar": "إصلاح: نافذة الاستوديو ما تصير بيضا لما تكبّرها.",
-    "en": "Fixed: the studio window no longer turns white when you maximize it."
+    "ar": "إصلاح: نافذة الاستوديو ما تصير بيضا أو سودا لما تكبّرها.",
+    "en": "Fixed: the studio window no longer goes white or black when you maximize it."
    }
   ]
  },
