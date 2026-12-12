@@ -27,6 +27,7 @@ type Chromium struct {
 	webResourceRequested  *iCoreWebView2WebResourceRequestedEventHandler
 	acceleratorKeyPressed *ICoreWebView2AcceleratorKeyPressedEventHandler
 	navigationCompleted   *ICoreWebView2NavigationCompletedEventHandler
+	processFailed         *ICoreWebView2ProcessFailedEventHandler
 	trySuspendCompleted   *ICoreWebView2TrySuspendCompletedHandler
 	asleep                bool
 	whileAsleep           []string
@@ -44,7 +45,9 @@ type Chromium struct {
 	MessageCallback              func(string)
 	WebResourceRequestedCallback func(request *ICoreWebView2WebResourceRequest, args *ICoreWebView2WebResourceRequestedEventArgs)
 	NavigationCompletedCallback  func(sender *ICoreWebView2, args *ICoreWebView2NavigationCompletedEventArgs)
-	AcceleratorKeyCallback       func(uint) bool
+	// ProcessFailedCallback is told when a WebView2 process fails (its kind).
+	ProcessFailedCallback  func(kind int)
+	AcceleratorKeyCallback func(uint) bool
 }
 
 func NewChromium() *Chromium {
@@ -67,6 +70,7 @@ func NewChromium() *Chromium {
 	e.webResourceRequested = newICoreWebView2WebResourceRequestedEventHandler(e)
 	e.acceleratorKeyPressed = newICoreWebView2AcceleratorKeyPressedEventHandler(e)
 	e.navigationCompleted = newICoreWebView2NavigationCompletedEventHandler(e)
+	e.processFailed = newICoreWebView2ProcessFailedEventHandler(e)
 	e.permissions = make(map[CoreWebView2PermissionKind]CoreWebView2PermissionState)
 
 	return e
@@ -230,6 +234,16 @@ func (e *Chromium) CreateCoreWebView2ControllerCompleted(res uintptr, controller
 	)
 
 	_ = e.controller.AddAcceleratorKeyPressed(e.acceleratorKeyPressed, &token)
+	_, _, _ = e.webview.vtbl.AddProcessFailed.Call(
+		uintptr(unsafe.Pointer(e.webview)),
+		uintptr(unsafe.Pointer(e.processFailed)),
+		uintptr(unsafe.Pointer(&token)),
+	)
+	// before the page paints (and while a resize waits for it) the view shows
+	// this colour: dark like the program, not a white flash
+	if c2 := controller.GetICoreWebView2Controller2(); c2 != nil {
+		_ = c2.PutDefaultBackgroundColor(COREWEBVIEW2_COLOR{A: 255, R: 5, G: 1, B: 2})
+	}
 
 	atomic.StoreUintptr(&e.inited, 1)
 
@@ -342,6 +356,22 @@ func (e *Chromium) GetController() *ICoreWebView2Controller {
 func boolToInt(input bool) int {
 	if input {
 		return 1
+	}
+	return 0
+}
+
+// ProcessFailed reloads the page when its process ended or stopped
+// answering (a blank or frozen window otherwise stays that way). The
+// graphics process comes back by itself.
+func (e *Chromium) ProcessFailed(sender *ICoreWebView2, args *ICoreWebView2ProcessFailedEventArgs) uintptr {
+	switch args.Kind() {
+	case ProcessFailedRenderExited, ProcessFailedRenderUnresponsive, ProcessFailedFrameRenderExited:
+		e.asleep = false
+		e.whileAsleep = nil
+		_, _, _ = sender.vtbl.Reload.Call(uintptr(unsafe.Pointer(sender)))
+	}
+	if e.ProcessFailedCallback != nil {
+		e.ProcessFailedCallback(args.Kind())
 	}
 	return 0
 }

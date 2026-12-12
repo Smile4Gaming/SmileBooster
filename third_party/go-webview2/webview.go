@@ -230,6 +230,9 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 			return r
 		case w32.WMSize:
 			w.browser.Resize()
+			// maximising also moves the window: tell the view, or it can be
+			// drawn at its old place until something moves it
+			_ = w.browser.NotifyParentWindowPositionChanged()
 		case w32.WMActivate:
 			if wp == w32.WAInactive {
 				break
@@ -289,6 +292,7 @@ func (w *webview) CreateWithOptions(opts WindowOptions) bool {
 		HIcon:         windows.Handle(icon),
 		HIconSm:       windows.Handle(icon),
 		LpfnWndProc:   windows.NewCallback(wndproc),
+		HbrBackground: blackBrush(), // no garbage where the view hasn't drawn yet
 	}
 	_, _, _ = w32.User32RegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 
@@ -500,4 +504,11 @@ func (w *webview) Bind(name string, f interface{}) error {
 	})()`)
 
 	return nil
+}
+
+var procGetStockObject = windows.NewLazySystemDLL("gdi32.dll").NewProc("GetStockObject")
+
+func blackBrush() windows.Handle {
+	h, _, _ := procGetStockObject.Call(4) // BLACK_BRUSH
+	return windows.Handle(h)
 }

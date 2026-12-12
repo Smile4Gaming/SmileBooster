@@ -111,6 +111,68 @@ func PickSaveFile(title, desc, pattern, ext, dir, name string) (string, bool) {
 	return syscall.UTF16ToString(buf), true
 }
 
+// PickOpenFiles shows the "open file" dialog where several files can be
+// chosen at once, starting in dir.
+func PickOpenFiles(title, desc, pattern, dir string) ([]string, bool) {
+	var filt []uint16
+	add := func(s string) {
+		u, _ := windows.UTF16FromString(s)
+		filt = append(filt, u...)
+	}
+	add(desc)
+	add(pattern)
+	filt = append(filt, 0)
+	buf := make([]uint16, 64<<10)
+	var ofn openFileNameW
+	ofn.lStructSize = uint32(unsafe.Sizeof(ofn))
+	ofn.lpstrFilter = &filt[0]
+	ofn.lpstrFile = &buf[0]
+	ofn.nMaxFile = uint32(len(buf))
+	if t, err := windows.UTF16PtrFromString(title); err == nil {
+		ofn.lpstrTitle = t
+	}
+	if d, err := windows.UTF16PtrFromString(dir); err == nil && dir != "" {
+		ofn.lpstrInitialDir = d
+	}
+	const (
+		ofnAllowMultiSelect = 0x00000200
+		ofnFileMustExist    = 0x00001000
+		ofnPathMustExist    = 0x00000800
+		ofnNoChangeDir      = 0x00000008
+		ofnExplorer         = 0x00080000
+	)
+	ofn.flags = ofnAllowMultiSelect | ofnFileMustExist | ofnPathMustExist | ofnNoChangeDir | ofnExplorer
+	if r, _, _ := procGetOpenFileNameW.Call(uintptr(unsafe.Pointer(&ofn))); r == 0 {
+		return nil, false
+	}
+	return splitMulti(buf), true
+}
+
+// splitMulti reads the dialog's answer: one full path, or a folder followed
+// by file names, each ending in a zero, the list in two.
+func splitMulti(buf []uint16) []string {
+	var parts []string
+	start := 0
+	for i := 0; i < len(buf); i++ {
+		if buf[i] != 0 {
+			continue
+		}
+		if i == start {
+			break
+		}
+		parts = append(parts, syscall.UTF16ToString(buf[start:i]))
+		start = i + 1
+	}
+	if len(parts) <= 1 {
+		return parts
+	}
+	out := make([]string, 0, len(parts)-1)
+	for _, f := range parts[1:] {
+		out = append(out, parts[0]+`\`+f)
+	}
+	return out
+}
+
 // PickOpenFileIn is PickOpenFile starting in dir.
 func PickOpenFileIn(title, desc, pattern, dir string) (string, bool) {
 	// filter is a double-null-terminated UTF-16 string: desc \0 pattern \0 \0

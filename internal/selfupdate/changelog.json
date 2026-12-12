@@ -63,12 +63,28 @@
     "en": "Old versions: a copy of your editing is kept on every save and every ten minutes, and you can bring any of them back."
    },
    {
-    "ar": "مكسر ثابت تحت فيه صوت كل التراكات والموسيقى والمؤثرات، مع كتم وسولو ومؤشر للصوت وهو يشتغل.",
-    "en": "A fixed mixer with every track, the music and the effects, with mute, solo and live level meters."
+    "ar": "مكسر ثابت تحت فيه صوت كل التراكات والموسيقى والمؤثرات، مع كتم وسولو ومؤشر للصوت وهو يشتغل، وتقدر تكتب رقم الصوت بنفسك.",
+    "en": "A fixed mixer at the bottom with every track, the music and the effects, with mute, solo and a live level meter, and you can type the volume yourself."
    },
    {
-    "ar": "شريط اختصارات فوق، واختصارات جديدة: I و O للمنطقة، M للعلامات، + و − للتكبير، ونسخ ولصق وتكرار.",
-    "en": "A shortcuts bar at the top, and new shortcuts: I and O for a range, M for markers, + and − to zoom, and copy, paste and duplicate."
+    "ar": "الاستوديو صار مثل برامج المونتاج: قائمة فوق (ملف، تعديل، عرض، إدراج، أدوات، مساعدة) وجنب كل أمر اختصاره، وشريط أدوات تحتها.",
+    "en": "The studio now works like a desktop editor: a menu at the top (File, Edit, View, Insert, Tools, Help) with each command's shortcut, and a tools bar under it."
+   },
+   {
+    "ar": "«ملفات المشروع»: ضيف صورك وأصواتك (Ctrl+I أو اسحبها من جهازك) واسحبها للخط الزمني بالمكان اللي تبيه.",
+    "en": "“Project files”: add your pictures and sounds (Ctrl+I or drag them from your PC) and drag them onto the timeline where you want them."
+   },
+   {
+    "ar": "تراكات صوت: الزر اليمين على الخط الزمني أو Ctrl+Q يضيف تراك صوت جديد، وتنقل الأصوات بينها بالسحب.",
+    "en": "Audio tracks: right-click the timeline or press Ctrl+Q to add one, and drag sounds between them."
+   },
+   {
+    "ar": "اختصارات جديدة: I و O للمنطقة، M للعلامات، + و − للتكبير، Ctrl+I للملفات، Ctrl+E لحفظ الفيديو، F1 لكل الاختصارات، ونسخ ولصق وتكرار.",
+    "en": "New shortcuts: I and O for a range, M for markers, + and − to zoom, Ctrl+I for files, Ctrl+E to save the video, F1 for all shortcuts, plus copy, paste and duplicate."
+   },
+   {
+    "ar": "إصلاح: نافذة الاستوديو ما تصير بيضا لما تكبّرها.",
+    "en": "Fixed: the studio window no longer turns white when you maximize it."
    }
   ]
  },

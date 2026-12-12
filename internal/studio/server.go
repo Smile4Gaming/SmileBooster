@@ -3,6 +3,7 @@ package studio
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -27,6 +28,9 @@ type Server struct {
 	Page  func() []byte                   // the studio page
 	UpDir func(job string) string         // where a job's uploads go ("" = refused)
 	Frame func(t float64) (string, error) // a full-size picture of the clip at t (JPEG file)
+	// Media keeps a file dropped on the studio (name and contents) and says
+	// what it became (file, url, name, kind).
+	Media func(name string, body io.Reader) (map[string]any, error)
 }
 
 var safeName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,80}$`)
@@ -115,6 +119,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	case rest == "media" && r.Method == http.MethodPut && s.Media != nil:
+		// a file dropped on the studio from Explorer, sent by the page
+		res, err := s.Media(r.URL.Query().Get("name"), http.MaxBytesReader(w, r.Body, 512<<20))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusUnsupportedMediaType)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(res)
 	case rest == "frame" && r.Method == http.MethodGet && s.Frame != nil:
 		t, _ := strconv.ParseFloat(r.URL.Query().Get("t"), 64)
 		path, err := s.Frame(t)

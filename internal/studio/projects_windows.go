@@ -117,7 +117,4 @@ func (a *app) bindProjects(b func(string, any)) {
 		a.mu.Unlock()
 		return map[string]any{"project": p}
 	})
-	b("stKeysBar", func(on bool) {
-		a.store.Update(func(s *config.Settings) { s.StudioKeysOff = !on })
-	})
 }

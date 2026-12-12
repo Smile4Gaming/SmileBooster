@@ -38,6 +38,9 @@ type Project struct {
 	Music   *Bus      `json:"music,omitempty"`
 	SFX     *Bus      `json:"sfx,omitempty"`
 	Markers []float64 `json:"markers,omitempty"`
+	// sound tracks for placed sounds (at least one), and the project's files
+	AudioTracks int         `json:"audio_tracks"`
+	Media       []MediaItem `json:"media,omitempty"`
 }
 
 // Bus is one mixer channel for a kind of placed sound.
@@ -120,7 +123,34 @@ type AudioClip struct {
 	Volume  int     `json:"volume"`
 	FadeIn  float64 `json:"fade_in"`
 	FadeOut float64 `json:"fade_out"`
+	Track   int     `json:"track"` // which sound track (row) it sits on
 }
+
+// MediaItem is a file brought into the project ("project media"), ready to
+// be put on the timeline.
+type MediaItem struct {
+	ID   string  `json:"id"`
+	Kind string  `json:"kind"` // image | audio
+	File string  `json:"file"`
+	Name string  `json:"name"`
+	Len  float64 `json:"len,omitempty"` // seconds, for sounds
+}
+
+// MediaKind tells a file's kind by its extension: image, audio, video or "".
+func MediaKind(name string) string {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".png", ".gif", ".jpg", ".jpeg", ".webp":
+		return "image"
+	case ".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac", ".opus":
+		return "audio"
+	case ".mp4", ".mkv", ".mov", ".webm", ".avi", ".wmv", ".flv", ".m4v", ".ts":
+		return "video"
+	}
+	return ""
+}
+
+// MaxAudioTracks is the most sound tracks a project can have.
+const MaxAudioTracks = 8
 
 // Zoom follows the mouse inside the chosen areas.
 type Zoom struct {
@@ -310,6 +340,21 @@ func (p *Project) Normalize() {
 		}
 	}
 	p.Audio = aus
+	p.AudioTracks = int(clamp(float64(p.AudioTracks), 1, MaxAudioTracks))
+	for i := range p.Audio {
+		p.Audio[i].Track = int(clamp(float64(p.Audio[i].Track), 0, float64(p.AudioTracks-1)))
+	}
+	var media []MediaItem
+	seenMedia := map[string]bool{}
+	for _, m := range p.Media {
+		key := strings.ToLower(m.File)
+		if m.File == "" || seenMedia[key] || (m.Kind != "image" && m.Kind != "audio") || len(media) >= 200 {
+			continue
+		}
+		seenMedia[key] = true
+		media = append(media, m)
+	}
+	p.Media = media
 	for _, b := range []**Bus{&p.Music, &p.SFX} {
 		if *b == nil {
 			*b = &Bus{Volume: 100}

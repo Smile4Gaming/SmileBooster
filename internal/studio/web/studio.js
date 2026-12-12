@@ -87,7 +87,7 @@ const S = {
   sel: null, undo: [], redo: [], px: 60,
   media: { audio: {}, strip: '', stripCount: 0 }, waves: {},
   sfx: null, music: null, zoomParts: [], cuts: null, cursor: false,
-  rail: 'text', stickerCat: 'words', modalClose: null, rectMode: '',
+  rail: 'media', stickerCat: 'words', modalClose: null, rectMode: '', binKind: 'all', binDrag: null, mixerOff: false, menuOwner: '', menuActs: {},
   solo: new Set(), markIn: null, markOut: null, copied: null, projPath: '',
 };
 
@@ -134,6 +134,8 @@ function normalize() {
   P.overlays = P.overlays.filter((o) => o.end - o.start >= 0.1);
   P.audio.forEach((a) => { a.start = Math.max(0, a.start); a.len = Math.min(a.len, od - a.start); });
   P.audio = P.audio.filter((a) => a.len >= 0.05);
+  P.audio_tracks = clamp(Math.round(P.audio_tracks || 1), 1, 8);
+  P.audio.forEach((a) => { a.track = clamp(Math.round(a.track || 0), 0, P.audio_tracks - 1); });
   if (P.captions && P.captions.lines) P.captions.lines = P.captions.lines.filter((c) => c.to > c.from && c.from < od);
 }
 function cutOut(cuts) {
@@ -169,7 +171,7 @@ function commit(fn) {
 }
 function undo() { if (!S.undo.length) return; S.redo.push(JSON.stringify(S.P)); S.P = JSON.parse(S.undo.pop()); afterHistory(); }
 function redo() { if (!S.redo.length) return; S.undo.push(JSON.stringify(S.P)); S.P = JSON.parse(S.redo.pop()); afterHistory(); }
-function afterHistory() { normalize(); saveSoon(); refreshZoom(); S.sel = null; renderAll(); }
+function afterHistory() { projDefaults(); normalize(); saveSoon(); refreshZoom(); S.sel = null; renderAll(); ensureUrls().then(() => { renderAll(); if (S.rail === 'media') renderRail(); }); }
 
 /* ------------------------------------------------------------ preview engine */
 const V = { vids: [], ctx: null, actx: null, tracks: {}, clips: {}, duckGain: 1, raf: 0, frameReq: 0 };
@@ -713,7 +715,7 @@ const ROWS = () => {
   S.P.tracks.forEach((t, k) => rows.push({ id: 'a' + k, kind: 'a', k, name: t.title }));
   rows.push({ id: 'ov', kind: 'ov', name: T('نصوص وملصقات', 'Text & stickers') });
   if (S.P.captions && (S.P.captions.lines || []).length) rows.push({ id: 'cap', kind: 'cap', name: T('الترجمة', 'Captions') });
-  rows.push({ id: 'mu', kind: 'mu', name: T('موسيقى ومؤثرات', 'Music & effects') });
+  for (let k = 0; k < (S.P.audio_tracks || 1); k++) rows.push({ id: 'mu' + k, kind: 'mu', tk: k, name: T(`تراك صوت ${k + 1}`, `Audio track ${k + 1}`) });
   return rows;
 };
 function lanes(items, a, b) { // stack overlapping items
@@ -770,16 +772,18 @@ function renderTimeline() {
         html += `<div class="blk capb${sel}" data-cap="${i}" style="left:${c.from * S.px}px;width:${(c.to - c.from) * S.px}px">${esc(c.text)}</div>`;
       });
     } else {
-      const L = lanes(S.P.audio, (a) => a.start, (a) => a.start + a.len);
+      const mine = S.P.audio.filter((a) => (a.track || 0) === r.tk);
+      const L = lanes(mine, (a) => a.start, (a) => a.start + a.len);
       r.h = Math.max(34, L.n * 26 + 8);
-      hh = `<div class="tl-head" style="height:${r.h}px"><span class="nm">${esc(r.name)}</span></div>`;
-      for (const a of S.P.audio) {
+      hh = `<div class="tl-head mu" data-tk="${r.tk}" style="height:${r.h}px"><svg class="tk"><use href="#i-music"/></svg><span class="nm">${esc(r.name)}</span></div>`;
+      if (!mine.length) html += `<span class="tl-empty">${T('اسحب صوت من «ملفات المشروع» لهني', 'Drag a sound here from “Project files”')}</span>`;
+      for (const a of mine) {
         const sel = S.sel && S.sel.kind === 'au' && S.sel.id === a.id ? ' sel' : '';
         html += `<div class="blk mus${a.kind === 'sfx' ? ' sfx' : ''}${sel}" data-au="${a.id}" style="left:${a.start * S.px}px;width:${a.len * S.px}px;top:${4 + L.lane[a.id] * 26}px;height:24px;bottom:auto">${esc(a.name)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
       }
     }
     heads.push(hh);
-    rows.push(`<div class="tl-row${r.kind === 'v' ? ' v' : ''}" data-row="${r.kind}" style="${r.h ? 'height:' + r.h + 'px' : ''}">${html}</div>`);
+    rows.push(`<div class="tl-row${r.kind === 'v' ? ' v' : ''}" data-row="${r.kind}"${r.tk != null ? ` data-tk="${r.tk}"` : ''} style="${r.h ? 'height:' + r.h + 'px' : ''}">${html}</div>`);
   }
   $('tlHeads').innerHTML = heads.join('');
   $('tlRows').innerHTML = rows.join('');
@@ -900,6 +904,7 @@ $('tlScroll').addEventListener('pointerdown', (ev) => {
     else {
       if (edge === 'l') it.in = Math.max(0, in0 + (a - a0));
       it.start = a; it.len = b - a;
+      if (!edge) { const under = document.elementFromPoint(e.clientX, e.clientY), row = under && under.closest('.tl-row[data-tk]'); if (row) it.track = +row.dataset.tk; }
     }
     changed = true; renderTimeline(); requestDraw();
   };
@@ -961,7 +966,8 @@ function setRail(tab) {
 $('railTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setRail(b.dataset.tab); });
 function renderRail() {
   const body = $('railBody');
-  if (S.rail === 'text') {
+  if (S.rail === 'media') renderBin(body);
+  else if (S.rail === 'text') {
     body.innerHTML = `<h4>${T('اضغط على شكل عشان تضيف نص عند المؤشر', 'Click a look to add text at the playhead')}</h4>` +
       TEMPLATES.map((t) => `<div class="tpl" data-tpl="${t.id}"><canvas data-prev="${t.id}" width="250" height="56"></canvas></div>`).join('');
     TEMPLATES.forEach((t) => {
@@ -976,7 +982,7 @@ function renderRail() {
     body.innerHTML = `<div class="chips">${cats.map(([id, ar, en]) => `<button class="chip${S.stickerCat === id ? ' on' : ''}" data-cat="${id}">${T(ar, en)}</button>`).join('')}</div>` +
       `<div class="tiles${S.stickerCat === 'emoji' ? ' emo' : ''}">${list.map((s) => s.emoji ? `<button class="tile emo" data-st="${s.id}" title="${esc(s.name)}">${s.emoji}</button>`
         : `<button class="tile" data-st="${s.id}" title="${esc(s.name)}"><img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(s.svg)}"></button>`).join('')}</div>` +
-      `<h4>${T('صورك', 'Your pictures')}</h4><button class="btn small" onclick="importImage()"><svg><use href="#i-photo"/></svg>${T('أضف صورة أو GIF', 'Add a picture or GIF')}</button>`;
+      `<h4>${T('صورك', 'Your pictures')}</h4><button class="btn small" onclick="importImage()"><svg><use href="#i-photo"/></svg>${T('أضف صورة أو GIF', 'Add a picture or GIF')}</button><div class="foot" style="margin-top:6px">${T('الصور اللي تضيفها تنحفظ بـ«ملفات المشروع» بعد.', 'Pictures you add are kept in “Project files” too.')}</div>`;
   } else if (S.rail === 'audio') renderAudioRail(body);
   else if (S.rail === 'trans') renderTransRail(body);
   else renderTools(body);
@@ -1006,6 +1012,7 @@ function importImage() {
   call('stImport', 'image').then((r) => {
     if (!r || !r.ok) return;
     S.urls[r.file] = r.url;
+    binKeep([{ file: r.file, url: r.url, name: r.name, kind: 'image' }]);
     const [a, b] = placeTime(3);
     const o = { id: uid('o'), kind: 'image', src: r.file, start: a, end: b, x: 0.5, y: 0.5, w: 0.3, rot: 0, in: 'fade', out: 'fade' };
     commit(() => S.P.overlays.push(o)); select('ov', o.id);
@@ -1040,11 +1047,18 @@ function setMusicUrls() { for (const m of Object.values(S.music || {})) for (con
 function audioLen(url) {
   return new Promise((res) => { const a = new Audio(); a.preload = 'metadata'; a.onloadedmetadata = () => res(a.duration || 0); a.onerror = () => res(0); a.src = url; });
 }
-async function addAudio(kind, file, name, len) {
+// the first sound track with room at this time
+function freeTrack(a, len) {
+  for (let k = 0; k < (S.P.audio_tracks || 1); k++) if (!S.P.audio.some((x) => (x.track || 0) === k && x.start < a + len - 0.01 && x.start + x.len > a + 0.01)) return k;
+  return 0;
+}
+async function addAudio(kind, file, name, len, where = {}) {
   const od = outDur();
   if (!len) len = await audioLen(S.urls[file]);
-  const start = kind === 'music' && !S.P.audio.some((a) => a.kind === 'music') && S.t < 1 ? 0 : clamp(S.t, 0, Math.max(0, od - 0.1));
-  const a = { id: uid('a'), kind, file, name, start, in: 0, len: Math.min(len || 5, od - start), volume: kind === 'music' ? 35 : 100, fade_in: kind === 'music' ? 1 : 0, fade_out: kind === 'music' ? 2 : 0 };
+  const start = where.at != null ? clamp(where.at, 0, Math.max(0, od - 0.1))
+    : kind === 'music' && !S.P.audio.some((a) => a.kind === 'music') && S.t < 1 ? 0 : clamp(S.t, 0, Math.max(0, od - 0.1));
+  const ln = Math.min(len || 5, od - start);
+  const a = { id: uid('a'), kind, file, name, start, in: 0, len: ln, volume: kind === 'music' ? 35 : 100, fade_in: kind === 'music' ? 1 : 0, fade_out: kind === 'music' ? 2 : 0, track: where.track != null ? where.track : freeTrack(start, ln) };
   commit(() => S.P.audio.push(a));
   select('au', a.id);
 }
@@ -1057,7 +1071,7 @@ $('railBody').addEventListener('click', (e) => {
   else if ((b = q('[data-mood]'))) { S.mood = b.dataset.mood; renderRail(); }
   else if ((b = q('[data-music-folder]'))) call('stMusicFolder', b.dataset.musicFolder);
   else if ((b = q('[data-music-import]'))) call('stMusicImport', b.dataset.musicImport).then((r) => { if (r && r.ok) { S.music = r.music; setMusicUrls(); renderRail(); } });
-  else if ((b = q('[data-import-audio]'))) call('stImport', 'audio').then((r) => { if (r && r.ok) { S.urls[r.file] = r.url; addAudio('sfx', r.file, r.name, 0); } });
+  else if ((b = q('[data-import-audio]'))) call('stImport', 'audio').then((r) => { if (r && r.ok) { S.urls[r.file] = r.url; binKeep([{ file: r.file, url: r.url, name: r.name, kind: 'audio' }]); addAudio('sfx', r.file, r.name, 0); } });
   else if ((b = q('[data-link]'))) call('stOpenURL', b.dataset.link);
 });
 
@@ -1253,7 +1267,8 @@ function bindProject(box) {
 }
 async function resetProject() {
   if (!await modal(T('ترجع للمقطع الأصلي؟', 'Go back to the original clip?'), T('كل التعديلات على هالمقطع بتنمسح (القص والنصوص والأصوات). المقطع الأصلي نفسه ما يتغيّر.', 'All edits to this clip are cleared (cuts, text, sounds). The original clip itself never changes.'), T('امسح التعديلات', 'Clear the edits'))) return;
-  const p = await call('stReset'); S.undo.push(JSON.stringify(S.P)); S.P = p; afterHistory();
+  const keep = S.P.media || [];
+  const p = await call('stReset'); S.undo.push(JSON.stringify(S.P)); S.P = p; S.P.media = keep; afterHistory();
 }
 function inspSeg(g) {
   const i = S.P.segments.indexOf(g);
@@ -1330,6 +1345,7 @@ function inspAu(a) {
   return `<h3>${a.kind === 'music' ? T('موسيقى', 'Music') : T('مؤثر صوتي', 'Sound effect')}</h3><div class="sub">${esc(a.name)}</div>
   ${fld(T('الصوت', 'Volume'), a.volume + '%', `<input type="range" id="auVol" min="0" max="200" step="5" value="${a.volume}">`)}
   <div class="grid2">${fld(T('يبدأ بالتدريج', 'Fade in'), a.fade_in.toFixed(1) + 's', `<input type="range" id="auFi" min="0" max="5" step="0.1" value="${a.fade_in}">`)}${fld(T('يختفي بالتدريج', 'Fade out'), a.fade_out.toFixed(1) + 's', `<input type="range" id="auFo" min="0" max="5" step="0.1" value="${a.fade_out}">`)}</div>
+  ${(S.P.audio_tracks || 1) > 1 ? fld(T('التراك', 'Track'), null, `<select id="auTrack">${[...Array(S.P.audio_tracks)].map((_, k) => `<option value="${k}"${(a.track || 0) === k ? ' selected' : ''}>${T(`تراك صوت ${k + 1}`, `Audio track ${k + 1}`)}</option>`).join('')}</select>`) : ''}
   <div class="grid2">${fld(T('يبدأ عند', 'Starts at'), null, `<input type="number" id="auStart" step="0.1" min="0" value="${a.start.toFixed(2)}">`)}${fld(T('المدة', 'Length'), null, `<input type="number" id="auLen" step="0.1" min="0.1" value="${a.len.toFixed(2)}">`)}</div>
   ${a.kind === 'music' ? `<div class="foot" style="margin-bottom:10px">${T('الموسيقى تنزل لحالها لما تتكلم (تقدر تغيّر النسبة من إعدادات المقطع).', 'Music goes down by itself when you talk (change how much in the clip settings).')}</div>` : ''}
   <div class="row wrap"><button class="btn small" onclick="auFromHere()">${T('يبدأ من المؤشر', 'Start at the playhead')}</button><button class="btn small danger" onclick="deleteSel()"><svg><use href="#i-del"/></svg>${T('احذف', 'Delete')}</button></div>`;
@@ -1340,6 +1356,7 @@ function bindAu(box, a) {
   q('auVol').oninput = () => lbl(q('auVol'), q('auVol').value + '%'); q('auVol').onchange = () => commit(() => { a.volume = +q('auVol').value; });
   q('auFi').oninput = () => lbl(q('auFi'), (+q('auFi').value).toFixed(1) + 's'); q('auFi').onchange = () => commit(() => { a.fade_in = +q('auFi').value; });
   q('auFo').oninput = () => lbl(q('auFo'), (+q('auFo').value).toFixed(1) + 's'); q('auFo').onchange = () => commit(() => { a.fade_out = +q('auFo').value; });
+  if (q('auTrack')) q('auTrack').onchange = () => commit(() => { a.track = +q('auTrack').value; });
   q('auStart').onchange = () => commit(() => { a.start = Math.max(0, +q('auStart').value); });
   q('auLen').onchange = () => commit(() => { a.len = Math.max(0.1, +q('auLen').value); });
 }
@@ -1679,7 +1696,7 @@ function renderMixer() {
   if (!box || !S.P) return;
   if (box.contains(document.activeElement) && document.activeElement.classList.contains('mx-fader') && S.mixDragging) return; // don't disturb a fader in use
   box.innerHTML = mixChannels().map((c) => `<div class="mx-strip${c.bus ? ' bus' : ''}${S.solo.has(c.id) ? ' solo' : ''}${c.mute || (c.bus && !c.n) ? ' off' : ''}" data-ch="${c.id}">
-    <div class="mx-val" translate="no">${c.vol}%</div>
+    <label class="mx-val" title="${T('اكتب الصوت (من 0 إلى 200)', 'Type the volume (0 to 200)')}"><input type="number" min="0" max="200" step="1" value="${c.vol}" aria-label="${esc(c.name)}" translate="no">%</label>
     <div class="mx-body"><div class="mx-meter"><i></i></div><input class="mx-fader" type="range" min="0" max="200" step="5" value="${c.vol}" aria-label="${esc(c.name)}" title="${esc(c.name)}: ${c.vol}%"></div>
     <div class="mx-btns"><button class="m${c.mute ? ' on' : ''}" data-mx="m" title="${T('اكتم', 'Mute')} (M)">M</button><button class="s${S.solo.has(c.id) ? ' on' : ''}" data-mx="s" title="${T('اسمعه لحاله (بالمعاينة بس)', 'Hear it alone (preview only)')}">S</button></div>
     <div class="mx-name" title="${esc(c.name)}">${esc(c.name)}</div></div>`).join('');
@@ -1699,16 +1716,29 @@ function mixInit() {
     const f = e.target; if (!f.classList.contains('mx-fader')) return;
     if (f.dataset.old == null) f.dataset.old = chan(f).get().volume;
     chan(f).get().volume = +f.value;
-    f.closest('.mx-strip').querySelector('.mx-val').textContent = f.value + '%';
+    f.closest('.mx-strip').querySelector('.mx-val input').value = f.value;
     syncMedia(S.playing);
   });
   box.addEventListener('change', (e) => {
-    const f = e.target; if (!f.classList.contains('mx-fader')) return;
+    const f = e.target;
+    if (f.matches('.mx-val input')) { // a typed volume
+      const c = chan(f), v = clamp(Math.round(+f.value || 0), 0, 200);
+      f.value = v; f.blur();
+      commit(() => { c.get().volume = v; });
+      return;
+    }
+    if (!f.classList.contains('mx-fader')) return;
     S.mixDragging = false;
     const c = chan(f), v = +f.value;
     c.get().volume = +(f.dataset.old ?? v); delete f.dataset.old;
     commit(() => { c.get().volume = v; });
   });
+  box.addEventListener('keydown', (e) => {
+    const f = e.target; if (!f.matches('.mx-val input')) return;
+    if (e.key === 'Enter') f.blur();
+    else if (e.key === 'Escape') { f.value = chan(f).get().volume; f.blur(); e.stopPropagation(); }
+  });
+  box.addEventListener('focusin', (e) => { if (e.target.matches('.mx-val input')) e.target.select(); });
   box.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mx]'); if (!b) return;
     const c = chan(b);
@@ -1764,7 +1794,7 @@ async function projOpen(path) {
   if (r.error) { toast(r.error, 'err'); return; }
   if (r.elsewhere) { toast(T(`المشروع «${r.title}» لمقطع ثاني، فانفتح بنافذة لحاله.`, `“${r.title}” is for another clip, so it opened in its own window.`)); return; }
   S.undo.push(JSON.stringify(S.P)); S.P = r.project; S.projPath = r.path;
-  projDefaults(); afterHistory();
+  afterHistory();
   $('saveState').textContent = projLabel();
   toast(T(`انفتح المشروع «${r.title}»`, `Opened “${r.title}”`));
 }
@@ -1781,7 +1811,7 @@ async function projVersions() {
     closeModal(false);
     const r = await call('stVersionLoad', b.dataset.ver).catch((e) => ({ error: String(e) }));
     if (!r || r.error) { toast(T('ما قدرنا نرجّع النسخة.', "Couldn't bring the version back."), 'err'); return; }
-    S.undo.push(JSON.stringify(S.P)); S.P = r.project; projDefaults(); afterHistory();
+    S.undo.push(JSON.stringify(S.P)); S.P = r.project; afterHistory();
     toast(T('رجعت النسخة ✓ (تقدر تتراجع بـ Ctrl+Z)', 'Version brought back ✓ (Ctrl+Z undoes it)'));
   }; });
   await p;
@@ -1791,22 +1821,21 @@ async function renderRecent() {
   $('recentList').innerHTML = list.length ? list.slice(0, 8).map((r) => `<button data-recent="${esc(r.path)}" ${r.missing ? 'disabled' : ''} title="${esc(r.path)}"><svg><use href="#i-folder"/></svg><span>${esc(r.title)}</span><small>${r.missing ? T('انحذف', 'gone') : esc(fmtWhen(r.at))}</small></button>`).join('')
     : `<div class="empty">${T('ما فيه مشاريع محفوظة للحين.', 'No saved projects yet.')}</div>`;
 }
-function closeMenu() { $('projMenu').hidden = true; }
-function menuInit() {
-  $('projBtn').addEventListener('click', (e) => { e.stopPropagation(); const m = $('projMenu'); m.hidden = !m.hidden; if (!m.hidden) renderRecent(); });
-  $('projMenu').addEventListener('click', (e) => {
-    e.stopPropagation();
-    const b = e.target.closest('button'); if (!b || b.disabled) return;
-    if (b.dataset.recent) projOpen(b.dataset.recent);
-    else ({ save: () => projSave(false), saveas: () => projSave(true), open: () => projOpen(''), versions: projVersions }[b.dataset.act] || (() => {}))();
-  });
-  document.addEventListener('click', closeMenu);
-}
+function closeMenu() { closeMenus(); }
 function projDefaults() {
   const P = S.P;
   P.markers = P.markers || [];
   P.music = P.music || { volume: 100, mute: false };
   P.sfx = P.sfx || { volume: 100, mute: false };
+  P.media = P.media || [];
+  P.audio_tracks = P.audio_tracks || 1;
+}
+// links for the pictures and sounds of a project that was opened or brought back
+async function ensureUrls() {
+  const P = S.P;
+  const need = [...P.overlays.filter((o) => o.kind === 'image').map((o) => o.src), ...P.audio.map((a) => a.file), ...(P.media || []).map((m) => m.file)].filter((f) => f && !S.urls[f]);
+  if (!need.length) return;
+  Object.assign(S.urls, (await call('stURLs', [...new Set(need)]).catch(() => null)) || {});
 }
 
 /* ------------------------------------------------------------ shortcuts: the bar, the full list, and what they do */
@@ -1820,23 +1849,17 @@ const KEYS = () => [
     ['I / O', T('بداية / نهاية منطقة', 'Start / end of a range')], ['X', T('الغي المنطقة', 'Clear the range')], ['M', T('حط علامة (أو شيلها)', 'Add a marker (or remove it)')],
     ['Ctrl+C / Ctrl+V', T('انسخ / الصق عند المؤشر', 'Copy / paste at the playhead')], ['Ctrl+D', T('كرّر المحدد', 'Duplicate the selection')],
     ['Ctrl+Z / Ctrl+Y', T('تراجع / إعادة', 'Undo / redo')]]],
+  [T('الملفات والتراكات', 'Files and tracks'), [
+    ['Ctrl+I', T('أضف ملفات للمشروع (صور وأصوات)', 'Add files to the project (pictures and sounds)')], ['Ctrl+Q', T('أضف تراك صوت', 'Add an audio track')],
+    ['Ctrl+Shift+Q', T('أضف تراك فيديو (بتحديث 3.0)', 'Add a video track (in update 3.0)')]]],
   [T('العرض والمشروع', 'View and project'), [
     ['+ / −', T('كبّر / صغّر الخط الزمني', 'Zoom the timeline in / out')], ['Ctrl+S', T('احفظ المشروع', 'Save the project')],
-    ['Ctrl+Shift+S', T('احفظ باسم', 'Save as')], ['Ctrl+O', T('افتح مشروع', 'Open a project')], ['Esc', T('الغي التحديد', 'Deselect')]]],
+    ['Ctrl+Shift+S', T('احفظ باسم', 'Save as')], ['Ctrl+O', T('افتح مشروع', 'Open a project')], ['Ctrl+E', T('احفظ الفيديو', 'Save the video')],
+    ['F1', T('كل الاختصارات', 'All shortcuts')], ['Esc', T('الغي التحديد أو سكّر القائمة', 'Deselect or close the menu')]]],
 ];
-function renderKeys() {
-  const pick = ['Space', 'S', 'Delete', 'I / O', 'M', 'Ctrl+C / Ctrl+V', '+ / −', 'Ctrl+Z / Ctrl+Y', 'Ctrl+S', 'J / L'];
-  const all = KEYS().flatMap((g) => g[1]);
-  $('keysList').innerHTML = pick.map((k) => all.find((x) => x[0] === k)).filter(Boolean).map(([k, d]) => `<span><kbd translate="no">${esc(k)}</kbd>${esc(d)}</span>`).join('');
-}
 function keysAll() {
   modal(T('كل الاختصارات', 'All shortcuts'), `<div class="keys-table">${KEYS().map(([g, list]) => `<h4>${esc(g)}</h4>` + list.map(([k, d]) => `<kbd translate="no">${esc(k)}</kbd><span>${esc(d)}</span>`).join('')).join('')}</div>`,
     T('تمام', 'OK'), { noCancel: true, wide: true });
-}
-function keysShow(on) {
-  $('keysBar').hidden = !on; $('keysBtn').hidden = on;
-  call('stKeysBar', on).catch(() => {});
-  layoutStage();
 }
 function markAt(kind) {
   if (kind === 'in') S.markIn = S.t; else S.markOut = S.t;
@@ -1879,24 +1902,380 @@ function copySel() {
   S.copied = { kind: s.kind, data: JSON.parse(JSON.stringify(item)) };
   return S.copied;
 }
-function pasteAt(t, from) {
+function pasteAt(t, from, track) {
   const c = from || S.copied;
   if (!c) { toast(T('ما نسخت شي للحين (Ctrl+C).', "Nothing copied yet (Ctrl+C).")); return; }
   const d = JSON.parse(JSON.stringify(c.data));
   if (c.kind === 'ov') { d.id = uid('o'); const len = d.end - d.start; d.start = t; d.end = t + len; commit(() => { S.P.overlays.push(d); }); select('ov', d.id); }
-  else { d.id = uid('a'); d.start = t; commit(() => { S.P.audio.push(d); }); select('au', d.id); }
+  else { d.id = uid('a'); d.start = t; if (track != null) d.track = track; commit(() => { S.P.audio.push(d); }); select('au', d.id); }
 }
 function duplicateSel() {
   const c = copySel(); if (!c) return;
   pasteAt(c.kind === 'ov' ? c.data.end : c.data.start + c.data.len, c);
 }
 
+/* ------------------------------------------------------------ project files: pictures and sounds kept with the project */
+const binOf = (id) => (S.P.media || []).find((m) => m.id === id);
+function renderBin(body) {
+  const all = S.P.media || [];
+  const list = all.filter((m) => S.binKind === 'all' || m.kind === S.binKind);
+  const chips = [['all', T('الكل', 'All')], ['image', T('صور', 'Pictures')], ['audio', T('أصوات', 'Sounds')]];
+  body.innerHTML = `<div class="bin-add"><button class="btn small primary" data-bin-add="1" title="Ctrl+I"><svg><use href="#i-plus"/></svg>${T('أضف ملفات من جهازك', 'Add files from your PC')}</button></div>` +
+    (all.length ? `<div class="chips">${chips.map(([id, nm]) => `<button class="chip${S.binKind === id ? ' on' : ''}" data-bin-kind="${id}">${nm}</button>`).join('')}</div>
+      <div class="bin-grid">${list.map(binItem).join('')}</div>
+      <div class="foot" style="margin-top:10px">${T('اسحب الملف للخط الزمني وافلته بالمكان والتراك اللي تبيه، أو اضغط عليه مرتين عشان ينضاف عند المؤشر.', 'Drag a file to the timeline and drop it at the time and track you want, or double-click it to add it at the playhead.')}</div>`
+      : `<div class="bin-drop" data-bin-add="1"><svg><use href="#i-bin"/></svg><b>${T('ما فيه ملفات للحين', 'No files yet')}</b>${T('اضغط هني، أو اسحب صور وأصوات من جهازك وافلتها على الاستوديو.', 'Click here, or drag pictures and sounds from your PC and drop them on the studio.')}</div>`) +
+    `<div class="foot bin-empty">${T('الفيديوات تنضاف هني بتحديث 3.0 مع تراكات الفيديو.', 'Videos come here in update 3.0, with video tracks.')}</div>`;
+}
+function binItem(m) {
+  const url = S.urls[m.file] || '';
+  const thumb = m.kind === 'image' ? `<div class="bin-thumb" style="background-image:url('${esc(url)}')"></div>` : '<div class="bin-thumb au"><svg><use href="#i-music"/></svg></div>';
+  return `<div class="bin-item" draggable="true" tabindex="0" data-media="${m.id}" title="${esc(m.name)}">${thumb}
+    <div class="bin-txt"><div class="bin-name">${esc(m.name)}</div><div class="bin-meta">${m.kind === 'image' ? T('صورة', 'Picture') : T('صوت', 'Sound')}${m.len ? ` · <span translate="no">${fmt(m.len, m.len < 10)}</span>` : ''}</div></div>
+    <div class="bin-acts">${m.kind === 'audio' ? `<button class="ibtn" data-bin-play="${m.id}" title="${T('اسمع', 'Listen')}" aria-label="${T('اسمع', 'Listen')}"><svg><use href="#i-play"/></svg></button>` : ''}<button class="ibtn" data-bin-put="${m.id}" title="${T('أضف عند المؤشر', 'Add at the playhead')}" aria-label="${T('أضف عند المؤشر', 'Add at the playhead')}"><svg><use href="#i-plus"/></svg></button><button class="ibtn" data-bin-del="${m.id}" title="${T('شيله من ملفات المشروع', 'Remove from the project files')}" aria-label="${T('شيله من ملفات المشروع', 'Remove from the project files')}"><svg><use href="#i-x"/></svg></button></div></div>`;
+}
+// keep files in the project's list (the same file is kept once); says which items they are
+async function binKeep(list) {
+  const have = S.P.media || [], out = [], fresh = [];
+  for (const r of list || []) {
+    if (!r || !r.file) continue;
+    S.urls[r.file] = r.url;
+    const old = [...have, ...fresh].find((m) => m.file.toLowerCase() === r.file.toLowerCase());
+    if (old) { out.push(old); continue; }
+    const m = { id: uid('m'), kind: r.kind, file: r.file, name: r.name || r.file.split(/[\\/]/).pop() };
+    if (m.kind === 'audio') m.len = Math.round((await audioLen(r.url)) * 100) / 100;
+    fresh.push(m); out.push(m);
+  }
+  if (fresh.length) commit(() => { S.P.media = [...(S.P.media || []), ...fresh]; });
+  if (S.rail === 'media') renderRail();
+  return out;
+}
+function binAdd() {
+  closeMenus();
+  call('stMediaAdd').then(async (list) => {
+    const got = await binKeep(list || []);
+    if (got.length) { setRail('media'); toast(T(`انضافت الملفات لملفات المشروع ✓ (${got.length})`, `Files added to the project files ✓ (${got.length})`)); }
+  }).catch(() => {});
+}
+// put a project file on the timeline: a picture over the video, a sound on a sound track
+async function binPut(id, at, track) {
+  const m = binOf(id); if (!m) return;
+  const od = outDur(), t = at != null ? at : S.t;
+  if (m.kind === 'image') {
+    const a = clamp(t, 0, Math.max(0, od - 0.5));
+    const o = { id: uid('o'), kind: 'image', src: m.file, start: a, end: Math.min(od, a + 3), x: 0.5, y: 0.5, w: 0.3, rot: 0, in: 'fade', out: 'fade' };
+    commit(() => S.P.overlays.push(o)); select('ov', o.id);
+  } else await addAudio((m.len || 0) > 20 ? 'music' : 'sfx', m.file, m.name, m.len, { at: t, track });
+}
+function binInit() {
+  const body = $('railBody');
+  body.addEventListener('click', (e) => {
+    const q = (sel) => e.target.closest(sel);
+    let b;
+    if (q('[data-bin-add]')) binAdd();
+    else if ((b = q('[data-bin-kind]'))) { S.binKind = b.dataset.binKind; renderRail(); }
+    else if ((b = q('[data-bin-play]'))) { const m = binOf(b.dataset.binPlay); if (m) previewSound(S.urls[m.file]); }
+    else if ((b = q('[data-bin-put]'))) binPut(b.dataset.binPut);
+    else if ((b = q('[data-bin-del]'))) {
+      const m = binOf(b.dataset.binDel); if (!m) return;
+      commit(() => { S.P.media = S.P.media.filter((x) => x.id !== m.id); });
+      renderRail();
+      toast(T('انشال من ملفات المشروع. اللي على الخط الزمني يبقى مثل ما هو.', 'Removed from the project files. What is on the timeline stays.'));
+    }
+  });
+  body.addEventListener('dblclick', (e) => { const it = e.target.closest('[data-media]'); if (it && !e.target.closest('button')) binPut(it.dataset.media); });
+  body.addEventListener('keydown', (e) => { const it = e.target.closest('[data-media]'); if (it && e.target === it && e.key === 'Enter') binPut(it.dataset.media); });
+  body.addEventListener('dragstart', (e) => {
+    const it = e.target.closest('[data-media]'); if (!it) return;
+    S.binDrag = it.dataset.media;
+    e.dataTransfer.setData('text/x-sb-media', it.dataset.media); e.dataTransfer.effectAllowed = 'copy';
+    it.classList.add('dragging');
+  });
+  body.addEventListener('dragend', (e) => { const it = e.target.closest('[data-media]'); if (it) it.classList.remove('dragging'); S.binDrag = null; dropMark(null); });
+}
+
+/* dropping files from Explorer, and project files on the timeline */
+const hasFiles = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+let dragDepth = 0;
+function hideVeil() { dragDepth = 0; $('dropVeil').hidden = true; }
+async function dropFiles(files) {
+  const got = []; let video = 0, other = 0;
+  for (const f of [...(files || [])]) {
+    try {
+      const res = await fetch(base() + 'media?name=' + encodeURIComponent(f.name), { method: 'PUT', body: f });
+      if (!res.ok) { if (/video/.test(await res.text())) video++; else other++; continue; }
+      got.push(await res.json());
+    } catch { other++; }
+  }
+  if (video) toast(T('الفيديوات تنضاف بتحديث 3.0. الحين تقدر تضيف صور وأصوات.', 'Videos can be added in update 3.0. For now you can add pictures and sounds.'));
+  else if (other) toast(T('بعض الملفات ما انضافت. نقبل الصور (PNG وJPG وGIF وWEBP) والأصوات (MP3 وWAV وM4A وOGG وFLAC).', 'Some files were not added. Pictures (PNG, JPG, GIF, WEBP) and sounds (MP3, WAV, M4A, OGG, FLAC) work.'), 'err');
+  return binKeep(got);
+}
+function dropTarget(e) {
+  const row = e.target.closest ? e.target.closest('.tl-row') : null;
+  return { t: clamp(tlTime(e), 0, outDur()), track: row && row.dataset.tk != null ? +row.dataset.tk : null, row };
+}
+function dropMark(d) {
+  document.querySelectorAll('.drop-line').forEach((x) => x.remove());
+  document.querySelectorAll('.tl-row.drop-on').forEach((x) => x.classList.remove('drop-on'));
+  if (!d) return;
+  const l = document.createElement('div'); l.className = 'drop-line'; l.style.left = d.t * S.px + 'px';
+  $('tlInner').appendChild(l);
+  if (d.row && d.row.dataset.tk != null) d.row.classList.add('drop-on');
+}
+function dropInit() {
+  binInit();
+  // a file dropped anywhere becomes a project file (and never opens in place of the studio)
+  window.addEventListener('dragenter', (e) => { if (!hasFiles(e) || S.trim) return; dragDepth++; $('dropVeil').hidden = false; });
+  window.addEventListener('dragleave', (e) => { if (hasFiles(e) && --dragDepth <= 0) hideVeil(); });
+  window.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = S.trim ? 'none' : 'copy'; } });
+  window.addEventListener('drop', async (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); hideVeil();
+    if (S.trim) return;
+    const got = await dropFiles(e.dataTransfer.files);
+    if (got.length) { setRail('media'); toast(T(`انضافت الملفات لملفات المشروع ✓ (${got.length})`, `Files added to the project files ✓ (${got.length})`)); }
+  });
+  // on the timeline: it lands where it was dropped
+  const sc = $('tlScroll');
+  sc.addEventListener('dragover', (e) => {
+    if (!S.binDrag && !hasFiles(e)) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+    dropMark(dropTarget(e));
+  });
+  sc.addEventListener('dragleave', (e) => { if (!sc.contains(e.relatedTarget)) dropMark(null); });
+  sc.addEventListener('drop', async (e) => {
+    const id = S.binDrag || e.dataTransfer.getData('text/x-sb-media');
+    if (!id && !hasFiles(e)) return;
+    e.preventDefault(); e.stopPropagation(); hideVeil();
+    const d = dropTarget(e); dropMark(null); S.binDrag = null;
+    if (id) { binPut(id, d.t, d.track); return; }
+    let t = d.t;
+    for (const m of await dropFiles(e.dataTransfer.files)) { await binPut(m.id, t, d.track); if (m.kind === 'audio') t += m.len || 0; }
+  });
+}
+
+/* ------------------------------------------------------------ sound tracks */
+function addTrack() {
+  closeMenus();
+  const n = S.P.audio_tracks || 1;
+  if (n >= 8) { toast(T('وصلت لأكثر عدد من تراكات الصوت (8).', 'That is the most audio tracks (8).')); return; }
+  commit(() => { S.P.audio_tracks = n + 1; });
+  toast(T(`انضاف «تراك صوت ${n + 1}». اسحب له أصوات من «ملفات المشروع».`, `“Audio track ${n + 1}” added. Drag sounds onto it from “Project files”.`));
+}
+function delTrack(k) {
+  const n = S.P.audio_tracks || 1; if (n < 2) return;
+  const had = S.P.audio.some((a) => (a.track || 0) === k);
+  commit(() => {
+    S.P.audio = S.P.audio.filter((a) => (a.track || 0) !== k);
+    S.P.audio.forEach((a) => { if ((a.track || 0) > k) a.track--; });
+    S.P.audio_tracks = n - 1;
+  });
+  toast(had ? T('انحذف التراك مع أصواته (Ctrl+Z يرجّعه).', 'Track deleted with its sounds (Ctrl+Z brings it back).') : T('انحذف التراك.', 'Track deleted.'));
+}
+function videoTrackSoon() {
+  closeMenus();
+  toast(T('تراكات الفيديو (فيديو فوق فيديو أو ورا بعض) تجي بتحديث 3.0.', 'Video tracks (video over video, or one after another) come in update 3.0.'));
+}
+
+/* ------------------------------------------------------------ the menu bar and the right-click menu */
+const mi = (id, label, key = '', icon = '', more = {}) => ({ id, label, key, icon, ...more });
+const MENUS = () => ({
+  file: [
+    mi('open', T('افتح مشروع...', 'Open a project...'), 'Ctrl+O', 'folder'),
+    mi('save', T('احفظ المشروع', 'Save the project'), 'Ctrl+S', 'save'),
+    mi('saveas', T('احفظ باسم...', 'Save as...'), 'Ctrl+Shift+S', 'save'),
+    mi('versions', T('النسخ القديمة...', 'Old versions...'), '', 'history'),
+    '-',
+    mi('media', T('أضف ملفات للمشروع...', 'Add files to the project...'), 'Ctrl+I', 'bin'),
+    '-',
+    mi('export', T('احفظ الفيديو...', 'Save the video...'), 'Ctrl+E', 'export'),
+    mi('cover', T('سوّ صورة غلاف...', 'Make a cover picture...'), '', 'photo'),
+    'recent',
+  ],
+  edit: [
+    mi('undo', T('تراجع', 'Undo'), 'Ctrl+Z', 'undo', { off: () => !S.undo.length }),
+    mi('redo', T('إعادة', 'Redo'), 'Ctrl+Y', 'redo', { off: () => !S.redo.length }),
+    '-',
+    mi('copy', T('انسخ', 'Copy'), 'Ctrl+C', '', { off: () => !S.sel || !['ov', 'au'].includes(S.sel.kind) }),
+    mi('paste', T('الصق عند المؤشر', 'Paste at the playhead'), 'Ctrl+V', '', { off: () => !S.copied }),
+    mi('dup', T('كرّر', 'Duplicate'), 'Ctrl+D', '', { off: () => !S.sel || !['ov', 'au'].includes(S.sel.kind) }),
+    mi('del', T('احذف المحدد', 'Delete the selection'), 'Delete', 'del', { off: () => !S.sel }),
+    '-',
+    mi('split', T('قص عند المؤشر', 'Split at the playhead'), 'S', 'cut'),
+    mi('in', T('بداية المنطقة هني', 'Range starts here'), 'I'),
+    mi('out', T('نهاية المنطقة هني', 'Range ends here'), 'O'),
+    mi('cutrange', T('قص المنطقة', 'Cut the range'), 'Delete', '', { off: () => S.markIn == null && S.markOut == null }),
+    mi('clearrange', T('الغي المنطقة', 'Clear the range'), 'X', '', { off: () => S.markIn == null && S.markOut == null }),
+    mi('marker', T('حط علامة (أو شيلها)', 'Add a marker (or remove it)'), 'M'),
+    '-',
+    mi('reset', T('ارجع للمقطع الأصلي...', 'Back to the original clip...')),
+  ],
+  view: [
+    mi('zin', T('كبّر الخط الزمني', 'Zoom the timeline in'), '+', 'zoomin'),
+    mi('zout', T('صغّر الخط الزمني', 'Zoom the timeline out'), '−', 'zoomout'),
+    '-',
+    mi('wide', T('فيديو عرضي 16:9', 'Wide video 16:9'), '', '', { on: () => !S.P.vertical.on }),
+    mi('tall', T('فيديو طولي 9:16', 'Vertical video 9:16'), '', '', { on: () => !!S.P.vertical.on }),
+    '-',
+    mi('mixer', T('المكسر', 'Mixer'), '', '', { on: () => !S.mixerOff }),
+  ],
+  insert: [
+    mi('media', T('ملفات من جهازك...', 'Files from your PC...'), 'Ctrl+I', 'bin'),
+    mi('text', T('نص...', 'Text...'), '', 'text'),
+    mi('sticker', T('ملصق...', 'Sticker...'), '', 'sticker'),
+    mi('sound', T('موسيقى أو مؤثر...', 'Music or an effect...'), '', 'music'),
+    mi('trans', T('انتقال...', 'Transition...'), '', 'trans'),
+    '-',
+    mi('atrack', T('أضف تراك صوت', 'Add an audio track'), 'Ctrl+Q', 'track'),
+    mi('vtrack', T('أضف تراك فيديو', 'Add a video track'), 'Ctrl+Shift+Q', 'film', { off: () => true, soon: '3.0' }),
+  ],
+  tools: [
+    mi('silence', T('حذف الفراغات', 'Remove dead time'), '', 'silence'),
+    mi('captions', T('ترجمة تلقائية للكلام', 'Automatic captions'), '', 'cc'),
+    mi('vertical', T('نسخة طولية 9:16', 'Vertical 9:16'), '', 'phone'),
+    mi('zoom', T('تكبير يتبع الماوس', 'Zoom that follows the mouse'), '', 'mouse'),
+  ],
+  help: [
+    mi('keys', T('كل الاختصارات', 'All shortcuts'), 'F1', 'keys'),
+    mi('help', T('كيف أستخدم الاستوديو', 'How to use the studio'), '', 'help'),
+  ],
+});
+// open a tool's card in the tools panel
+function toolGo(n) {
+  setRail('tools');
+  const c = $('railBody').querySelectorAll('.tool')[n];
+  if (c) { c.scrollIntoView({ block: 'start' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1200); }
+}
+function toggleMixer() { S.mixerOff = !S.mixerOff; $('mixer').hidden = S.mixerOff; renderTimeline(); if (!S.mixerOff) mixFit(); }
+const ACTS = {
+  open: () => projOpen(''), save: () => projSave(false), saveas: () => projSave(true), versions: () => projVersions(),
+  media: () => binAdd(), export: () => openExport(), cover: () => openCover(),
+  undo: () => undo(), redo: () => redo(), copy: () => { if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); }, paste: () => pasteAt(S.t),
+  dup: () => duplicateSel(), del: () => deleteSel(), split: () => splitHere(), in: () => markAt('in'), out: () => markAt('out'),
+  cutrange: () => cutRange(), clearrange: () => clearRange(), marker: () => toggleMarker(), reset: () => resetProject(),
+  zin: () => tlZoom(1), zout: () => tlZoom(-1), wide: () => setVertical(false), tall: () => setVertical(true), mixer: () => toggleMixer(),
+  text: () => setRail('text'), sticker: () => setRail('stickers'), sound: () => setRail('audio'), trans: () => setRail('trans'),
+  atrack: () => addTrack(), vtrack: () => videoTrackSoon(),
+  silence: () => toolGo(0), captions: () => toolGo(1), vertical: () => toolGo(2), zoom: () => toolGo(3),
+  keys: () => keysAll(), help: () => studioHelp(),
+};
+// show a menu; in Arabic its right edge sits at x, in English its left edge
+function popMenu(items, x, y, owner, acts = {}) {
+  const m = $('popMenu');
+  S.menuActs = acts; S.menuOwner = owner;
+  m.innerHTML = items.map((it) => {
+    if (it === '-') return '<hr>';
+    if (it === 'recent') return `<div class="menu-title">${T('المشاريع الأخيرة', 'Recent projects')}</div><div id="recentList"></div>`;
+    const ic = it.on ? (it.on() ? '<svg class="tick"><use href="#i-check"/></svg>' : '<svg aria-hidden="true"></svg>') : it.icon ? `<svg><use href="#i-${it.icon}"/></svg>` : '<svg aria-hidden="true"></svg>';
+    return `<button role="menuitem" data-act="${it.id}"${it.off && it.off() ? ' disabled' : ''}>${ic}<span>${esc(it.label)}</span>${it.soon ? `<em class="soon">${T('بتحديث', 'in update')} <span translate="no">${it.soon}</span></em>` : ''}${it.key ? `<kbd translate="no">${esc(it.key)}</kbd>` : ''}</button>`;
+  }).join('');
+  m.hidden = false; m.style.left = '0px'; m.style.top = '0px';
+  const r = m.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  const left = clamp(EN ? x : x - r.width, 8, Math.max(8, W - 8 - r.width));
+  const top = y + r.height > H - 8 ? Math.max(8, H - 8 - r.height) : y;
+  m.style.left = left + 'px'; m.style.top = top + 'px';
+}
+function closeMenus() {
+  $('popMenu').hidden = true; S.menuOwner = '';
+  document.querySelectorAll('#menubar button.open').forEach((b) => b.classList.remove('open'));
+}
+function openBarMenu(btn, focus) {
+  document.querySelectorAll('#menubar button').forEach((b) => b.classList.toggle('open', b === btn));
+  const r = btn.getBoundingClientRect();
+  popMenu(MENUS()[btn.dataset.menu], EN ? r.left : r.right, r.bottom + 4, 'bar', ACTS);
+  if (btn.dataset.menu === 'file') renderRecent();
+  if (focus) { const f = $('popMenu').querySelector('button:not(:disabled)'); if (f) f.focus(); }
+}
+// the arrows move in an open menu; Esc closes it. Says whether the key was used.
+function menuKey(e) {
+  const m = $('popMenu');
+  if (e.key === 'Escape') { e.preventDefault(); closeMenus(); return true; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const list = [...m.querySelectorAll('button:not(:disabled)')], i = list.indexOf(document.activeElement), step = e.key === 'ArrowDown' ? 1 : -1;
+    const n = i < 0 ? list[step > 0 ? 0 : list.length - 1] : list[(i + step + list.length) % list.length];
+    if (n) n.focus();
+    return true;
+  }
+  if (S.menuOwner === 'bar' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault();
+    const bar = [...document.querySelectorAll('#menubar button')], i = bar.findIndex((b) => b.classList.contains('open'));
+    const fwd = (e.key === 'ArrowLeft') !== EN; // in Arabic the next menu is to the left
+    openBarMenu(bar[(i + (fwd ? 1 : bar.length - 1)) % bar.length], true);
+    return true;
+  }
+  if ((e.key === 'Enter' || e.key === ' ') && m.contains(document.activeElement)) return true; // the focused item does it
+  closeMenus();
+  return false;
+}
+function menuInit() {
+  const bar = $('menubar');
+  bar.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('open')) closeMenus(); else openBarMenu(b); });
+  bar.addEventListener('pointerover', (e) => { const b = e.target.closest('button'); if (b && S.menuOwner === 'bar' && !b.classList.contains('open')) openBarMenu(b); });
+  bar.addEventListener('keydown', (e) => {
+    const b = e.target.closest('button');
+    if (!b || S.menuOwner) return; // an open menu takes the arrows itself
+    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openBarMenu(b, true); }
+  });
+  $('popMenu').addEventListener('click', (e) => {
+    const r = e.target.closest('[data-recent]');
+    if (r) { if (!r.disabled) { closeMenus(); projOpen(r.dataset.recent); } return; }
+    const b = e.target.closest('button[data-act]'); if (!b || b.disabled) return;
+    const fn = S.menuActs[b.dataset.act];
+    closeMenus();
+    if (fn) fn();
+  });
+  document.addEventListener('pointerdown', (e) => { if (!$('popMenu').hidden && !e.target.closest('#popMenu, #menubar')) closeMenus(); });
+  window.addEventListener('blur', closeMenus);
+  window.addEventListener('resize', closeMenus);
+}
+// right click on the timeline: add tracks and files, paste, cut or mark right there
+function tlMenu(e) {
+  const t = clamp(tlTime(e), 0, outDur());
+  const at = e.target.closest('[data-tk]'), tk = at ? +at.dataset.tk : null;
+  const blk = e.target.closest('.blk');
+  if (blk && (blk.dataset.ov || blk.dataset.au)) select(blk.dataset.ov ? 'ov' : 'au', blk.dataset.ov || blk.dataset.au);
+  const fromHeads = !!e.target.closest('#tlHeads');
+  const items = [
+    mi('atrack', T('أضف تراك صوت', 'Add an audio track'), 'Ctrl+Q', 'track'),
+    mi('vtrack', T('أضف تراك فيديو', 'Add a video track'), 'Ctrl+Shift+Q', 'film', { off: () => true, soon: '3.0' }),
+    '-',
+    mi('media', T('أضف ملفات للمشروع...', 'Add files to the project...'), 'Ctrl+I', 'bin'),
+  ];
+  const acts = { ...ACTS };
+  if (!fromHeads) {
+    items.push(mi('pastehere', T('الصق هني', 'Paste here'), 'Ctrl+V', '', { off: () => !S.copied }));
+    acts.pastehere = () => pasteAt(t, null, tk);
+    if (blk && (blk.dataset.ov || blk.dataset.au)) items.push(mi('copy', T('انسخ', 'Copy'), 'Ctrl+C'), mi('del', T('احذف', 'Delete'), 'Delete', 'del'));
+    items.push('-', mi('splithere', T('قص هني', 'Split here'), 'S', 'cut'), mi('markhere', T('حط علامة هني', 'Add a marker here'), 'M'));
+    acts.splithere = () => { seek(t); splitHere(); };
+    acts.markhere = () => { seek(t); toggleMarker(); };
+  }
+  if (tk != null && (S.P.audio_tracks || 1) > 1) {
+    items.push('-', mi('deltrack', T(`احذف «تراك صوت ${tk + 1}»`, `Delete “Audio track ${tk + 1}”`), '', 'del'));
+    acts.deltrack = () => delTrack(tk);
+  }
+  popMenu(items, e.clientX, e.clientY, 'ctx', acts);
+}
+function studioHelp() {
+  modal(T('كيف أستخدم الاستوديو', 'How to use the studio'), `<ol class="help-list">
+    <li>${T('<b>القائمة فوق</b> (ملف، تعديل، عرض، إدراج، أدوات، مساعدة) فيها كل الأوامر، وجنب كل أمر اختصاره.', '<b>The menu at the top</b> (File, Edit, View, Insert, Tools, Help) has every command, with its shortcut next to it.')}</li>
+    <li>${T('<b>شريط الأدوات</b> تحتها يغيّر اللوحة الجانبية: ملفات المشروع، نصوص، ملصقات، أصوات، انتقالات، أدوات.', '<b>The tools bar</b> under it changes the side panel: project files, text, stickers, sounds, transitions, tools.')}</li>
+    <li>${T('<b>ملفات المشروع</b>: أضف صورك وأصواتك (Ctrl+I أو اسحبها من جهازك)، بعدين اسحبها للخط الزمني.', '<b>Project files</b>: add your pictures and sounds (Ctrl+I or drag them from your PC), then drag them to the timeline.')}</li>
+    <li>${T('<b>الزر اليمين على الخط الزمني</b> يضيف تراك صوت (Ctrl+Q)، ويلصق ويقص ويحط علامة بنفس المكان.', '<b>Right-click on the timeline</b> to add an audio track (Ctrl+Q), and to paste, split or add a marker right there.')}</li>
+    <li>${T('<b>المكسر</b> تحت على الجنب: اسحب الشريط أو اكتب الرقم اللي فوقه عشان تغيّر الصوت.', '<b>The mixer</b> at the bottom side: drag a fader or type the number above it to change the volume.')}</li>
+  </ol>`, T('تمام', 'OK'), { noCancel: true, wide: true });
+}
+
 /* ------------------------------------------------------------ keys and start */
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range';
+  if (!$('popMenu').hidden && menuKey(e)) return;
   if (e.key === 'Escape') { if ($('modal').classList.contains('on') && !S.exp.running) closeModal(false); else if (!typing) select(null); return; }
   if (typing || $('modal').classList.contains('on')) return;
   const k = e.key.toLowerCase();
+  if (e.key === 'F1' && !S.trim) { e.preventDefault(); keysAll(); return; }
   if (e.ctrlKey && k === 'z') { e.preventDefault(); undo(); return; }
   if (e.ctrlKey && (k === 'y' || (e.shiftKey && k === 'z'))) { e.preventDefault(); redo(); return; }
   if (e.ctrlKey && !S.trim) {
@@ -1905,8 +2284,11 @@ document.addEventListener('keydown', (e) => {
     if (k === 'c') { e.preventDefault(); if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); return; }
     if (k === 'v') { e.preventDefault(); pasteAt(S.t); return; }
     if (k === 'd') { e.preventDefault(); duplicateSel(); return; }
+    if (k === 'q') { e.preventDefault(); if (e.shiftKey) videoTrackSoon(); else addTrack(); return; }
+    if (k === 'i') { e.preventDefault(); binAdd(); return; }
+    if (k === 'e') { e.preventDefault(); openExport(); return; }
   }
-  if (e.ctrlKey && ['r', 'p', 'f', 's', 'u', 'j', 'g', 'o', 'd'].includes(k)) { e.preventDefault(); return; }
+  if (e.ctrlKey && ['r', 'p', 'f', 's', 'u', 'j', 'g', 'o', 'd', 'q', 'i', 'e'].includes(k)) { e.preventDefault(); return; }
   if (e.key === ' ') { e.preventDefault(); togglePlay(); }
   else if (k === 's' && !S.trim) splitHere();
   else if ((e.key === 'Delete' || e.key === 'Backspace') && !S.trim) { if (S.markIn != null || S.markOut != null) cutRange(); else deleteSel(); }
@@ -1928,7 +2310,11 @@ document.addEventListener('keydown', (e) => {
   else if (S.trim && k === 'i') trimSet('in');
   else if (S.trim && k === 'o') trimSet('out');
 });
-window.addEventListener('contextmenu', (e) => { if (!e.target.closest('textarea, input')) e.preventDefault(); });
+window.addEventListener('contextmenu', (e) => {
+  if (e.target.closest('textarea, input')) return;
+  e.preventDefault();
+  if (!S.trim && e.target.closest('#tlScroll, #tlHeads')) tlMenu(e);
+});
 $('stage').addEventListener('pointerdown', (e) => { if (e.target.id === 'view' || e.target.id === 'stage') select(null); });
 
 function renderAll() {
@@ -1960,12 +2346,10 @@ async function init() {
   document.querySelectorAll('#aspectSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '9') === !!P.vertical.on));
   if (d.trim) { S.trim = true; setupTrim(); }
   else {
-    renderKeys(); $('keysBar').hidden = !!d.keysOff; $('keysBtn').hidden = !d.keysOff;
-    mixInit(); menuInit();
+    mixInit(); menuInit(); dropInit();
     layoutStage(); renderRail(); renderAll(); refreshZoom();
     $('saveState').textContent = S.projPath ? projLabel() : T('التعديلات تنحفظ تلقائياً، والمقطع الأصلي ما يتغيّر', 'Edits save automatically; the original clip never changes');
   }
-  if (S.trim) $('keysBar').hidden = true;
   rangeHint();
   window.addEventListener('resize', debounce(() => { layoutStage(); if (!S.trim) { renderTimeline(); mixFit(); } }, 120));
   seek(0);

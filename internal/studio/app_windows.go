@@ -165,6 +165,7 @@ func runStudio(file string, trim bool, projectPath string) {
 	srv.Page = a.page
 	srv.UpDir = func(job string) string { a.mu.Lock(); defer a.mu.Unlock(); return a.jobs[job] }
 	srv.Frame = a.frame
+	srv.Media = a.keepDropped
 	srv.Add("src", file)
 
 	scale := 1.0
@@ -913,6 +914,9 @@ func (a *app) bind() {
 		for _, au := range p.Audio {
 			urls[au.File] = a.urlFor(au.File)
 		}
+		for _, m := range p.Media {
+			urls[m.File] = a.urlFor(m.File)
+		}
 		go a.prepare()
 		cam := a.info.Cam
 		return map[string]any{
@@ -921,7 +925,7 @@ func (a *app) bind() {
 				"w": a.info.Width, "h": a.info.Height, "fps": a.info.FPS, "codec": a.probe.VCodec, "tracks": a.info.Tracks,
 				"cam": cam, "markers": a.clip.Markers, "src": a.srv.Base() + "f/src"},
 			"cursor": a.trail != nil, "folder": a.outFolder(), "whisper": whisperState(a.dataDir),
-			"cpus": runtime.NumCPU(), "projectPath": a.projPath, "keysOff": a.store.Get().StudioKeysOff,
+			"cpus": runtime.NumCPU(), "projectPath": a.projPath,
 		}
 	})
 	b("stSave", func(p Project) bool {
@@ -953,6 +957,7 @@ func (a *app) bind() {
 		return p
 	})
 	a.bindProjects(b)
+	a.bindMedia(b)
 	b("stZoomPath", func(regions []Range, level float64) []ZoomPart {
 		return ZoomPath(a.trail, regions, level, a.info.Width, a.info.Height, a.info.Duration)
 	})
