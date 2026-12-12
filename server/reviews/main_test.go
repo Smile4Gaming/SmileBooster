@@ -35,6 +35,14 @@ func TestReviews(t *testing.T) {
 	clock := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return clock }
 	h := s.routes()
+	// the admin list is an empty list (not null) before the first review
+	req0 := httptest.NewRequest("GET", "/api/admin/list", nil)
+	req0.Header.Set("X-Admin-Key", s.key)
+	rec0 := httptest.NewRecorder()
+	h.ServeHTTP(rec0, req0)
+	if rec0.Code != 200 || strings.TrimSpace(rec0.Body.String()) != "[]" {
+		t.Fatalf("empty admin list: %d %q", rec0.Code, rec0.Body.String())
+	}
 	good := `{"name":"  Hussain  ","stars":5,"text":"برنامج  رهيب\r\n\n\n\nيسرّع اللعب","lang":"ar","ms":9000}`
 
 	if code, m := post(t, h, good, "1.1.1.1", "https://app.smileserver.uk"); code != 201 || m["name"] != "Hussain" || m["text"] != "برنامج رهيب\n\nيسرّع اللعب" {

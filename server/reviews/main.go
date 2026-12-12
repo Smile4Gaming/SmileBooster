@@ -353,7 +353,7 @@ func (s *store) routes() http.Handler {
 			return
 		}
 		s.mu.Lock()
-		list := append([]Review(nil), s.items...)
+		list := append(make([]Review, 0, len(s.items)), s.items...) // [] rather than null when there are none
 		s.mu.Unlock()
 		for i, j := 0, len(list)-1; i < j; i, j = i+1, j-1 {
 			list[i], list[j] = list[j], list[i]

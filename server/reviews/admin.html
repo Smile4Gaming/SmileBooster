@@ -13,6 +13,7 @@ main{max-width:860px;margin:0 auto;padding:28px 18px 60px}
 h1{font-size:24px;margin:0 0 4px}
 p.lead{color:var(--mute);margin:0 0 22px}
 form.key{display:flex;gap:8px;flex-wrap:wrap}
+[hidden]{display:none!important}
 input{flex:1;min-width:220px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;direction:ltr}
 button{font:inherit;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 button.red{background:var(--red);border-color:var(--red)}
@@ -55,7 +56,7 @@ async function api(path, body) {
 async function load() {
   $('msg').textContent = '';
   let list;
-  try { list = await api('/api/admin/list'); }
+  try { list = (await api('/api/admin/list')) || []; }
   catch (e) {
     $('list').innerHTML = '';
     $('keyForm').hidden = false;
