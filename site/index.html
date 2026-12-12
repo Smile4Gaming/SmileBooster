@@ -106,6 +106,11 @@ h2{font-size:clamp(30px,4vw,44px);font-weight:750;letter-spacing:-.01em}
 .hero h1{font-size:clamp(18px,2.1vw,22px);font-weight:450;color:var(--mute);margin:16px auto 0;max-width:40ch;line-height:1.45}
 .get{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:28px}
 .get .btn.red{min-height:56px;padding:0 32px;font-size:18px}
+.dlrow{display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap}
+.dlcount{display:flex;flex-direction:column;align-items:center;line-height:1.1;padding-inline-start:18px;border-inline-start:1px solid var(--line)}
+.dlcount[hidden]{display:none}
+.dlcount b{font:600 26px var(--disp);color:var(--ink);letter-spacing:.02em}
+.dlcount span{color:var(--mute);font-size:13.5px;margin-top:3px}
 .meta{color:var(--mute);font-size:14.5px}
 .meta b{color:var(--ink);font:600 15px var(--disp)}
 .try{display:inline-flex;align-items:center;gap:14px;margin-top:30px;padding:8px 8px 8px 20px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:15px}
@@ -133,7 +138,10 @@ h2{font-size:clamp(30px,4vw,44px);font-weight:750;letter-spacing:-.01em}
     <p class="tag" data-t="tag">Boost your games and watch your temperatures</p>
     <h1 data-t="h1">A free game booster for Windows. It pauses what slows your game, records your best moments and keeps an eye on your PC.</h1>
     <div class="get">
-      <a class="btn red dl" href="https://github.com/Smile4Gaming/SmileBooster/releases/latest/download/SmileBoosterSetup.exe"><svg class="ic"><use href="#i-dl"/></svg><span data-t="dlBig">Download for Windows</span></a>
+      <div class="dlrow">
+        <a class="btn red dl" href="https://github.com/Smile4Gaming/SmileBooster/releases/latest/download/SmileBoosterSetup.exe"><svg class="ic"><use href="#i-dl"/></svg><span data-t="dlBig">Download for Windows</span></a>
+        <div class="dlcount" id="dlsWrap" hidden><b id="dls"></b><span id="dlsLbl">downloads</span></div>
+      </div>
       <div class="meta"><span data-t="ver">Version</span> <b id="ver">2.9.0</b> · <span id="size">64 MB</span> · <span data-t="os">Windows 10 and 11</span> · <span data-t="free">Free</span></div>
     </div>
     <div class="try"><span id="tryMsg" data-t="try">Try it: turn on game mode</span><button class="sw" id="sw" type="button" role="switch" aria-checked="false" aria-label="Game mode"></button></div>
@@ -315,6 +323,7 @@ code{font:15px Consolas,monospace;background:var(--bg);border:1px solid var(--li
 {
 const DL = 'https://github.com/Smile4Gaming/SmileBooster/releases/latest/download/SmileBoosterSetup.exe';
 const API = 'https://api.github.com/repos/Smile4Gaming/SmileBooster/releases/latest';
+const ALL = 'https://api.github.com/repos/Smile4Gaming/SmileBooster/releases?per_page=100';
 const LOG = 'https://raw.githubusercontent.com/Smile4Gaming/SmileBooster/main/internal/selfupdate/changelog.json';
 
 const AR = {
@@ -423,7 +432,7 @@ let CHG = { version: '2.9.0', items: [
   ['Fixed: the studio window no longer goes white or black when you maximize it.', 'إصلاح: نافذة الاستوديو ما تصير بيضا أو سودا لما تكبّرها.']
 ] };
 
-let lang = 'en', verNow = '2.9.0', sizeMB = 64, showAllNew = false;
+let lang = 'en', verNow = '2.9.0', sizeMB = 64, downloads = 0, showAllNew = false;
 const open = new Set([0]);
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -449,6 +458,11 @@ function renderNew() {
 function renderMeta() {
   $('ver').textContent = verNow;
   $('size').textContent = lang === 'ar' ? `${sizeMB} ميغا` : `${sizeMB} MB`;
+  if (downloads > 0) { // every download of the installer, from all releases
+    $('dls').textContent = downloads.toLocaleString('en-US');
+    $('dlsLbl').textContent = lang === 'ar' ? 'تحميل' : (downloads === 1 ? 'download' : 'downloads');
+    $('dlsWrap').hidden = false;
+  }
 }
 function renderTry() {
   const on = $('sw').getAttribute('aria-checked') === 'true';
@@ -518,6 +532,12 @@ fetch(API).then((r) => r.ok ? r.json() : null).then((j) => {
       renderNew();
     }
   });
+}).catch(() => {});
+// How many times the installer was downloaded (the site, GitHub and in-app updates all download it from GitHub).
+fetch(ALL).then((r) => r.ok ? r.json() : null).then((list) => {
+  if (!Array.isArray(list)) return;
+  downloads = list.reduce((n, rel) => n + (rel.assets || []).filter((x) => x.name === 'SmileBoosterSetup.exe').reduce((m, x) => m + (x.download_count || 0), 0), 0);
+  renderMeta();
 }).catch(() => {});
 }
 </script>
