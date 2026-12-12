@@ -56,6 +56,7 @@ type webview struct {
 	m          sync.Mutex
 	bindings   map[string]interface{}
 	dispatchq  []func()
+	onSize     func(state int)
 }
 
 type WindowOptions struct {
@@ -233,6 +234,9 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 			// maximising also moves the window: tell the view, or it can be
 			// drawn at its old place until something moves it
 			_ = w.browser.NotifyParentWindowPositionChanged()
+			if w.onSize != nil {
+				w.onSize(int(wp))
+			}
 		case w32.WMActivate:
 			if wp == w32.WAInactive {
 				break
@@ -404,6 +408,41 @@ func (w *webview) Sleep() {
 func (w *webview) Wake() {
 	if s, ok := w.browser.(sleeper); ok {
 		s.Wake()
+	}
+}
+
+// kicker is a browser that can draw its page anew, load it again and
+// report failures.
+type kicker interface {
+	Kick()
+	Reload()
+	BrowserVersion() string
+}
+
+func (w *webview) Kick() {
+	if k, ok := w.browser.(kicker); ok {
+		k.Kick()
+	}
+}
+
+func (w *webview) Reload() {
+	if k, ok := w.browser.(kicker); ok {
+		k.Reload()
+	}
+}
+
+func (w *webview) BrowserVersion() string {
+	if k, ok := w.browser.(kicker); ok {
+		return k.BrowserVersion()
+	}
+	return ""
+}
+
+func (w *webview) OnSize(f func(state int)) { w.onSize = f }
+
+func (w *webview) OnProcessFailed(f func(kind int)) {
+	if c, ok := w.browser.(*edge.Chromium); ok {
+		c.ProcessFailedCallback = f
 	}
 }
 

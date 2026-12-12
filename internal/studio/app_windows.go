@@ -67,6 +67,7 @@ type app struct {
 	trail    *Trail
 
 	mu       sync.Mutex
+	watch    *watch
 	proj     *Project
 	projPath string            // the project file being edited ("" = only the automatic draft)
 	lastVer  time.Time         // when the editing was last kept as a version
@@ -194,6 +195,7 @@ func runStudio(file string, trim bool, projectPath string) {
 	}
 	a.wv.SetSize(min(int(1100*scale), int(float64(sw)*0.95)), min(int(700*scale), int(float64(sh)*0.92)), webview2.HintMin)
 	a.bind()
+	a.watchStart()
 	a.wv.Navigate(srv.Base())
 	a.wv.Run()
 	a.quit.Store(true)
@@ -958,6 +960,7 @@ func (a *app) bind() {
 	})
 	a.bindProjects(b)
 	a.bindMedia(b)
+	a.bindWatch(b)
 	b("stZoomPath", func(regions []Range, level float64) []ZoomPart {
 		return ZoomPath(a.trail, regions, level, a.info.Width, a.info.Height, a.info.Duration)
 	})

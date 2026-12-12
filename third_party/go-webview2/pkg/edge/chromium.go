@@ -421,6 +421,43 @@ func (e *Chromium) Sleep() {
 	e.asleep = true
 }
 
+// Kick hides the page and shows it again so WebView2 makes a fresh picture
+// of it at the window's current size. Call it on the UI thread.
+func (e *Chromium) Kick() {
+	if e.controller == nil || e.asleep {
+		return
+	}
+	_ = e.controller.PutIsVisible(false)
+	_ = e.controller.PutIsVisible(true)
+	e.Resize()
+	_ = e.controller.NotifyParentWindowPositionChanged()
+}
+
+// Reload loads the page again. Call it on the UI thread.
+func (e *Chromium) Reload() {
+	if e.webview == nil {
+		return
+	}
+	e.asleep = false
+	e.whileAsleep = nil
+	_, _, _ = e.webview.vtbl.Reload.Call(uintptr(unsafe.Pointer(e.webview)))
+}
+
+// BrowserVersion is the WebView2 runtime's version.
+func (e *Chromium) BrowserVersion() string {
+	if e.environment == nil {
+		return ""
+	}
+	var p *uint16
+	r, _, _ := e.environment.vtbl.GetBrowserVersionString.Call(uintptr(unsafe.Pointer(e.environment)), uintptr(unsafe.Pointer(&p)))
+	if r != 0 || p == nil {
+		return ""
+	}
+	v := w32.Utf16PtrToString(p)
+	windows.CoTaskMemFree(unsafe.Pointer(p))
+	return v
+}
+
 // Wake resumes the page and shows it again. Call it on the UI thread.
 func (e *Chromium) Wake() {
 	if e.controller == nil || e.webview == nil || !e.asleep {

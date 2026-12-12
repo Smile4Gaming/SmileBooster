@@ -46,6 +46,21 @@ type WebView interface {
 	Sleep()
 	Wake()
 
+	// Kick hides the page and shows it again, so WebView2 draws it anew (a
+	// window left blank after a resize). Reload loads the page again. Both
+	// must be called on the UI thread.
+	Kick()
+	Reload()
+
+	// OnSize is told the window's state after each resize (0 restored,
+	// 1 minimized, 2 maximized); OnProcessFailed is told when a WebView2
+	// process fails (its kind). Set them before Run.
+	OnSize(f func(state int))
+	OnProcessFailed(f func(kind int))
+
+	// BrowserVersion is the WebView2 runtime's version ("" before it starts).
+	BrowserVersion() string
+
 	// Window returns a native window handle pointer. When using GTK backend the
 	// pointer is GtkWindow pointer, when using Cocoa backend the pointer is
 	// NSWindow pointer, when using Win32 backend the pointer is HWND pointer.

@@ -2347,7 +2347,16 @@ function canPlay(codec) {
   const types = { hevc: ['video/mp4; codecs="hvc1.1.6.L150.90"', 'video/mp4; codecs="hev1.1.6.L150.90"'], av1: ['video/mp4; codecs="av01.0.08M.08"'], h264: ['video/mp4; codecs="avc1.640033"'] }[codec] || [];
   return !types.length || types.some((t) => v.canPlayType(t) !== '');
 }
+// tell the program the page is still alive, and about script errors (they go to a small log)
+function watchInit() {
+  const beat = () => { if (window.stBeat) stBeat(document.visibilityState, innerWidth, innerHeight, window.devicePixelRatio || 1).catch(() => {}); };
+  beat(); setInterval(beat, 1500);
+  const log = (m) => { try { if (window.stLog) stLog(String(m)).catch(() => {}); } catch {} };
+  window.addEventListener('error', (e) => log(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`));
+  window.addEventListener('unhandledrejection', (e) => log('promise: ' + ((e.reason && (e.reason.stack || e.reason.message)) || e.reason)));
+}
 async function init() {
+  watchInit();
   let d;
   try { d = await call('stInit'); } catch (e) { document.body.innerHTML = '<p style="padding:30px">' + esc(String(e)) + '</p>'; return; }
   S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {};
