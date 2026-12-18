@@ -35,12 +35,14 @@ type Project struct {
 	Vertical Vertical    `json:"vertical"`
 	// the mixer's music and sound-effects channels (every clip of that kind
 	// together), and markers put on the final video's time
-	Music   *Bus      `json:"music,omitempty"`
+	Music   *Bus      `json:"music,omitempty"` // older projects only: moved to the tracks (see rowsFromBuses)
 	SFX     *Bus      `json:"sfx,omitempty"`
 	Markers []float64 `json:"markers,omitempty"`
 	// sound tracks for placed sounds (at least one), and the project's files
-	AudioTracks int         `json:"audio_tracks"`
-	Media       []MediaItem `json:"media,omitempty"`
+	AudioTracks int `json:"audio_tracks"`
+	// Rows are the mixer channels of the audio tracks (one per track, by index)
+	Rows  []Bus       `json:"rows,omitempty"`
+	Media []MediaItem `json:"media,omitempty"`
 	// Loud evens the whole sound to a platform's loudness when saving:
 	// youtube | tiktok | twitch ("" or "off" = left as it is)
 	Loud string `json:"loud,omitempty"`
@@ -64,12 +66,43 @@ func (b *Bus) Gain() float64 {
 	return float64(b.Volume) / 100
 }
 
-// BusFor is the mixer channel of a placed sound.
-func (p *Project) BusFor(a AudioClip) *Bus {
-	if a.Kind == "music" {
-		return p.Music
+// RowFor is the mixer channel of the audio track a placed sound is on.
+func (p *Project) RowFor(a AudioClip) *Bus {
+	if a.Track >= 0 && a.Track < len(p.Rows) {
+		return &p.Rows[a.Track]
 	}
-	return p.SFX
+	return nil
+}
+
+// rowsFromBuses: the mixer used to have one "music" and one "effects"
+// channel; now every audio track has its own. What was set on the old two
+// moves to the sounds (their volume) and to the tracks they are on (filters),
+// so an older project sounds the same.
+func (p *Project) rowsFromBuses() {
+	for _, kb := range []struct {
+		bus   **Bus
+		music bool
+	}{{&p.Music, true}, {&p.SFX, false}} {
+		b := *kb.bus
+		if b == nil {
+			continue
+		}
+		g := b.Gain()
+		for i := range p.Audio {
+			a := &p.Audio[i]
+			if (a.Kind == "music") != kb.music {
+				continue
+			}
+			if g != 1 {
+				a.Volume = int(math.Round(float64(a.Volume) * g))
+			}
+			if b.Fx != nil && a.Track >= 0 && a.Track < len(p.Rows) && p.Rows[a.Track].Fx == nil {
+				fx := *b.Fx
+				p.Rows[a.Track].Fx = &fx
+			}
+		}
+		*kb.bus = nil
+	}
 }
 
 // Segment is one kept piece of the source.
@@ -286,10 +319,26 @@ func (p *Project) Normalize() {
 	for k := range p.Tracks {
 		p.Tracks[k].Fx = p.Tracks[k].Fx.normalize()
 	}
-	for _, b := range []*Bus{p.Music, p.SFX} {
-		if b != nil {
-			b.Fx = b.Fx.normalize()
+	// one mixer channel per audio track
+	n := p.AudioTracks
+	for _, a := range p.Audio {
+		if a.Track+1 > n {
+			n = a.Track + 1
 		}
+	}
+	if n < 1 {
+		n = 1
+	}
+	for len(p.Rows) < n {
+		p.Rows = append(p.Rows, Bus{Volume: 100})
+	}
+	p.Rows = p.Rows[:n]
+	p.rowsFromBuses()
+	for i := range p.Rows {
+		if p.Rows[i].Volume < 0 || p.Rows[i].Volume > 200 {
+			p.Rows[i].Volume = 100
+		}
+		p.Rows[i].Fx = p.Rows[i].Fx.normalize()
 	}
 	var segs []Segment
 	for _, s := range p.Segments {
@@ -381,12 +430,7 @@ func (p *Project) Normalize() {
 		media = append(media, m)
 	}
 	p.Media = media
-	for _, b := range []**Bus{&p.Music, &p.SFX} {
-		if *b == nil {
-			*b = &Bus{Volume: 100}
-		}
-		(*b).Volume = int(clamp(float64((*b).Volume), 0, 200))
-	}
+	p.Music, p.SFX = nil, nil // now one channel per audio track (moved over above)
 	all := make([]float64, 0, len(p.Markers))
 	for _, m := range p.Markers {
 		all = append(all, clamp(m, 0, out))

@@ -14,8 +14,8 @@ func TestProjectFile(t *testing.T) {
 	p.Segments[0].Out = 30
 	p.Markers = []float64{5, 5.01, 2}
 	p.Normalize()
-	if len(p.Markers) != 2 || p.Markers[0] != 2 || p.Music == nil || p.Music.Volume != 100 {
-		t.Fatalf("normalize: markers %v music %+v", p.Markers, p.Music)
+	if len(p.Markers) != 2 || p.Markers[0] != 2 || p.Music != nil || len(p.Rows) != 1 || p.Rows[0].Volume != 100 {
+		t.Fatalf("normalize: markers %v music %+v rows %+v", p.Markers, p.Music, p.Rows)
 	}
 	path := filepath.Join(dir, "Tarkov"+ProjectExt)
 	now := time.Unix(1_800_000_000, 0)
@@ -37,10 +37,22 @@ func TestProjectFile(t *testing.T) {
 	if _, err := ReadProjectFile(filepath.Join(dir, "x.sbproj")); err != ErrNotProject {
 		t.Fatalf("not a project: %v", err)
 	}
-	// a bus that is muted makes its sounds silent in the export
-	p.Music.Mute = true
-	if p.BusFor(AudioClip{Kind: "music"}).Gain() != 0 || p.BusFor(AudioClip{Kind: "sfx"}).Gain() != 1 {
-		t.Fatal("bus gain")
+	// one mixer channel per audio track; a muted one makes its sounds silent
+	p.AudioTracks = 2
+	p.Normalize()
+	p.Rows[1].Mute = true
+	if len(p.Rows) != 2 || p.RowFor(AudioClip{Track: 1}).Gain() != 0 || p.RowFor(AudioClip{Track: 0}).Gain() != 1 || p.RowFor(AudioClip{Track: 5}) != nil {
+		t.Fatal("row gain")
+	}
+	// an older project's "music" and "effects" channels move to the sounds and tracks
+	old := New(in)
+	old.Audio = []AudioClip{{ID: "m", Kind: "music", File: "m.mp3", Len: 5, Volume: 80, Track: 0}, {ID: "s", Kind: "sfx", File: "s.wav", Len: 1, Volume: 100, Track: 1}}
+	old.AudioTracks = 2
+	old.Music = &Bus{Volume: 50}
+	old.SFX = &Bus{Volume: 100, Fx: &AudioFx{Echo: 30}}
+	old.Normalize()
+	if old.Music != nil || old.SFX != nil || old.Audio[0].Volume != 40 || old.Audio[1].Volume != 100 || old.Rows[1].Fx == nil || old.Rows[1].Fx.Echo != 30 || old.Rows[0].Fx != nil {
+		t.Fatalf("older channels: %+v %+v %v %v %+v", old.Audio, old.Rows, old.Music, old.SFX, old.Rows[1].Fx)
 	}
 }
 

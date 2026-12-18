@@ -3,6 +3,7 @@ package studio
 import (
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -72,8 +73,11 @@ func TestExportWithFx(t *testing.T) {
 		{ID: "s2", Kind: "sfx", File: sfx, Start: 3, Len: 0.4, Volume: 100},
 	}
 	p.Duck = 50
-	p.Music = &Bus{Volume: 100, Fx: &AudioFx{Bass: -4, Treble: 2}}
-	p.SFX = &Bus{Volume: 100, Fx: &AudioFx{Echo: 50, Gain: -3}}
+	// three audio tracks: music on the first, effects on the second (filters on both), a muted third
+	p.Audio[2].Track = 1
+	p.Audio = append(p.Audio, AudioClip{ID: "m2", Kind: "music", File: music, Start: 4, Len: 2, Volume: 50, Track: 2})
+	p.AudioTracks = 3
+	p.Rows = []Bus{{Volume: 100, Fx: &AudioFx{Bass: -4, Treble: 2}}, {Volume: 80, Fx: &AudioFx{Echo: 50, Gain: -3}}, {Volume: 100, Mute: true}}
 	o := testOpts(dir, 640, 360)
 	args, err := BuildExport(p, o, nil)
 	if err != nil {
@@ -102,6 +106,9 @@ func TestExportWithFx(t *testing.T) {
 		t.Fatalf("loudness %.1f LUFS, want about -14", lufs)
 	}
 	p.Loud = ""
+	if g, _ := os.ReadFile(o.GraphFile); !strings.Contains(string(g), "[micsc0]") || strings.Contains(string(g), "[micsc2]") || !strings.Contains(string(g), "[au3]volume=0.000[row2]") {
+		t.Fatalf("music goes down under the mic (not on the muted track):\n%s", g)
+	}
 	// one sound effect alone, and filters that are off
 	p.Audio = p.Audio[:2]
 	p.Tracks[2].Fx.Off = true

@@ -172,6 +172,20 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 	g = append(g, cur+"format=yuv420p[vout]")
 
 	// ---- sound: every source through the pieces
+	// audio tracks with music go down while the mic talks
+	var ducked []int
+	inRow := map[int][]int{} // track -> its sounds (index in p.Audio)
+	for j, a := range p.Audio {
+		inRow[a.Track] = append(inRow[a.Track], j)
+	}
+	for r := 0; r < len(p.Rows) || r <= maxKey(inRow); r++ {
+		for _, j := range inRow[r] {
+			if p.Audio[j].Kind == "music" && p.RowFor(p.Audio[j]).Gain() > 0 {
+				ducked = append(ducked, r)
+				break
+			}
+		}
+	}
 	var voice []string
 	mic := p.MicTrack()
 	micOut := ""
@@ -211,10 +225,14 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			g = append(g, fmt.Sprintf("%s%s,atrim=end=%s[t%dfx]", out, fx, f3(p.OutDuration()), k))
 			out = fmt.Sprintf("[t%dfx]", k)
 		}
-		if k == mic && (p.Duck > 0) && hasMusic(p) {
-			g = append(g, fmt.Sprintf("%sasplit=2[mic%d][micsc]", out, k))
+		if k == mic && (p.Duck > 0) && len(ducked) > 0 { // one copy of the mic for each track it ducks
+			sc := ""
+			for _, r := range ducked {
+				sc += fmt.Sprintf("[micsc%d]", r)
+			}
+			g = append(g, fmt.Sprintf("%sasplit=%d[mic%d]%s", out, len(ducked)+1, k, sc))
 			out = fmt.Sprintf("[mic%d]", k)
-			micOut = "[micsc]"
+			micOut = "[micsc"
 		}
 		voice = append(voice, out)
 	}
@@ -227,14 +245,14 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		g = append(g, strings.Join(voice, "")+fmt.Sprintf("amix=inputs=%d:normalize=0:duration=longest:dropout_transition=0[voice]", len(voice)))
 	}
 
-	// ---- music and sound effects
-	var music, sfx []string
+	// ---- placed sounds, mixed per audio track (its volume, mute and filters)
+	rowIn := map[int][]string{}
 	for j, a := range p.Audio {
 		in := nextIn
 		nextIn++
 		args = append(args, "-i", a.File)
 		c := fmt.Sprintf("[%d:a]atrim=start=%s:duration=%s,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=%s",
-			in, f3(a.In), f3(a.Len), f3(float64(a.Volume)/100*p.BusFor(a).Gain()))
+			in, f3(a.In), f3(a.Len), f3(float64(a.Volume)/100))
 		if a.FadeIn > 0 {
 			c += ",afade=t=in:d=" + f3(a.FadeIn)
 		}
@@ -245,41 +263,37 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		c += fmt.Sprintf(",adelay=delays=%d:all=1,apad=whole_dur=%s", ms, f3(dur))
 		lbl := fmt.Sprintf("[au%d]", j)
 		g = append(g, c+lbl)
-		if a.Kind == "music" {
-			music = append(music, lbl)
-		} else {
-			sfx = append(sfx, lbl)
-		}
+		rowIn[a.Track] = append(rowIn[a.Track], lbl)
 	}
 	mixIn := []string{"[voice]"}
-	if len(music) > 0 {
-		bus := "[music]"
-		if len(music) == 1 {
-			g = append(g, music[0]+"anull"+bus)
+	for r := 0; r <= maxKey(inRow); r++ {
+		ins := rowIn[r]
+		if len(ins) == 0 {
+			continue
+		}
+		row := p.RowFor(AudioClip{Track: r})
+		bus := fmt.Sprintf("[row%d]", r)
+		chain := "anull"
+		if gain := row.Gain(); gain != 1 {
+			chain = "volume=" + f3(gain)
+		}
+		if len(ins) == 1 {
+			g = append(g, ins[0]+chain+bus)
 		} else {
-			g = append(g, strings.Join(music, "")+fmt.Sprintf("amix=inputs=%d:normalize=0:duration=longest%s", len(music), bus))
+			g = append(g, strings.Join(ins, "")+fmt.Sprintf("amix=inputs=%d:normalize=0:duration=longest,%s%s", len(ins), chain, bus))
 		}
-		if fx := FxChain(p.Music.fx()); fx != "" {
-			g = append(g, bus+fx+",atrim=end="+f3(dur)+"[musicfx]")
-			bus = "[musicfx]"
+		if fx := FxChain(row.fx()); fx != "" { // the track's filters; an echo's tail is cut
+			g = append(g, fmt.Sprintf("%s%s,atrim=end=%s[row%dfx]", bus, fx, f3(dur), r))
+			bus = fmt.Sprintf("[row%dfx]", r)
 		}
-		if micOut != "" {
+		if micOut != "" && containsInt(ducked, r) {
 			// strong compression keyed by the mic; "mix" sets how far it goes down
-			g = append(g, fmt.Sprintf("%s%ssidechaincompress=threshold=0.02:ratio=20:attack=30:release=450:mix=%s[musicd]",
-				bus, micOut, f3(float64(p.Duck)/100)))
-			bus = "[musicd]"
+			g = append(g, fmt.Sprintf("%s%s%d]sidechaincompress=threshold=0.02:ratio=20:attack=30:release=450:mix=%s[row%dd]",
+				bus, micOut, r, f3(float64(p.Duck)/100), r))
+			bus = fmt.Sprintf("[row%dd]", r)
 		}
 		mixIn = append(mixIn, bus)
 	}
-	if fx := FxChain(p.SFX.fx()); fx != "" && len(sfx) > 0 { // the effects channel's filters
-		if len(sfx) == 1 {
-			g = append(g, sfx[0]+fx+",atrim=end="+f3(dur)+"[sfxfx]")
-		} else {
-			g = append(g, strings.Join(sfx, "")+fmt.Sprintf("amix=inputs=%d:normalize=0:duration=longest,%s,atrim=end=%s[sfxfx]", len(sfx), fx, f3(dur)))
-		}
-		sfx = []string{"[sfxfx]"}
-	}
-	mixIn = append(mixIn, sfx...)
 	loud := loudChain(p.Loud) // the whole sound evened to the platform's loudness
 	if len(mixIn) == 1 {
 		g = append(g, "[voice]alimiter=limit=0.97:level=0"+loud+"[aout]")
@@ -301,9 +315,19 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 	return args, nil
 }
 
-func hasMusic(p *Project) bool {
-	for _, a := range p.Audio {
-		if a.Kind == "music" {
+func maxKey(m map[int][]int) int {
+	n := -1
+	for k := range m {
+		if k > n {
+			n = k
+		}
+	}
+	return n
+}
+
+func containsInt(list []int, v int) bool {
+	for _, x := range list {
+		if x == v {
 			return true
 		}
 	}

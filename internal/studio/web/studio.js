@@ -136,6 +136,7 @@ function normalize() {
   P.audio = P.audio.filter((a) => a.len >= 0.05);
   P.audio_tracks = clamp(Math.round(P.audio_tracks || 1), 1, 8);
   P.audio.forEach((a) => { a.track = clamp(Math.round(a.track || 0), 0, P.audio_tracks - 1); });
+  rowsFit(P);
   if (P.captions && P.captions.lines) P.captions.lines = P.captions.lines.filter((c) => c.to > c.from && c.from < od);
 }
 function cutOut(cuts) {
@@ -425,9 +426,9 @@ function syncMedia(playing) {
       if (a.fade_in > 0) g *= clamp(local / a.fade_in, 0, 1);
       if (a.fade_out > 0) g *= clamp((a.len - local) / a.fade_out, 0, 1);
       if (a.kind === 'music') g *= V.duckGain;
-      const bus = busOf(a);
-      g *= bus.mute ? 0 : bus.volume / 100;
-      if (S.solo.size && !S.solo.has(a.kind === 'music' ? 'music' : 'sfx')) g = 0;
+      const row = rowOf(a);
+      g *= row.mute ? 0 : row.volume / 100;
+      if (S.solo.size && !S.solo.has('r' + (a.track || 0))) g = 0;
       setGain(p, g);
       const want = a.in + local;
       if (Math.abs(p.el.currentTime - want) > 0.3) p.el.currentTime = want;
@@ -1273,7 +1274,7 @@ function inspProject() {
   const mic = S.P.tracks.some((t) => t.kind === 'mic');
   return `<h3>${T('المقطع', 'The clip')}</h3><div class="sub">${T('اختار أي شي بالخط الزمني عشان تعدّله. هني إعدادات المقطع كله.', 'Select anything on the timeline to edit it. These settings are for the whole clip.')}</div>
   <div class="foot" style="margin-bottom:10px">${T('الطول بعد التعديل', 'Length after editing')}: <b translate="no">${fmt(outDur(), false)}</b> · ${T('الأصلي', 'Original')}: <span translate="no">${fmt(S.clip.duration, false)}</span></div>
-  <div class="foot" style="margin-bottom:10px">${T('صوت كل مصدر والموسيقى والمؤثرات بالمكسر تحت.', 'Each source, the music and the effects are on the mixer below.')}</div>
+  <div class="foot" style="margin-bottom:10px">${T('صوت كل مصدر وكل تراك صوت بالمكسر تحت.', 'Each source and every audio track are on the mixer below.')}</div>
   ${mic ? fld(T('توطية الموسيقى لما تتكلم', 'Lower the music when you talk'), S.P.duck + '%', `<input type="range" id="pDuck" data-unit="%" min="0" max="90" step="5" value="${S.P.duck}">`) : ''}
   <div class="hr"></div>
   <button class="btn small ghost" onclick="resetProject()">${T('ارجع للمقطع الأصلي', 'Back to the original clip')}</button>`;
@@ -1946,7 +1947,7 @@ function fxVal(r, v) {
 // what "Hear before and after" plays for a channel: its sound at the play head
 function fxSource(c) {
   if (!c.bus) { const k = +c.id.slice(1); return { file: '', stream: S.P.tracks[k].stream, at: locate(S.t).src }; }
-  const list = S.P.audio.filter((a) => (c.id === 'music') === (a.kind === 'music'));
+  const list = S.P.audio.filter((a) => (a.track || 0) === c.row);
   if (!list.length) return null;
   const a = list.find((a) => S.t >= a.start && S.t < a.start + a.len) || list[0];
   return { file: a.file, stream: 0, at: a.in + clamp(S.t - a.start, 0, Math.max(0, a.len - 1)) };
@@ -2095,12 +2096,31 @@ function fxStop() {
 }
 
 /* ------------------------------------------------------------ mixer: every sound in one fixed place */
-// the music and effects channels hold every clip of that kind together
-function busOf(a) { return (a.kind === 'music' ? S.P.music : S.P.sfx) || { volume: 100, mute: false }; }
+// every audio track has its own mixer channel (rows[i] for track i)
+function rowOf(a) { return (S.P.rows && S.P.rows[a.track || 0]) || { volume: 100, mute: false }; }
+// one channel per audio track; an older project's "music" and "effects"
+// channels move to the sounds (volume) and the tracks they are on (filters)
+function rowsFit(P) {
+  P.rows = Array.isArray(P.rows) ? P.rows : [];
+  for (const [bus, music] of [[P.music, true], [P.sfx, false]]) {
+    if (!bus) continue;
+    const g = bus.mute ? 0 : (bus.volume == null ? 100 : bus.volume) / 100;
+    for (const a of P.audio || []) {
+      if ((a.kind === 'music') !== music) continue;
+      if (g !== 1) a.volume = Math.round(a.volume * g);
+      const r = a.track || 0;
+      if (bus.fx) { while (P.rows.length <= r) P.rows.push({ volume: 100, mute: false }); if (!P.rows[r].fx) P.rows[r].fx = Object.assign({}, bus.fx); }
+    }
+  }
+  delete P.music; delete P.sfx;
+  const n = P.audio_tracks || 1;
+  while (P.rows.length < n) P.rows.push({ volume: 100, mute: false });
+  P.rows.length = n;
+}
 function mixChannels() {
   const ch = S.P.tracks.map((t, k) => ({ id: 't' + k, name: t.title, vol: t.volume, mute: !!t.mute, get: () => S.P.tracks[k] }));
-  ch.push({ id: 'music', name: T('الموسيقى', 'Music'), bus: true, vol: S.P.music.volume, mute: !!S.P.music.mute, get: () => S.P.music, n: S.P.audio.filter((a) => a.kind === 'music').length });
-  ch.push({ id: 'sfx', name: T('المؤثرات', 'Effects'), bus: true, vol: S.P.sfx.volume, mute: !!S.P.sfx.mute, get: () => S.P.sfx, n: S.P.audio.filter((a) => a.kind !== 'music').length });
+  rowsFit(S.P);
+  S.P.rows.forEach((r, i) => ch.push({ id: 'r' + i, row: i, name: T('تراك صوت ', 'Audio track ') + (i + 1), short: T('صوت ', 'Audio ') + (i + 1), bus: true, vol: r.volume, mute: !!r.mute, get: () => S.P.rows[i], n: S.P.audio.filter((a) => (a.track || 0) === i).length }));
   return ch;
 }
 function renderMixer() {
@@ -2112,7 +2132,7 @@ function renderMixer() {
     <div class="mx-body"><div class="mx-meter"><i></i></div><input class="mx-fader" data-nonum type="range" min="0" max="200" step="5" value="${c.vol}" aria-label="${esc(c.name)}" title="${esc(c.name)}: ${c.vol}%"></div>
     <div class="mx-btns"><button class="m${c.mute ? ' on' : ''}" data-mx="m" title="${T('اكتم', 'Mute')} (M)">M</button><button class="s${S.solo.has(c.id) ? ' on' : ''}" data-mx="s" title="${T('اسمعه لحاله (بالمعاينة بس)', 'Hear it alone (preview only)')}">S</button></div>
     <button class="mx-fx${fxActive(c.get().fx) ? ' on' : ''}" data-mx="fx" title="${esc(T('فلاتر الصوت: ', 'Sound filters: ') + c.name)}">${T('فلاتر', 'FX')}</button>
-    <div class="mx-name" title="${esc(c.name)}">${esc(c.name)}</div></div>`).join('');
+    <div class="mx-name" title="${esc(c.name)}">${esc(c.short || c.name)}</div></div>`).join('');
   mixFit();
 }
 // the upright sliders are as long as their strip is tall
@@ -2176,7 +2196,7 @@ function mixMeters(off) {
   if (!off) {
     S.P.tracks.forEach((t, k) => { const p = V.tracks[k]; level['t' + k] = p ? peakOf(p.an) : 0; });
     for (const a of S.P.audio) {
-      const p = V.clips[a.id], id = a.kind === 'music' ? 'music' : 'sfx';
+      const p = V.clips[a.id], id = 'r' + (a.track || 0);
       if (p && !p.el.paused) level[id] = Math.max(level[id] || 0, peakOf(p.an));
     }
   }
@@ -2244,10 +2264,9 @@ function projDefaults() {
   P.zoom = P.zoom || { level: 1.8, regions: [] }; P.zoom.regions = P.zoom.regions || [];
   P.vertical = P.vertical || { on: false, layout: 'blur' };
   P.markers = P.markers || [];
-  P.music = P.music || { volume: 100, mute: false };
-  P.sfx = P.sfx || { volume: 100, mute: false };
   P.media = P.media || [];
   P.audio_tracks = P.audio_tracks || 1;
+  rowsFit(P);
 }
 // links for the pictures and sounds of a project that was opened or brought back
 async function ensureUrls() {
@@ -2505,6 +2524,7 @@ function delTrack(k) {
   commit(() => {
     S.P.audio = S.P.audio.filter((a) => (a.track || 0) !== k);
     S.P.audio.forEach((a) => { if ((a.track || 0) > k) a.track--; });
+    if (S.P.rows) S.P.rows.splice(k, 1); // its mixer channel goes with it
     S.P.audio_tracks = n - 1;
   });
   toast(had ? T('انحذف التراك مع أصواته (Ctrl+Z يرجّعه).', 'Track deleted with its sounds (Ctrl+Z brings it back).') : T('انحذف التراك.', 'Track deleted.'));
