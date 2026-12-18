@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"fmt"
 	"math"
 	"path/filepath"
 	"strings"
@@ -82,6 +83,25 @@ func TestExportWithFx(t *testing.T) {
 	if d, _ := probe(t, o.Out); math.Abs(d-p.OutDuration()) > 0.15 {
 		t.Fatalf("length %.3f want %.3f", d, p.OutDuration())
 	}
+	// evened to YouTube's loudness (-14 LUFS)
+	p.Loud = "youtube"
+	o.Out = filepath.Join(dir, "loud.mp4")
+	args, _ = BuildExport(p, o, nil)
+	run(t, args...)
+	if d, _ := probe(t, o.Out); math.Abs(d-p.OutDuration()) > 0.15 {
+		t.Fatalf("loud length %.3f", d)
+	}
+	out := run(t, "-hide_banner", "-nostats", "-i", o.Out, "-af", "ebur128", "-f", "null", "-")
+	i := strings.LastIndex(out, "I:")
+	var lufs float64
+	if i < 0 {
+		t.Fatalf("no loudness: %s", out)
+	}
+	fmt.Sscanf(strings.TrimSpace(out[i+2:]), "%f", &lufs)
+	if math.Abs(lufs+14) > 2.5 {
+		t.Fatalf("loudness %.1f LUFS, want about -14", lufs)
+	}
+	p.Loud = ""
 	// one sound effect alone, and filters that are off
 	p.Audio = p.Audio[:2]
 	p.Tracks[2].Fx.Off = true

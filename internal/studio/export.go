@@ -280,10 +280,11 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		sfx = []string{"[sfxfx]"}
 	}
 	mixIn = append(mixIn, sfx...)
+	loud := loudChain(p.Loud) // the whole sound evened to the platform's loudness
 	if len(mixIn) == 1 {
-		g = append(g, "[voice]alimiter=limit=0.97:level=0[aout]")
+		g = append(g, "[voice]alimiter=limit=0.97:level=0"+loud+"[aout]")
 	} else {
-		g = append(g, strings.Join(mixIn, "")+fmt.Sprintf("amix=inputs=%d:normalize=0:duration=first:dropout_transition=0,alimiter=limit=0.97:level=0[aout]", len(mixIn)))
+		g = append(g, strings.Join(mixIn, "")+fmt.Sprintf("amix=inputs=%d:normalize=0:duration=first:dropout_transition=0,alimiter=limit=0.97:level=0%s[aout]", len(mixIn), loud))
 	}
 
 	graph := strings.Join(g, ";\n")

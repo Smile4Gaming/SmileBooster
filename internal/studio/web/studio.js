@@ -1085,7 +1085,7 @@ function renderTransRail(body) {
     : !s ? `<div class="foot">${T('اضغط على المعيّن ◆ بين قطعتين بالخط الزمني، واختار الانتقال هني.', 'Click the ◆ diamond between two pieces on the timeline, then pick the transition here.')}</div>`
       : `<h4>${T('الانتقال لهالقطعة', 'Transition into this piece')}</h4>`) +
     `<div class="trans-grid">${TRANS.map(([id, ar, en]) => `<button class="trans-card${s && s.trans && s.trans.type === id ? ' on' : ''}" data-tr="${id}" ${s ? '' : 'disabled'}><div class="demo tr-${id}"></div>${T(ar, en)}</button>`).join('')}</div>` +
-    (s ? `<div class="fld" style="margin-top:12px"><label>${T('المدة', 'Length')}<b translate="no">${s.trans ? s.trans.dur.toFixed(2) : '0.50'}s</b></label><input type="range" id="trDur" min="0.2" max="2" step="0.05" value="${s.trans ? s.trans.dur : 0.5}"></div>
+    (s ? `<div class="fld" style="margin-top:12px"><label>${T('المدة', 'Length')}<b translate="no">${s.trans ? s.trans.dur.toFixed(2) : '0.50'}s</b></label><input type="range" id="trDur" data-unit="s" min="0.2" max="2" step="0.05" value="${s.trans ? s.trans.dur : 0.5}"></div>
       <button class="btn small ghost" data-tr="none">${T('بدون انتقال (قص مباشر)', 'No transition (straight cut)')}</button>
       <div class="row" style="margin-top:10px"><button class="btn small" onclick="applyTransAll()">${T('نفس الانتقال لكل القطع', 'Same transition everywhere')}</button></div>` : '');
   const dur = $('trDur');
@@ -1115,7 +1115,7 @@ function renderTools(body) {
   <div class="tool"><h5><svg><use href="#i-silence"/></svg>${T('حذف الفراغات', 'Remove dead time')}</h5>
     <p>${T('يدوّر على الأماكن اللي ما فيها كلام، ويشيلها ويجمع اللقطات الحية ورا بعض. تشوف اللي بينحذف قبل لا يتطبق.', 'Finds stretches with no talking, removes them and puts the live moments together. You see what goes before it applies.')}</p>
     <div class="seg wrap" id="silMode"><button data-v="1" class="${S.silence.still ? 'on' : ''}">${T('ما فيه كلام ولا حركة', 'No talking and no movement')}</button><button data-v="0" class="${S.silence.still ? '' : 'on'}">${T('ما فيه كلام بس', 'No talking only')}</button></div>
-    <div class="fld" style="margin-top:8px"><label>${T('أقل مدة للفراغ', 'Shortest gap')}<b translate="no">${S.silence.min}s</b></label><input type="range" id="silMin" min="1" max="8" step="0.5" value="${S.silence.min}"></div>
+    <div class="fld" style="margin-top:8px"><label>${T('أقل مدة للفراغ', 'Shortest gap')}<b translate="no">${S.silence.min}s</b></label><input type="range" id="silMin" data-unit="s" min="1" max="8" step="0.5" value="${S.silence.min}"></div>
     ${S.cuts ? `<div class="foot c-warn" style="margin-bottom:8px">${S.silence.msg}</div><div class="row"><button class="btn small primary" onclick="applyCuts()">${T('احذفها', 'Remove them')}</button><button class="btn small ghost" onclick="S.cuts=null;renderAll()">${T('إلغاء', 'Cancel')}</button></div>`
       : `<button class="btn small" id="silRun" ${S.silence.busy ? 'disabled' : ''} onclick="runSilence()">${S.silence.busy ? T('جاري التحليل...', 'Analysing...') : T('حلّل المقطع', 'Analyse the clip')}</button><div class="foot">${esc(S.silence.msg)}</div>`}
   </div>
@@ -1136,7 +1136,7 @@ function renderTools(body) {
   </div>
   <div class="tool"><h5><svg><use href="#i-mouse"/></svg>${T('تكبير يتبع الماوس', 'Zoom that follows the mouse')}</h5>
     <p>${S.cursor ? T('يكبّر بنعومة حول الماوس بالأماكن اللي تختارها، ويرجع لحاله.', 'Zooms in smoothly around the mouse where you choose, then back out.') : T('هالمقطع ما فيه مكان الماوس محفوظ (يتسجّل بالمقاطع الجديدة بس). التكبير بيكون على نص الشاشة.', "This clip has no saved mouse position (only new recordings have it). The zoom will be on the middle of the screen.")}</p>
-    <div class="fld"><label>${T('قوة التكبير', 'Zoom strength')}<b translate="no">${zl.toFixed(1)}×</b></label><input type="range" id="zLevel" min="1.2" max="3" step="0.1" value="${zl}"></div>
+    <div class="fld"><label>${T('قوة التكبير', 'Zoom strength')}<b translate="no">${zl.toFixed(1)}×</b></label><input type="range" id="zLevel" data-unit="×" min="1.2" max="3" step="0.1" value="${zl}"></div>
     <div class="row wrap"><button class="btn small" onclick="addZoomHere()"><svg><use href="#i-plus"/></svg>${T('كبّر هني', 'Zoom here')}</button>${S.cursor ? `<button class="btn small" onclick="autoZoom()">${T('تلقائي (لما تستخدم الماوس)', 'Automatic (when you use the mouse)')}</button>` : ''}</div>
     ${S.P.zoom.regions.map((r, i) => `<div class="list-item" style="margin-top:6px"><span class="nm" translate="no" dir="ltr">${fmt(r.from)} → ${fmt(r.to)}</span><button class="ibtn" onclick="seekSrc(${r.from})" title="${T('روح له', 'Go there')}"><svg><use href="#i-play"/></svg></button><button class="ibtn" onclick="delZoom(${i})" title="${T('احذف', 'Delete')}"><svg><use href="#i-x"/></svg></button></div>`).join('')}
   </div>
@@ -1258,7 +1258,7 @@ function inspProject() {
   return `<h3>${T('المقطع', 'The clip')}</h3><div class="sub">${T('اختار أي شي بالخط الزمني عشان تعدّله. هني إعدادات المقطع كله.', 'Select anything on the timeline to edit it. These settings are for the whole clip.')}</div>
   <div class="foot" style="margin-bottom:10px">${T('الطول بعد التعديل', 'Length after editing')}: <b translate="no">${fmt(outDur(), false)}</b> · ${T('الأصلي', 'Original')}: <span translate="no">${fmt(S.clip.duration, false)}</span></div>
   <div class="foot" style="margin-bottom:10px">${T('صوت كل مصدر والموسيقى والمؤثرات بالمكسر تحت.', 'Each source, the music and the effects are on the mixer below.')}</div>
-  ${mic ? fld(T('توطية الموسيقى لما تتكلم', 'Lower the music when you talk'), S.P.duck + '%', `<input type="range" id="pDuck" min="0" max="90" step="5" value="${S.P.duck}">`) : ''}
+  ${mic ? fld(T('توطية الموسيقى لما تتكلم', 'Lower the music when you talk'), S.P.duck + '%', `<input type="range" id="pDuck" data-unit="%" min="0" max="90" step="5" value="${S.P.duck}">`) : ''}
   <div class="hr"></div>
   <button class="btn small ghost" onclick="resetProject()">${T('ارجع للمقطع الأصلي', 'Back to the original clip')}</button>`;
 }
@@ -1297,11 +1297,11 @@ function inspOv(o) {
   ${isText ? fld(T('الكلام', 'Words'), null, `<textarea id="ovText" dir="auto">${esc(o.text)}</textarea>`) +
     `<div class="grid2">${fld(T('الخط', 'Font'), null, `<select id="ovFont">${FONTS.map(([f, n]) => `<option value="${esc(f)}"${st.font === f ? ' selected' : ''} style="font-family:'${esc(f)}'">${esc(n)}</option>`).join('')}</select>`)}
       ${fld(T('اللون', 'Colour'), null, `<div class="row"><input type="color" id="ovColor" value="${toHex(st.color || '#ffffff')}"><input type="color" id="ovStroke" value="${toHex(st.stroke || '#000000')}" title="${T('لون الحدود', 'Outline colour')}"></div>`)}</div>
-    ${fld(T('حجم الخط', 'Text size'), Math.round((st.size || 0.07) * 1000) / 10, `<input type="range" id="ovSize" min="0.02" max="0.3" step="0.005" value="${st.size || 0.07}">`)}
-    ${fld(T('سماكة الحدود', 'Outline'), null, `<input type="range" id="ovSw" min="0" max="0.35" step="0.01" value="${st.sw || 0}">`)}
+    ${fld(T('حجم الخط', 'Text size'), Math.round((st.size || 0.07) * 1000) / 10, `<input type="range" id="ovSize" data-show="100" min="0.02" max="0.3" step="0.005" value="${st.size || 0.07}">`)}
+    ${fld(T('سماكة الحدود', 'Outline'), null, `<input type="range" id="ovSw" data-show="100" min="0" max="0.35" step="0.01" value="${st.sw || 0}">`)}
     <div class="row wrap"><label class="chk"><input type="checkbox" id="ovShadow" ${st.shadow ? 'checked' : ''}> ${T('ظل', 'Shadow')}</label><label class="chk"><input type="checkbox" id="ovBox" ${st.box ? 'checked' : ''}> ${T('خلفية', 'Background')}</label><input type="color" id="ovBoxColor" value="${toHex(st.box || '#e01426')}"></div>`
-    : fld(T('الحجم', 'Size'), Math.round(o.w * 100) + '%', `<input type="range" id="ovW" min="0.03" max="1" step="0.01" value="${o.w}">`)}
-  ${fld(T('الميلان', 'Rotation'), (o.rot || 0) + '°', `<input type="range" id="ovRot" min="-180" max="180" step="1" value="${o.rot || 0}">`)}
+    : fld(T('الحجم', 'Size'), Math.round(o.w * 100) + '%', `<input type="range" id="ovW" data-show="100" data-unit="%" min="0.03" max="1" step="0.01" value="${o.w}">`)}
+  ${fld(T('الميلان', 'Rotation'), (o.rot || 0) + '°', `<input type="range" id="ovRot" data-unit="°" min="-180" max="180" step="1" value="${o.rot || 0}">`)}
   <div class="grid2">${fld(T('الدخول', 'In'), null, animSelect('ovIn', o.in, false))}${fld(T('الخروج', 'Out'), null, animSelect('ovOut', o.out, true))}</div>
   <div class="grid2">${fld(T('يبدأ', 'Starts'), null, `<input type="number" id="ovStart" step="0.1" min="0" value="${o.start.toFixed(2)}">`)}${fld(T('ينتهي', 'Ends'), null, `<input type="number" id="ovEnd" step="0.1" min="0" value="${o.end.toFixed(2)}">`)}</div>
   <div class="row wrap"><button class="btn small" onclick="ovFromHere()">${T('يبدأ من المؤشر', 'Start at the playhead')}</button><button class="btn small" onclick="dupOv()">${T('نسخة ثانية', 'Duplicate')}</button><button class="btn small danger" onclick="deleteSel()"><svg><use href="#i-del"/></svg>${T('احذف', 'Delete')}</button></div>`;
@@ -1344,8 +1344,8 @@ function dupOv() {
 }
 function inspAu(a) {
   return `<h3>${a.kind === 'music' ? T('موسيقى', 'Music') : T('مؤثر صوتي', 'Sound effect')}</h3><div class="sub">${esc(a.name)}</div>
-  ${fld(T('الصوت', 'Volume'), a.volume + '%', `<input type="range" id="auVol" min="0" max="200" step="5" value="${a.volume}">`)}
-  <div class="grid2">${fld(T('يبدأ بالتدريج', 'Fade in'), a.fade_in.toFixed(1) + 's', `<input type="range" id="auFi" min="0" max="5" step="0.1" value="${a.fade_in}">`)}${fld(T('يختفي بالتدريج', 'Fade out'), a.fade_out.toFixed(1) + 's', `<input type="range" id="auFo" min="0" max="5" step="0.1" value="${a.fade_out}">`)}</div>
+  ${fld(T('الصوت', 'Volume'), a.volume + '%', `<input type="range" id="auVol" data-unit="%" min="0" max="200" step="1" value="${a.volume}">`)}
+  <div class="grid2">${fld(T('يبدأ بالتدريج', 'Fade in'), a.fade_in.toFixed(1) + 's', `<input type="range" id="auFi" data-unit="s" min="0" max="5" step="0.1" value="${a.fade_in}">`)}${fld(T('يختفي بالتدريج', 'Fade out'), a.fade_out.toFixed(1) + 's', `<input type="range" id="auFo" data-unit="s" min="0" max="5" step="0.1" value="${a.fade_out}">`)}</div>
   ${(S.P.audio_tracks || 1) > 1 ? fld(T('التراك', 'Track'), null, `<select id="auTrack">${[...Array(S.P.audio_tracks)].map((_, k) => `<option value="${k}"${(a.track || 0) === k ? ' selected' : ''}>${T(`تراك صوت ${k + 1}`, `Audio track ${k + 1}`)}</option>`).join('')}</select>`) : ''}
   <div class="grid2">${fld(T('يبدأ عند', 'Starts at'), null, `<input type="number" id="auStart" step="0.1" min="0" value="${a.start.toFixed(2)}">`)}${fld(T('المدة', 'Length'), null, `<input type="number" id="auLen" step="0.1" min="0.1" value="${a.len.toFixed(2)}">`)}</div>
   ${a.kind === 'music' ? `<div class="foot" style="margin-bottom:10px">${T('الموسيقى تنزل لحالها لما تتكلم (تقدر تغيّر النسبة من إعدادات المقطع).', 'Music goes down by itself when you talk (change how much in the clip settings).')}</div>` : ''}
@@ -1365,7 +1365,7 @@ function auFromHere() { const a = S.P.audio.find((x) => x.id === S.sel.id); if (
 function inspTrack(k) {
   const t = S.P.tracks[k];
   return `<h3>${esc(t.title)}</h3><div class="sub">${{ mic: T('المايك', 'Microphone'), game: T('صوت اللعبة', 'Game sound'), voice: T('محادثة صوتية', 'Voice chat'), other: T('مصدر صوت', 'Sound source') }[t.kind]}</div>
-  ${fld(T('الصوت', 'Volume'), t.volume + '%', `<input type="range" id="trVol" min="0" max="200" step="5" value="${t.volume}">`)}
+  ${fld(T('الصوت', 'Volume'), t.volume + '%', `<input type="range" id="trVol" data-unit="%" min="0" max="200" step="1" value="${t.volume}">`)}
   <label class="chk"><input type="checkbox" id="trMute" ${t.mute ? 'checked' : ''}> ${T('اكتمه بكل المقطع', 'Mute it in the whole clip')}</label>
   <div class="foot">${T('عشان تكتمه بقطعة وحدة بس: اختار القطعة بالخط الزمني.', 'To mute it in one piece only: select that piece on the timeline.')}</div>`;
 }
@@ -1380,8 +1380,8 @@ function inspCaptions() {
   return `<h3>${T('الترجمة', 'Captions')}</h3><div class="sub">${T('عدّل أي كلمة غلط، والشكل يتطبق على كل الأسطر.', 'Fix any wrong word; the look applies to every line.')}</div>
   <div class="grid2">${fld(T('الخط', 'Font'), null, `<select id="cFont">${FONTS.map(([f, n]) => `<option value="${esc(f)}"${st.font === f ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`)}
     ${fld(T('اللون', 'Colour'), null, `<div class="row"><input type="color" id="cColor" value="${toHex(st.color)}"><input type="color" id="cStroke" value="${toHex(st.stroke || '#000000')}" title="${T('لون الحدود', 'Outline colour')}"></div>`)}</div>
-  ${fld(T('حجم الخط', 'Text size'), null, `<input type="range" id="cSize" min="0.03" max="0.1" step="0.002" value="${st.size}">`)}
-  ${fld(T('المكان من فوق لتحت', 'Height on screen'), null, `<input type="range" id="cPos" min="0.1" max="0.92" step="0.01" value="${st.pos}">`)}
+  ${fld(T('حجم الخط', 'Text size'), null, `<input type="range" id="cSize" data-show="100" min="0.03" max="0.1" step="0.002" value="${st.size}">`)}
+  ${fld(T('المكان من فوق لتحت', 'Height on screen'), null, `<input type="range" id="cPos" data-show="100" data-unit="%" min="0.1" max="0.92" step="0.01" value="${st.pos}">`)}
   <label class="chk"><input type="checkbox" id="cBox" ${st.box ? 'checked' : ''}> ${T('خلفية سوداء ورا الكلام', 'Black background behind the words')}</label>
   <div class="hr"></div>
   <div style="max-height:46vh;overflow:auto">${lines.map((l, i) => `<div class="list-item" style="flex-direction:column;align-items:stretch${i === cur ? ';border-color:var(--accent)' : ''}"><div class="row"><button class="ibtn" data-cgo="${i}"><svg><use href="#i-play"/></svg></button><span class="dim" translate="no" dir="ltr">${fmt(l.from)} → ${fmt(l.to)}</span><span class="spacer"></span><button class="ibtn" data-cdel="${i}"><svg><use href="#i-x"/></svg></button></div><textarea data-cline="${i}" dir="auto" style="min-height:38px">${esc(l.text)}</textarea></div>`).join('')}</div>`;
@@ -1408,7 +1408,20 @@ const PRESETS = [
   ['social', 'تيك توك وريلز', 'TikTok & Reels', 'متوازن للنشر بالجوال. خله طولي من فوق لو تبي 9:16.', 'Balanced for phones. Switch to vertical at the top for 9:16.'],
   ['light', 'دسكورد (أقل من 10 ميغا)', 'Discord (under 10 MB)', 'يصغّر الحجم عشان يترفع بدون نيترو.', 'Shrinks the file so it uploads without Nitro.'],
 ];
-S.exp = { preset: 'yt1080', running: false };
+S.exp = { preset: 'yt1080', running: false, loud: '' };
+// evening the sound to a platform's loudness when saving: chosen by the preset unless picked
+const LOUDS = [['off', () => T('بدون تغيير', 'Leave as is'), ''], ['youtube', () => 'YouTube', '-14 LUFS'], ['tiktok', () => 'TikTok', '-14 LUFS'], ['twitch', () => 'Twitch', '-14 LUFS']];
+function expLoud() {
+  if (S.exp.preset === 'copy') return 'off';
+  if (S.exp.loud) return S.exp.loud;
+  return { yt1080: 'youtube', yt4k: 'youtube', social: 'tiktok' }[S.exp.preset] || 'off';
+}
+function loudRow() {
+  if (S.exp.preset === 'copy') return '';
+  const cur = expLoud();
+  return `<div class="loud-row"><div class="lbl">${T('مستوى الصوت حسب المنصة', 'Loudness for the platform')}<small>${T('يرفع الصوت الواطي ويوطّي العالي لنفس المستوى اللي تشغّل فيه المنصة، فما يطلع فيديوك أوطى من غيره ولا يتشوّه.', 'Brings the whole sound to the level the platform plays at, so your video is not quieter than others and does not distort.')}</small></div>
+    <div class="loud-seg" role="group" aria-label="${T('مستوى الصوت حسب المنصة', 'Loudness for the platform')}">${LOUDS.map(([id, name, n]) => `<button data-loud="${id}" class="${cur === id ? 'on' : ''}" aria-pressed="${cur === id}">${esc(name())}${n ? `<small translate="no">${n}</small>` : ''}</button>`).join('')}</div></div>`;
+}
 function base() { return location.href.replace(/[?#].*$/, '').replace(/\/?$/, '/'); }
 async function upload(job, name, canvas) {
   const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
@@ -1468,6 +1481,7 @@ async function drawForExport(job, W, H, progress) {
 function presetCards() {
   const only = onlyCuts();
   return `<div class="presets">${PRESETS.map(([id, ar, en, dar, den]) => `<button class="preset${S.exp.preset === id ? ' on' : ''}" data-preset="${id}" ${id === 'copy' && !only ? 'disabled' : ''}><b>${T(ar, en)}</b><span>${id === 'copy' && !only ? T('ينفع بس لما يكون التعديل قص بدون نصوص أو أصوات أو سرعة.', 'Only when the edit is just cuts, without text, sounds or speed.') : T(dar, den)}</span></button>`).join('')}</div>
+    ${loudRow()}
     <div class="foot" style="margin-top:12px">${S.P.vertical.on ? T('الفيديو بيطلع طولي 9:16.', 'The video comes out vertical 9:16.') : T('الفيديو بيطلع عرضي مثل الأصلي.', 'The video comes out landscape like the original.')} ${T('الضغط على كرت الشاشة، والمقطع الأصلي يبقى مثل ما هو.', 'Encoding runs on the graphics card, and the original clip stays as it is.')}<br>${T('يحفظ في', 'Saves to')}: <span translate="no" dir="ltr">${esc(S.init.folder)}</span></div>`;
 }
 function onlyCuts() {
@@ -1481,7 +1495,12 @@ async function openExport() {
   if (S.exp.running) { showExportProgress(); return; }
   if (S.exp.preset === 'copy' && !onlyCuts()) S.exp.preset = 'yt1080';
   const p = modal(T('احفظ الفيديو', 'Save the video'), presetCards(), T('ابدأ', 'Start'), { wide: false });
-  $('mBody').onclick = (e) => { const b = e.target.closest('[data-preset]'); if (b && !b.disabled) { S.exp.preset = b.dataset.preset; $('mBody').innerHTML = presetCards(); } };
+  $('mBody').onclick = (e) => {
+    const b = e.target.closest('[data-preset]');
+    if (b && !b.disabled) { S.exp.preset = b.dataset.preset; $('mBody').innerHTML = presetCards(); return; }
+    const l = e.target.closest('[data-loud]');
+    if (l) { S.exp.loud = l.dataset.loud; $('mBody').innerHTML = presetCards(); const f = $('mBody').querySelector(`[data-loud="${l.dataset.loud}"]`); if (f) f.focus(); }
+  };
   if (!await p) return;
   $('mBody').onclick = null;
   startExport();
@@ -1497,7 +1516,7 @@ async function startExport() {
       : await drawForExport(plan.job, plan.w, plan.h, (f) => { S.exp.msg = T(`نجهّز النصوص والملصقات... ${Math.round(f * 100)}%`, `Preparing text and stickers... ${Math.round(f * 100)}%`); showExportProgress(); });
     S.exp.msg = T('يحفظ على كرت الشاشة...', 'Saving on the graphics card...');
     showExportProgress();
-    await call('stExportRun', plan.job, S.P, S.exp.preset, media);
+    await call('stExportRun', plan.job, Object.assign({}, S.P, { loud: expLoud() }), S.exp.preset, media);
   } catch (e) {
     S.exp.running = false;
     if (S.exp.job) call('stJobEnd', S.exp.job).catch(() => {});
@@ -1633,6 +1652,54 @@ function openFullStudio() {
   layoutStage(); renderAll(); refreshZoom();
 }
 
+/* ------------------------------------------------------------ a box beside every slider to type its exact number */
+// data-show: how the slider's value is shown (100 = as %, 0.01 = gamma); data-unit after the box;
+// data-nonum: no box (the slider has its own)
+const numDec = (x) => { const s = String(+(+x).toFixed(6)); const i = s.indexOf('.'); return i < 0 ? 0 : Math.min(3, s.length - i - 1); };
+function numOf(r) { const k = +(r.dataset.show || 1), st = +(r.step || 1) || 1; return { k, dec: numDec(st * k) }; }
+function numBoxOf(r) { const w = r.nextElementSibling; return w && w.classList.contains('num-wrap') ? w.firstElementChild : null; }
+function numSync(r) {
+  const b = numBoxOf(r); if (!b || document.activeElement === b) return;
+  const { k, dec } = numOf(r), v = (+r.value * k).toFixed(dec);
+  if (b.value !== v) b.value = v;
+}
+function numAttach(r) {
+  if (r.dataset.nonum != null || numBoxOf(r)) return;
+  const { k } = numOf(r);
+  const w = document.createElement('span'); w.className = 'num-wrap';
+  const b = document.createElement('input');
+  b.type = 'number'; b.className = 'num-box'; b.step = 'any'; b.min = +r.min * k; b.max = +r.max * k;
+  b.setAttribute('translate', 'no');
+  b.title = T('اكتب الرقم واضغط Enter', 'Type the number and press Enter');
+  b.setAttribute('aria-label', (r.getAttribute('aria-label') || r.title || '') + ' ' + T('(اكتب الرقم)', '(type the number)'));
+  w.appendChild(b);
+  if (r.dataset.unit) { const u = document.createElement('i'); u.textContent = r.dataset.unit; w.appendChild(u); }
+  r.after(w);
+  numSync(r);
+  b.addEventListener('focus', () => b.select());
+  b.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); b.blur(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); b.dataset.undo = '1'; b.blur(); }
+  });
+  b.addEventListener('blur', () => {
+    if (b.dataset.undo) { delete b.dataset.undo; numSync(r); return; }
+    const v = parseFloat(String(b.value).replace(',', '.'));
+    if (!isFinite(v)) { numSync(r); return; }
+    const before = r.value;
+    r.value = String(v / numOf(r).k); // the slider keeps it in its range and steps
+    numSync(r);
+    if (r.value === before) return;
+    r.dispatchEvent(new Event('input', { bubbles: true }));
+    r.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+function numAll() { document.querySelectorAll('input[type=range]').forEach((r) => { numAttach(r); numSync(r); }); }
+document.addEventListener('input', (e) => { if (e.target.type === 'range') numSync(e.target); }, true);
+let numQueued = false;
+new MutationObserver(() => { if (!numQueued) { numQueued = true; requestAnimationFrame(() => { numQueued = false; numAll(); }); } })
+  .observe(document.documentElement, { childList: true, subtree: true });
+setInterval(numAll, 500); // values set by code (no event) show too
+
 /* ------------------------------------------------------------ messages from Go */
 window.stEvent = (name, d) => {
   d = d || {};
@@ -1697,14 +1764,14 @@ const FX_PRESETS = [
   { id: 'hall', name: () => T('قاعة كبيرة', 'Big hall'), fx: { echo: 60 } },
 ];
 const FX_ROWS = [
-  { k: 'gain', min: -20, max: 20, step: 0.5, unit: 'dB', name: () => T('علو الصوت', 'Loudness'), help: () => T('يرفع أو يوطّي القناة كلها.', 'Makes the whole channel louder or quieter.') },
+  { k: 'gain', min: -20, max: 20, step: 0.1, unit: 'dB', name: () => T('علو الصوت', 'Loudness'), help: () => T('يرفع أو يوطّي القناة كلها.', 'Makes the whole channel louder or quieter.') },
   { k: 'highpass', min: 0, max: 400, step: 10, unit: 'Hz', name: () => T('قص الأصوات الثقيلة', 'Cut low rumble'), help: () => T('يشيل الهمهمة والزنّة وضربات المايك. 80 مناسب للصوت.', 'Takes out hum, rumble and mic bumps. 80 suits a voice.') },
   { k: 'gate', min: 0, max: 100, step: 1, unit: '%', name: () => T('بوابة الضوضاء', 'Noise gate'), help: () => T('تسكّت الخلفية لما ما تتكلم.', 'Silences the background while you are not talking.') },
   { k: 'denoise', min: 0, max: 100, step: 1, unit: '%', name: () => T('إزالة الضوضاء', 'Noise removal'), help: () => T('يشيل الصوت الثابت مثل المروحة والمكيف.', 'Takes out steady noise like a fan or the AC.') },
   { k: 'comp', min: 0, max: 100, step: 1, unit: '%', name: () => T('الضاغط', 'Compressor'), help: () => T('يقرّب الصوت العالي من الواطي، فيصير الكلام مسموع وثابت.', 'Brings loud and quiet closer, so speech is clear and even.') },
-  { k: 'bass', min: -12, max: 12, step: 0.5, unit: 'dB', eq: true, name: () => T('الثقيل', 'Bass'), help: () => '' },
-  { k: 'mid', min: -12, max: 12, step: 0.5, unit: 'dB', eq: true, name: () => T('الوسط', 'Mids'), help: () => '' },
-  { k: 'treble', min: -12, max: 12, step: 0.5, unit: 'dB', eq: true, name: () => T('الحاد', 'Treble'), help: () => '' },
+  { k: 'bass', min: -12, max: 12, step: 0.1, unit: 'dB', eq: true, name: () => T('الثقيل', 'Bass'), help: () => '' },
+  { k: 'mid', min: -12, max: 12, step: 0.1, unit: 'dB', eq: true, name: () => T('الوسط', 'Mids'), help: () => '' },
+  { k: 'treble', min: -12, max: 12, step: 0.1, unit: 'dB', eq: true, name: () => T('الحاد', 'Treble'), help: () => '' },
   { k: 'deess', min: 0, max: 100, step: 1, unit: '%', name: () => T('تخفيف السين والصفير', 'Soften “s” sounds'), help: () => T('يخفف الصوت الحاد لحرف السين والشين.', 'Softens the sharp hiss of “s” and “sh”.') },
   { k: 'echo', min: 0, max: 100, step: 1, unit: '%', name: () => T('الصدى', 'Echo'), help: () => T('قليل يعطي إحساس غرفة، وكثير يصير صدى واضح.', 'A little feels like a room, a lot is a clear echo.') },
   { k: 'pitch', min: -12, max: 12, step: 1, unit: '', name: () => T('طبقة الصوت', 'Pitch'), help: () => T('أقل من صفر أثقل، وأكثر من صفر أحد.', 'Below zero is deeper, above zero is higher.') },
@@ -1737,7 +1804,7 @@ function fxSource(c) {
 function fxBody() {
   const E = S.fx.edit, on = !!(S.fx.els || S.fx.wait);
   const row = (r) => { const v = +E[r.k] || 0; return `<div class="fx-row"><div class="fx-lab"><b>${esc(r.name())}</b>${r.help() ? `<small>${esc(r.help())}</small>` : ''}</div>
-    <input type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" data-fxk="${r.k}" aria-label="${esc(r.name())}"><output data-fxo="${r.k}" translate="no">${esc(fxVal(r, v))}</output></div>`; };
+    <input type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" data-fxk="${r.k}" data-unit="${r.unit}" aria-label="${esc(r.name())}"></div>`; };
   return `<div class="fx-presets" role="group" aria-label="${T('قوالب جاهزة', 'Ready-made')}">${FX_PRESETS.map((p) => `<button class="${(E.preset || 'none') === p.id ? 'on' : ''}" data-fxp="${p.id}">${esc(p.name())}</button>`).join('')}</div>
   <div class="fx-grid">
     ${FX_ROWS.filter((r) => !r.eq).slice(0, 5).map(row).join('')}
@@ -1773,7 +1840,7 @@ function fxOpen(c) {
     const k = e.target.dataset.fxk; if (!k || !S.fx) return;
     const r = FX_ROWS.find((x) => x.k === k), v = +e.target.value;
     S.fx.edit[k] = v;
-    body.querySelector(`[data-fxo="${k}"]`).textContent = fxVal(r, v);
+    void r;
     changed();
   };
   body.onchange = (e) => {
@@ -1884,7 +1951,7 @@ function renderMixer() {
   if (box.contains(document.activeElement) && document.activeElement.classList.contains('mx-fader') && S.mixDragging) return; // don't disturb a fader in use
   box.innerHTML = mixChannels().map((c) => `<div class="mx-strip${c.bus ? ' bus' : ''}${S.solo.has(c.id) ? ' solo' : ''}${c.mute || (c.bus && !c.n) ? ' off' : ''}" data-ch="${c.id}">
     <label class="mx-val" title="${T('اكتب الصوت (من 0 إلى 200)', 'Type the volume (0 to 200)')}"><input type="number" min="0" max="200" step="1" value="${c.vol}" aria-label="${esc(c.name)}" translate="no">%</label>
-    <div class="mx-body"><div class="mx-meter"><i></i></div><input class="mx-fader" type="range" min="0" max="200" step="5" value="${c.vol}" aria-label="${esc(c.name)}" title="${esc(c.name)}: ${c.vol}%"></div>
+    <div class="mx-body"><div class="mx-meter"><i></i></div><input class="mx-fader" data-nonum type="range" min="0" max="200" step="5" value="${c.vol}" aria-label="${esc(c.name)}" title="${esc(c.name)}: ${c.vol}%"></div>
     <div class="mx-btns"><button class="m${c.mute ? ' on' : ''}" data-mx="m" title="${T('اكتم', 'Mute')} (M)">M</button><button class="s${S.solo.has(c.id) ? ' on' : ''}" data-mx="s" title="${T('اسمعه لحاله (بالمعاينة بس)', 'Hear it alone (preview only)')}">S</button></div>
     <button class="mx-fx${fxActive(c.get().fx) ? ' on' : ''}" data-mx="fx" title="${esc(T('فلاتر الصوت: ', 'Sound filters: ') + c.name)}">${T('فلاتر', 'FX')}</button>
     <div class="mx-name" title="${esc(c.name)}">${esc(c.name)}</div></div>`).join('');

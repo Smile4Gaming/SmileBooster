@@ -207,6 +207,7 @@ func Install(o Options, progress Progress) error {
 	} else if p != "" {
 		config.Logf(i18n.T("RivaTuner ما راح يدخل على واجهة البرنامج بعد اليوم (عشان الشاشة ما تصير سودة): %s"), p)
 	}
+	restartRTSS() // so it reads that at once
 	shellChanged()
 	progress(100, i18n.T("تم التثبيت ✓"))
 	return nil
@@ -361,4 +362,53 @@ func removeLegacy() {
 		_ = os.RemoveAll(dir)
 	}
 	config.Logf("%s", i18n.T("تم حذف النسخة القديمة Game Booster"))
+}
+
+// restartRTSS closes RivaTuner and opens it again when it is running since
+// before its "leave WebView2 alone" profile was written (it reads profiles
+// when it starts). Nothing happens when RivaTuner isn't installed or running,
+// or already started after the profile was there.
+func restartRTSS() {
+	dir := winsys.RTSSDir()
+	if dir == "" {
+		return
+	}
+	st, err := os.Stat(filepath.Join(dir, "Profiles", "msedgewebview2.exe.cfg"))
+	if err != nil {
+		return
+	}
+	written := st.ModTime().UnixNano()/100 + 116444736000000000 // as Windows counts time
+	low := strings.ToLower(filepath.Clean(dir)) + `\`
+	var pids []uint32
+	stale := false
+	for _, p := range proc.List() {
+		if p.Name != "rtss.exe" && !strings.HasPrefix(p.Name, "rtsshooksloader") {
+			continue
+		}
+		if p.Exe != "" && !strings.HasPrefix(strings.ToLower(p.Exe), low) {
+			continue
+		}
+		pids = append(pids, p.PID)
+		if p.Name == "rtss.exe" && p.CreateTime > 0 && p.CreateTime < written {
+			stale = true
+		}
+	}
+	if !stale {
+		return
+	}
+	for _, pid := range pids {
+		if h, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, pid); err == nil {
+			_ = windows.TerminateProcess(h, 0)
+			_, _ = windows.WaitForSingleObject(h, 5000)
+			windows.CloseHandle(h)
+		}
+	}
+	cmd := exec.Command(filepath.Join(dir, "RTSS.exe"))
+	cmd.Dir = dir
+	if err := cmd.Start(); err != nil {
+		config.Logf("RivaTuner: %v", err)
+		return
+	}
+	_ = cmd.Process.Release()
+	config.Logf("%s", i18n.T("أعدنا تشغيل RivaTuner عشان الإعداد الجديد يشتغل على طول"))
 }

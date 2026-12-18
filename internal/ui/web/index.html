@@ -393,9 +393,9 @@
           <label>مكانها</label>
           <div class="seg" data-seg="overlay_layer"><button data-v="top">فوق كل البرامج</button><button data-v="bottom">خلف البرامج</button><button data-v="normal">عادي</button></div>
           <label>الشفافية</label>
-          <div class="row"><input type="range" min="15" max="100" data-key="overlay_opacity" data-scale="100"><span class="small muted" id="opVal"></span></div>
+          <div class="row"><input type="range" min="15" max="100" data-key="overlay_opacity" data-scale="100" data-unit="%"><span class="small muted readout" id="opVal"></span></div>
           <label>الحجم</label>
-          <div class="row"><input type="range" min="60" max="200" data-key="overlay_scale" data-scale="100"><span class="small muted" id="scVal"></span></div>
+          <div class="row"><input type="range" min="60" max="200" data-key="overlay_scale" data-scale="100" data-unit="%"><span class="small muted readout" id="scVal"></span></div>
         </div>
         <div class="grid g3" style="margin-top:14px">
           <label class="switch"><input type="checkbox" data-key="overlay_click_through" data-after="overlay"><span class="knob"></span><span class="small">الماوس يعدّي من خلالها</span></label>
@@ -447,10 +447,10 @@
           <div class="row"><h2 style="margin:0">التعديل</h2><span class="spacer"></span>
             <div class="seg" id="colChannel"><button data-v="all" class="on">كل الألوان</button><button data-v="0">أحمر</button><button data-v="1">أخضر</button><button data-v="2">أزرق</button></div></div>
           <div class="col-sliders">
-            <label>السطوع</label><input type="range" id="colBright" min="0" max="100" step="1" oninput="colorInput()"><b class="col-val" id="colBrightV">50%</b>
-            <label>التباين</label><input type="range" id="colContrast" min="0" max="100" step="1" oninput="colorInput()"><b class="col-val" id="colContrastV">50%</b>
-            <label>الجاما</label><input type="range" id="colGamma" min="30" max="280" step="1" oninput="colorInput()"><b class="col-val" id="colGammaV">1.00</b>
-            <label id="colVibL">التشبع الرقمي</label><input type="range" id="colVib" min="50" max="100" step="1" oninput="colorInput()"><b class="col-val" id="colVibV">50%</b>
+            <label>السطوع</label><input type="range" id="colBright" data-unit="%" min="0" max="100" step="1" oninput="colorInput()"><b class="col-val readout" id="colBrightV">50%</b>
+            <label>التباين</label><input type="range" id="colContrast" data-unit="%" min="0" max="100" step="1" oninput="colorInput()"><b class="col-val readout" id="colContrastV">50%</b>
+            <label>الجاما</label><input type="range" id="colGamma" data-show="0.01" min="30" max="280" step="1" oninput="colorInput()"><b class="col-val readout" id="colGammaV">1.00</b>
+            <label id="colVibL">التشبع الرقمي</label><input type="range" id="colVib" data-unit="%" min="50" max="100" step="1" oninput="colorInput()"><b class="col-val readout" id="colVibV">50%</b>
           </div>
           <div class="foot" id="colVibNote">التشبع الرقمي (Digital Vibrance) يشتغل مع كروت NVIDIA بس.</div>
           <div class="foot">التغيير يبان على طول. لو ما حفظته، يرجع مثل ما كان لما تطلع من الصفحة.</div>

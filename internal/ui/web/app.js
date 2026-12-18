@@ -810,8 +810,8 @@ function volRow(t, i) {
   const v = t.volume == null ? 100 : t.volume;
   return `<div class="rt-vol">
     <div class="rt-meter" title="${T('مستوى الصوت اللي ينلقط الحين', 'The sound level being captured now')}"><i class="rt-fill"></i></div>
-    <input type="range" class="rt-gain" min="0" max="200" step="5" value="${v}" aria-label="${T('مستوى الصوت', 'Volume')}" oninput="recVolume(${i}, this)">
-    <span class="rt-pct ltr">${v}%</span></div>`;
+    <input type="range" class="rt-gain" min="0" max="200" step="1" value="${v}" data-unit="%" aria-label="${T('مستوى الصوت', 'Volume')}" oninput="recVolume(${i}, this)">
+    <span class="rt-pct ltr readout">${v}%</span></div>`;
 }
 function recVolume(i, el) {
   const v = Number(el.value);
@@ -3440,3 +3440,51 @@ async function start() {
 }
 
 document.addEventListener('DOMContentLoaded', start);
+
+/* ------------------------------------------------------------ a box beside every slider to type its exact number */
+// data-show: how the slider's value is shown (100 = as %, 0.01 = gamma); data-unit after the box;
+// data-nonum: no box (the slider has its own)
+const numDec = (x) => { const s = String(+(+x).toFixed(6)); const i = s.indexOf('.'); return i < 0 ? 0 : Math.min(3, s.length - i - 1); };
+function numOf(r) { const k = +(r.dataset.show || 1), st = +(r.step || 1) || 1; return { k, dec: numDec(st * k) }; }
+function numBoxOf(r) { const w = r.nextElementSibling; return w && w.classList.contains('num-wrap') ? w.firstElementChild : null; }
+function numSync(r) {
+  const b = numBoxOf(r); if (!b || document.activeElement === b) return;
+  const { k, dec } = numOf(r), v = (+r.value * k).toFixed(dec);
+  if (b.value !== v) b.value = v;
+}
+function numAttach(r) {
+  if (r.dataset.nonum != null || numBoxOf(r)) return;
+  const { k } = numOf(r);
+  const w = document.createElement('span'); w.className = 'num-wrap';
+  const b = document.createElement('input');
+  b.type = 'number'; b.className = 'num-box'; b.step = 'any'; b.min = +r.min * k; b.max = +r.max * k;
+  b.setAttribute('translate', 'no');
+  b.title = T('اكتب الرقم واضغط Enter', 'Type the number and press Enter');
+  b.setAttribute('aria-label', (r.getAttribute('aria-label') || r.title || '') + ' ' + T('(اكتب الرقم)', '(type the number)'));
+  w.appendChild(b);
+  if (r.dataset.unit) { const u = document.createElement('i'); u.textContent = r.dataset.unit; w.appendChild(u); }
+  r.after(w);
+  numSync(r);
+  b.addEventListener('focus', () => b.select());
+  b.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); b.blur(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); b.dataset.undo = '1'; b.blur(); }
+  });
+  b.addEventListener('blur', () => {
+    if (b.dataset.undo) { delete b.dataset.undo; numSync(r); return; }
+    const v = parseFloat(String(b.value).replace(',', '.'));
+    if (!isFinite(v)) { numSync(r); return; }
+    const before = r.value;
+    r.value = String(v / numOf(r).k); // the slider keeps it in its range and steps
+    numSync(r);
+    if (r.value === before) return;
+    r.dispatchEvent(new Event('input', { bubbles: true }));
+    r.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+function numAll() { document.querySelectorAll('input[type=range]').forEach((r) => { numAttach(r); numSync(r); }); }
+document.addEventListener('input', (e) => { if (e.target.type === 'range') numSync(e.target); }, true);
+let numQueued = false;
+new MutationObserver(() => { if (!numQueued) { numQueued = true; requestAnimationFrame(() => { numQueued = false; numAll(); }); } })
+  .observe(document.documentElement, { childList: true, subtree: true });
+setInterval(numAll, 500); // values set by code (no event) show too

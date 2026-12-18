@@ -1006,3 +1006,12 @@ html[dir=ltr] .cl-ver[open] summary::before { transform: rotate(90deg); }
 .lch-empty { grid-column: 1 / -1; padding: 34px 20px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 16px; }
 .lch-showhidden { display: inline-flex; align-items: center; gap: 8px; margin-top: 22px; color: var(--muted); font-size: 13.5px; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .lch-art, .lch-play { transition: none; } }
+
+/* the box to type a slider's number */
+.num-wrap { display: inline-flex; align-items: center; gap: 3px; flex: none; direction: ltr; }
+.num-wrap .num-box { width: 62px; min-width: 0; height: 26px; padding: 0 6px; border: 1px solid var(--line, #333); border-radius: 7px; background: rgba(0, 0, 0, .35); color: var(--text, #fff); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+.num-wrap .num-box::-webkit-inner-spin-button, .num-wrap .num-box::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.num-wrap .num-box:hover { border-color: var(--muted, #888); }
+.num-wrap .num-box:focus { outline: none; border-color: var(--accent, #e33); box-shadow: 0 0 0 2px rgba(230, 40, 60, .25); }
+.num-wrap i { font-style: normal; font-size: 12px; color: var(--muted, #999); min-width: 10px; }
+.num-wrap ~ .readout { display: none !important; }

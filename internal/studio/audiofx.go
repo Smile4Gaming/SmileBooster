@@ -41,7 +41,7 @@ func (fx *AudioFx) normalize() *AudioFx {
 	if fx == nil {
 		return nil
 	}
-	fx.Gain = math.Round(clampF(fx.Gain, -20, 20)*2) / 2
+	fx.Gain = math.Round(clampF(fx.Gain, -20, 20)*10) / 10
 	if fx.HighPass > 0 {
 		fx.HighPass = clampI(fx.HighPass, 40, 400)
 	} else {
@@ -120,4 +120,25 @@ func FxChain(fx *AudioFx) string {
 		c = append(c, "alimiter=limit=0.891:level=0:attack=5:release=60")
 	}
 	return strings.Join(c, ",")
+}
+
+// LoudTarget is a platform's loudness: integrated LUFS and true-peak dBTP
+// (ok false = keep the sound as it is). YouTube plays everything at about
+// -14 LUFS; TikTok and Twitch publish no number, -14 is the usual standard.
+func LoudTarget(name string) (lufs, peak float64, ok bool) {
+	switch name {
+	case "youtube", "tiktok", "twitch":
+		return -14, -1, true
+	}
+	return 0, 0, false
+}
+
+// loudChain evens the sound to the target (it works at 192 kHz inside, so
+// the sound is brought back to 48 kHz after).
+func loudChain(name string) string {
+	lufs, peak, ok := LoudTarget(name)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf(",loudnorm=I=%s:TP=%s:LRA=11,aresample=48000", f3(lufs), f3(peak))
 }

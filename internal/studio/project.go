@@ -41,6 +41,9 @@ type Project struct {
 	// sound tracks for placed sounds (at least one), and the project's files
 	AudioTracks int         `json:"audio_tracks"`
 	Media       []MediaItem `json:"media,omitempty"`
+	// Loud evens the whole sound to a platform's loudness when saving:
+	// youtube | tiktok | twitch ("" or "off" = left as it is)
+	Loud string `json:"loud,omitempty"`
 }
 
 // Bus is one mixer channel for a kind of placed sound.
