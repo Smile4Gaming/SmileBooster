@@ -1735,7 +1735,7 @@ function fxSource(c) {
   return { file: a.file, stream: 0, at: a.in + clamp(S.t - a.start, 0, Math.max(0, a.len - 1)) };
 }
 function fxBody() {
-  const E = S.fx.edit;
+  const E = S.fx.edit, on = !!(S.fx.els || S.fx.wait);
   const row = (r) => { const v = +E[r.k] || 0; return `<div class="fx-row"><div class="fx-lab"><b>${esc(r.name())}</b>${r.help() ? `<small>${esc(r.help())}</small>` : ''}</div>
     <input type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" data-fxk="${r.k}" aria-label="${esc(r.name())}"><output data-fxo="${r.k}" translate="no">${esc(fxVal(r, v))}</output></div>`; };
   return `<div class="fx-presets" role="group" aria-label="${T('قوالب جاهزة', 'Ready-made')}">${FX_PRESETS.map((p) => `<button class="${(E.preset || 'none') === p.id ? 'on' : ''}" data-fxp="${p.id}">${esc(p.name())}</button>`).join('')}</div>
@@ -1746,31 +1746,39 @@ function fxBody() {
     <label class="fx-check"><input type="checkbox" data-fxlimit ${E.limit ? 'checked' : ''}> <span><b>${T('الليمتر', 'Limiter')}</b><small>${T('يمنع التشويش لما يعلى الصوت فجأة (مثل الصراخ).', 'Stops distortion when the sound suddenly gets loud (like shouting).')}</small></span></label>
   </div>
   <div class="fx-foot">
-    <button class="btn small primary" data-fxprev ${S.fx.src ? '' : 'disabled'}>${T('اسمع قبل وبعد', 'Hear before and after')}</button>
-    <span class="fx-state" id="fxState" aria-live="polite">${S.fx.src ? T('يشغّل 10 ثواني من مكان المؤشر بدون الفلاتر، وبعدها نفسها بالفلاتر.', 'Plays 10 seconds from the play head without the filters, then the same with them.') : T('ما فيه أصوات بهالقناة للحين.', 'There are no sounds on this channel yet.')}</span>
+    <button class="btn small primary" data-fxprev ${S.fx.src ? '' : 'disabled'}>${on ? T('وقّف', 'Stop') : T('اسمع قبل وبعد', 'Hear before and after')}</button>
+    <div class="fx-ab" role="group" aria-label="${T('اللي تسمعه الحين', 'What you hear now')}" ${S.fx.els ? '' : 'hidden'}>
+      <button data-fxab="b" class="${S.fx.ab === 'b' ? 'on' : ''}" aria-pressed="${S.fx.ab === 'b'}">${T('بدون الفلاتر', 'Without filters')}</button><button data-fxab="a" class="${S.fx.ab === 'a' ? 'on' : ''}" aria-pressed="${S.fx.ab === 'a'}">${T('بالفلاتر', 'With filters')}</button>
+    </div>
+    <span class="fx-state" id="fxState" aria-live="polite">${esc(S.fx.say || (S.fx.src ? T('يشغّل 10 ثواني من مكان المؤشر وتعيد نفسها. بدّل بين «بدون» و«بالفلاتر» وأنت تسمع.', 'Plays 10 seconds from the play head, over and over. Switch between “without” and “with” while you listen.') : T('ما فيه أصوات بهالقناة للحين.', 'There are no sounds on this channel yet.')))}</span>
     <label class="fx-off"><input type="checkbox" data-fxoff ${E.off ? 'checked' : ''}> ${T('اطفها مؤقتاً', 'Turn off for now')}</label>
   </div>
   <p class="fx-note">${T('الفلاتر تنضاف على الفيديو وقت الحفظ. المعاينة العادية تشغّل الصوت بدونها.', 'The filters are added to the video when you save it. The normal preview plays the sound without them.')}</p>`;
 }
 function fxOpen(c) {
   if (S.playing) pause();
-  S.fx = { c, edit: Object.assign({}, c.get().fx || {}), src: fxSource(c), audio: null, wait: false };
+  S.fx = { c, edit: Object.assign({}, c.get().fx || {}), src: fxSource(c), els: null, wait: false, ab: 'b', say: '' };
   modal(T('فلاتر الصوت: ', 'Sound filters: ') + c.name, fxBody(), T('تمام', 'OK'), { wide: true }).then((ok) => {
     fxStop();
     const f = S.fx; S.fx = null;
     if (ok && f) commit(() => { f.c.get().fx = fxClean(f.edit); });
   });
   const body = $('mBody');
+  const changed = () => { // a setting changed: what you hear follows (made again a moment later)
+    delete S.fx.edit.preset;
+    body.querySelectorAll('[data-fxp]').forEach((b) => b.classList.remove('on'));
+    if (S.fx.els || S.fx.wait) fxAgain();
+  };
   body.oninput = (e) => {
     const k = e.target.dataset.fxk; if (!k || !S.fx) return;
     const r = FX_ROWS.find((x) => x.k === k), v = +e.target.value;
-    S.fx.edit[k] = v; delete S.fx.edit.preset;
+    S.fx.edit[k] = v;
     body.querySelector(`[data-fxo="${k}"]`).textContent = fxVal(r, v);
-    body.querySelectorAll('[data-fxp]').forEach((b) => b.classList.remove('on'));
+    changed();
   };
   body.onchange = (e) => {
     if (!S.fx) return;
-    if (e.target.matches('[data-fxlimit]')) { S.fx.edit.limit = e.target.checked; delete S.fx.edit.preset; body.querySelectorAll('[data-fxp]').forEach((b) => b.classList.remove('on')); }
+    if (e.target.matches('[data-fxlimit]')) { S.fx.edit.limit = e.target.checked; changed(); }
     if (e.target.matches('[data-fxoff]')) S.fx.edit.off = e.target.checked;
   };
   body.onclick = (e) => {
@@ -1779,44 +1787,86 @@ function fxOpen(c) {
     if ((b = e.target.closest('[data-fxp]'))) {
       const p = FX_PRESETS.find((x) => x.id === b.dataset.fxp);
       S.fx.edit = Object.assign({ preset: p.id }, p.fx);
+      if (S.fx.els || S.fx.wait) fxAgain();
       body.innerHTML = fxBody();
       const pb = body.querySelector(`[data-fxp="${p.id}"]`); if (pb) pb.focus();
       return;
     }
-    if (e.target.closest('[data-fxprev]')) { if (S.fx.audio || S.fx.wait) fxStop(); else fxPreview(); }
+    if ((b = e.target.closest('[data-fxab]'))) { fxAB(b.dataset.fxab); return; }
+    if (e.target.closest('[data-fxprev]')) { if (S.fx.els || S.fx.wait) fxStop(); else fxPreview(); }
   };
 }
-function fxSay(t) { const el = $('fxState'); if (el) el.textContent = t; }
-function fxBtn(t) { const b = document.querySelector('#mBody [data-fxprev]'); if (b) b.textContent = t; }
-function fxPreview() {
+function fxSay(t) { if (S.fx) S.fx.say = t; const el = $('fxState'); if (el) el.textContent = t; }
+function fxUI() { // the play button and the switch follow the state
+  const f = S.fx; if (!f) return;
+  const b = document.querySelector('#mBody [data-fxprev]');
+  if (b) b.textContent = f.els || f.wait ? T('وقّف', 'Stop') : T('اسمع قبل وبعد', 'Hear before and after');
+  const ab = document.querySelector('#mBody .fx-ab');
+  if (ab) {
+    ab.hidden = !f.els;
+    ab.querySelectorAll('[data-fxab]').forEach((x) => { const on = x.dataset.fxab === f.ab; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+  }
+}
+function fxAsk() {
   const f = S.fx; if (!f || !f.src) return;
   f.wait = true;
-  fxBtn(T('وقّف', 'Stop'));
-  fxSay(T('نجهّز المقطع...', 'Getting it ready...'));
   const fx = fxClean(f.edit) || {}; delete fx.off;
-  call('stFxPreview', f.src.file, f.src.stream, f.src.at, fx).catch(() => { f.wait = false; fxSay(T('ما قدرنا نجهّز المقطع.', "Couldn't get it ready.")); });
+  call('stFxPreview', f.src.file, f.src.stream, f.src.at, fx).catch(() => { f.wait = false; fxSay(T('ما قدرنا نجهّز المقطع.', "Couldn't get it ready.")); fxUI(); });
 }
+function fxPreview() {
+  fxSay(T('نجهّز المقطع...', 'Getting it ready...'));
+  fxAsk(); fxUI();
+}
+// settings changed while listening: make the piece again a moment after the last change
+const fxAgain = debounce(() => {
+  if (!S.fx || !(S.fx.els || S.fx.wait)) return;
+  fxSay(T('نحدّث الصوت بالإعدادات الجديدة...', 'Updating the sound with the new settings...'));
+  fxAsk();
+}, 650);
 function fxPrevReady(d) {
   const f = S.fx; if (!f || !f.wait) return;
   f.wait = false;
-  if (!d.ok) { fxBtn(T('اسمع قبل وبعد', 'Hear before and after')); fxSay(T('ما قدرنا نجهّز المقطع.', "Couldn't get it ready.")); return; }
-  const play = (url, label, next) => {
-    const el = new Audio(url); f.audio = el;
-    fxSay(label);
-    el.onended = next; el.onerror = next;
-    el.play().catch(next);
+  if (!d.ok) { fxSay(T('ما قدرنا نجهّز المقطع.', "Couldn't get it ready.")); fxUI(); return; }
+  // both play together, over and over; the switch only changes which one is heard
+  const at = f.els ? f.els.b.currentTime : 0;
+  fxHalt(f);
+  const mk = (url) => { const el = new Audio(url); el.loop = true; el.preload = 'auto'; return el; };
+  const els = { b: mk(d.before), a: mk(d.after) };
+  f.els = els;
+  fxAB(f.ab);
+  let ready = 0;
+  const go = () => {
+    if (++ready < 2 || f.els !== els) return;
+    els.b.currentTime = els.a.currentTime = at;
+    els.b.play().catch(() => {}); els.a.play().catch(() => {});
   };
-  play(d.before, T('تسمع الحين: قبل الفلاتر', 'Now playing: before the filters'), () => {
-    if (S.fx !== f || !f.audio) return;
-    play(d.after, T('تسمع الحين: بعد الفلاتر', 'Now playing: after the filters'), () => { if (S.fx === f) fxStop(T('خلص. غيّر الإعدادات واسمع مرة ثانية إذا تبي.', 'Done. Change the settings and listen again if you like.')); });
-  });
+  els.b.addEventListener('canplaythrough', go, { once: true });
+  els.a.addEventListener('canplaythrough', go, { once: true });
+  f.sync = setInterval(() => { // keep the two together
+    if (f.els !== els) return;
+    if (Math.abs(els.a.currentTime - els.b.currentTime) > 0.04) els.a.currentTime = els.b.currentTime;
+  }, 400);
+  fxSay(T('بدّل بين «بدون الفلاتر» و«بالفلاتر» وأنت تسمع. المقطع يعيد نفسه.', 'Switch between “Without filters” and “With filters” while you listen. The piece plays over and over.'));
+  fxUI();
 }
-function fxStop(msg) {
+function fxAB(which) {
+  const f = S.fx; if (!f) return;
+  f.ab = which === 'a' ? 'a' : 'b';
+  if (f.els) { f.els.b.volume = f.ab === 'b' ? 1 : 0; f.els.a.volume = f.ab === 'a' ? 1 : 0; }
+  fxUI();
+}
+function fxHalt(f) {
+  if (f.sync) { clearInterval(f.sync); f.sync = 0; }
+  if (f.els) { for (const el of [f.els.b, f.els.a]) { el.pause(); el.removeAttribute('src'); el.load(); } f.els = null; }
+}
+function fxStop() {
   const f = S.fx; if (!f) return;
   f.wait = false;
-  if (f.audio) { const a = f.audio; f.audio = null; a.onended = a.onerror = null; a.pause(); }
-  fxBtn(T('اسمع قبل وبعد', 'Hear before and after'));
-  if (msg) fxSay(msg);
+  fxHalt(f);
+  fxSay('');
+  const el = $('fxState');
+  if (el) el.textContent = f.src ? T('يشغّل 10 ثواني من مكان المؤشر وتعيد نفسها. بدّل بين «بدون» و«بالفلاتر» وأنت تسمع.', 'Plays 10 seconds from the play head, over and over. Switch between “without” and “with” while you listen.') : '';
+  fxUI();
 }
 
 /* ------------------------------------------------------------ mixer: every sound in one fixed place */

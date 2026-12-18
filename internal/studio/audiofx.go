@@ -85,7 +85,7 @@ func FxChain(fx *AudioFx) string {
 	if s := float64(fx.Gate); s > 0 {
 		// stronger: opens later (louder voice needed) and goes quieter when closed
 		c = append(c, fmt.Sprintf("agate=threshold=%s:range=%s:ratio=3:attack=5:release=200:detection=rms",
-			dbAmp(-60+s*0.35), dbAmp(-10-s*0.3)))
+			dbAmp(-50+s*0.25), dbAmp(-10-s*0.3)))
 	}
 	if fx.Bass != 0 {
 		c = append(c, fmt.Sprintf("bass=g=%s:f=100:w=0.7", f3(fx.Bass)))

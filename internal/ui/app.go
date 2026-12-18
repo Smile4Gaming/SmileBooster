@@ -238,6 +238,13 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 	a.initColor()
 	a.initUpdate()
 	go a.watchGames()
+	go func() { // RivaTuner's overlay crashes WebView2 (black window): keep it out (needs admin)
+		if winsys.IsAdmin() {
+			if p, err := winsys.RTSSKeepOut(); err == nil && p != "" {
+				config.Logf(i18n.T("RivaTuner ما راح يدخل على واجهة البرنامج بعد اليوم (عشان الشاشة ما تصير سودة): %s"), p)
+			}
+		}
+	}()
 	a.initNvDriver()
 	a.initMaint()
 	a.initReplay()

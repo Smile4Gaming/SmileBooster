@@ -75,6 +75,16 @@ func (a *app) watchStart() {
 	a.wv.OnProcessFailed(func(kind int) {
 		names := map[int]string{0: "browser exited", 1: "page exited", 2: "page not answering", 3: "frame exited", 4: "utility exited", 5: "sandbox helper exited", 6: "graphics exited", 7: "PPAPI plugin exited", 8: "PPAPI broker exited", 9: "unknown process exited"}
 		a.dlog("WebView2 process failed: %d %s (%s)", kind, names[kind], a.winInfo())
+		if kind == 0 {
+			a.dlog("starting WebView2 again in the same window")
+		}
+	})
+	a.wv.OnRecreated(func(ok bool) {
+		if ok {
+			a.dlog("WebView2 started again, page loading (%s)", a.winInfo())
+		} else {
+			a.dlog("WebView2 could not be started again")
+		}
 	})
 	a.wv.OnSize(func(state int) {
 		w := a.watch

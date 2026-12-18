@@ -32,10 +32,20 @@ type Chromium struct {
 	asleep                bool
 	whileAsleep           []string
 
+	// to start WebView2 again when its browser process ends
+	dataPath   string
+	inits      []string // scripts added with Init, in order
+	url        string   // the page last navigated to
+	recreating bool
+
 	environment *ICoreWebView2Environment
 
 	// Settings
 	DataPath string
+	Debug    bool // context menu and developer tools
+
+	// Dispatch runs f on the UI thread later (set by the window).
+	Dispatch func(f func())
 
 	// permissions
 	permissions      map[CoreWebView2PermissionKind]CoreWebView2PermissionState
@@ -46,7 +56,10 @@ type Chromium struct {
 	WebResourceRequestedCallback func(request *ICoreWebView2WebResourceRequest, args *ICoreWebView2WebResourceRequestedEventArgs)
 	NavigationCompletedCallback  func(sender *ICoreWebView2, args *ICoreWebView2NavigationCompletedEventArgs)
 	// ProcessFailedCallback is told when a WebView2 process fails (its kind).
-	ProcessFailedCallback  func(kind int)
+	ProcessFailedCallback func(kind int)
+	// RecreatedCallback is told when WebView2 was started again after its
+	// browser process ended (true) or that failed (false).
+	RecreatedCallback      func(ok bool)
 	AcceleratorKeyCallback func(uint) bool
 }
 
@@ -90,6 +103,7 @@ func (e *Chromium) Embed(hwnd uintptr) bool {
 		currentExeName := filepath.Base(windows.UTF16ToString(currentExePath))
 		dataPath = filepath.Join(os.Getenv("AppData"), currentExeName)
 	}
+	e.dataPath = dataPath
 
 	res, err := createCoreWebView2EnvironmentWithOptions(nil, windows.StringToUTF16Ptr(dataPath), 0, e.envCompleted)
 	if err != nil {
@@ -121,6 +135,10 @@ func (e *Chromium) Embed(hwnd uintptr) bool {
 }
 
 func (e *Chromium) Navigate(url string) {
+	e.url = url
+	if e.webview == nil {
+		return
+	}
 	_, _, _ = e.webview.vtbl.Navigate.Call(
 		uintptr(unsafe.Pointer(e.webview)),
 		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(url))),
@@ -135,6 +153,14 @@ func (e *Chromium) NavigateToString(htmlContent string) {
 }
 
 func (e *Chromium) Init(script string) {
+	e.inits = append(e.inits, script)
+	e.addScript(script)
+}
+
+func (e *Chromium) addScript(script string) {
+	if e.webview == nil {
+		return
+	}
 	_, _, _ = e.webview.vtbl.AddScriptToExecuteOnDocumentCreated.Call(
 		uintptr(unsafe.Pointer(e.webview)),
 		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(script))),
@@ -150,6 +176,9 @@ func (e *Chromium) Eval(script string) {
 		}
 		return
 	}
+	if e.webview == nil { // being started again: the page loads anew anyway
+		return
+	}
 	_script, err := windows.UTF16PtrFromString(script)
 	if err != nil {
 		log.Fatal(err)
@@ -163,10 +192,16 @@ func (e *Chromium) Eval(script string) {
 }
 
 func (e *Chromium) Show() error {
+	if e.controller == nil {
+		return nil
+	}
 	return e.controller.PutIsVisible(true)
 }
 
 func (e *Chromium) Hide() error {
+	if e.controller == nil {
+		return nil
+	}
 	return e.controller.PutIsVisible(false)
 }
 
@@ -184,6 +219,10 @@ func (e *Chromium) Release() uintptr {
 
 func (e *Chromium) EnvironmentCompleted(res uintptr, env *ICoreWebView2Environment) uintptr {
 	if int64(res) < 0 {
+		if e.recreating {
+			e.recreateFailed(res)
+			return 0
+		}
 		log.Fatalf("Creating environment failed with %08x", res)
 	}
 	_, _, _ = env.vtbl.AddRef.Call(uintptr(unsafe.Pointer(env)))
@@ -199,6 +238,10 @@ func (e *Chromium) EnvironmentCompleted(res uintptr, env *ICoreWebView2Environme
 
 func (e *Chromium) CreateCoreWebView2ControllerCompleted(res uintptr, controller *ICoreWebView2Controller) uintptr {
 	if int64(res) < 0 {
+		if e.recreating {
+			e.recreateFailed(res)
+			return 0
+		}
 		log.Fatalf("Creating controller failed with %08x", res)
 	}
 	_, _, _ = controller.vtbl.AddRef.Call(uintptr(unsafe.Pointer(controller)))
@@ -247,11 +290,62 @@ func (e *Chromium) CreateCoreWebView2ControllerCompleted(res uintptr, controller
 
 	atomic.StoreUintptr(&e.inited, 1)
 
+	if e.recreating {
+		// the same settings, scripts and page as before, at the window's size
+		if st, err := e.webview.GetSettings(); err == nil {
+			_ = st.PutAreDefaultContextMenusEnabled(e.Debug)
+			_ = st.PutAreDevToolsEnabled(e.Debug)
+		}
+		for _, js := range e.inits {
+			e.addScript(js)
+		}
+		e.Resize()
+		_ = e.controller.PutIsVisible(true)
+		_ = e.controller.NotifyParentWindowPositionChanged()
+		e.recreating = false
+		if e.url != "" {
+			e.Navigate(e.url)
+		}
+		e.Focus()
+		if e.RecreatedCallback != nil {
+			e.RecreatedCallback(true)
+		}
+		return 0
+	}
+
 	if e.focusOnInit {
 		e.Focus()
 	}
 
 	return 0
+}
+
+// recreate starts WebView2 again in the same window after its browser
+// process ended (a crash, often caused by a program that hooks into it): a
+// window left like that stays black until it is closed. Call it on the UI
+// thread.
+func (e *Chromium) recreate() {
+	if e.recreating || e.hwnd == 0 {
+		return
+	}
+	e.recreating = true
+	e.asleep, e.whileAsleep = false, nil
+	if old := e.controller; old != nil {
+		_, _, _ = old.vtbl.Close.Call(uintptr(unsafe.Pointer(old)))
+	}
+	e.controller, e.webview, e.environment = nil, nil, nil
+	res, err := createCoreWebView2EnvironmentWithOptions(nil, windows.StringToUTF16Ptr(e.dataPath), 0, e.envCompleted)
+	if err != nil || res != 0 {
+		e.recreateFailed(res)
+	}
+}
+
+func (e *Chromium) recreateFailed(res uintptr) {
+	log.Printf("Starting WebView2 again failed with %08x", res)
+	e.recreating = false
+	if e.RecreatedCallback != nil {
+		e.RecreatedCallback(false)
+	}
 }
 
 func (e *Chromium) MessageReceived(sender *ICoreWebView2, args *iCoreWebView2WebMessageReceivedEventArgs) uintptr {
@@ -361,10 +455,15 @@ func boolToInt(input bool) int {
 }
 
 // ProcessFailed reloads the page when its process ended or stopped
-// answering (a blank or frozen window otherwise stays that way). The
-// graphics process comes back by itself.
+// answering, and starts WebView2 again when its browser process ended (a
+// blank or black window otherwise stays that way). The graphics process
+// comes back by itself.
 func (e *Chromium) ProcessFailed(sender *ICoreWebView2, args *ICoreWebView2ProcessFailedEventArgs) uintptr {
 	switch args.Kind() {
+	case ProcessFailedBrowserExited:
+		if e.Dispatch != nil && sender == e.webview {
+			e.Dispatch(e.recreate)
+		}
 	case ProcessFailedRenderExited, ProcessFailedRenderUnresponsive, ProcessFailedFrameRenderExited:
 		e.asleep = false
 		e.whileAsleep = nil

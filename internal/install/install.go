@@ -200,6 +200,13 @@ func Install(o Options, progress Progress) error {
 			config.Logf("PawnIO setup: %v", err)
 		}
 	}
+	// RivaTuner's FPS overlay crashes WebView2 (black window when maximizing):
+	// ask it to leave WebView2 alone (games keep their overlay)
+	if p, err := winsys.RTSSKeepOut(); err != nil {
+		config.Logf("RivaTuner: %v", err)
+	} else if p != "" {
+		config.Logf(i18n.T("RivaTuner ما راح يدخل على واجهة البرنامج بعد اليوم (عشان الشاشة ما تصير سودة): %s"), p)
+	}
 	shellChanged()
 	progress(100, i18n.T("تم التثبيت ✓"))
 	return nil

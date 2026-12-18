@@ -55,6 +55,7 @@
  "Overwolf ياكل رام ومعالج بالخلفية.": "Overwolf uses RAM and CPU in the background.",
  "Resizable BAR شغّال": "Resizable BAR is on",
  "Resizable BAR مطفي": "Resizable BAR is off",
+ "RivaTuner ما راح يدخل على واجهة البرنامج بعد اليوم (عشان الشاشة ما تصير سودة): %s": "RivaTuner will no longer hook into the program’s window (so it doesn’t turn black): %s",
  "Smile Booster صار على النسخة %s.": "Smile Booster is now on version %s.",
  "Smile Booster — مواصفات الجهاز\n": "Smile Booster — PC specs\n",
  "Standby (كاش ويندوز)": "Standby (Windows cache)",

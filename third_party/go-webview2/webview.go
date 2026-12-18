@@ -103,6 +103,8 @@ func NewWithOptions(options WebViewOptions) WebView {
 	chromium := edge.NewChromium()
 	chromium.MessageCallback = w.msgcb
 	chromium.DataPath = options.DataPath
+	chromium.Debug = options.Debug
+	chromium.Dispatch = func(f func()) { w.Dispatch(f) }
 	chromium.SetPermission(edge.CoreWebView2PermissionKindClipboardRead, edge.CoreWebView2PermissionStateAllow)
 
 	w.browser = chromium
@@ -439,6 +441,12 @@ func (w *webview) BrowserVersion() string {
 }
 
 func (w *webview) OnSize(f func(state int)) { w.onSize = f }
+
+func (w *webview) OnRecreated(f func(ok bool)) {
+	if c, ok := w.browser.(*edge.Chromium); ok {
+		c.RecreatedCallback = f
+	}
+}
 
 func (w *webview) OnProcessFailed(f func(kind int)) {
 	if c, ok := w.browser.(*edge.Chromium); ok {

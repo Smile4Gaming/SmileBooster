@@ -57,6 +57,9 @@ type WebView interface {
 	// process fails (its kind). Set them before Run.
 	OnSize(f func(state int))
 	OnProcessFailed(f func(kind int))
+	// OnRecreated is told when WebView2 was started again in the window after
+	// its browser process ended (ok), or that this failed.
+	OnRecreated(f func(ok bool))
 
 	// BrowserVersion is the WebView2 runtime's version ("" before it starts).
 	BrowserVersion() string
