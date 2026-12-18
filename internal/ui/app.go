@@ -126,6 +126,7 @@ type App struct {
 	replay    *replayState  // instant replay
 	preview   recPreview    // picture of the recorded screen
 	notes     notesState    // the notifications centre
+	lib       launcher      // the game library
 	play      *play.Tracker // play time and the frame-limit check per game
 	page      *pagesrv.Server
 	temps     pctools.TempWatch
@@ -236,6 +237,7 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 	a.initRecorder()
 	a.initColor()
 	a.initUpdate()
+	go a.watchGames()
 	a.initNvDriver()
 	a.initMaint()
 	a.initReplay()
@@ -248,6 +250,7 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 	// can show the live recording preview as a stream
 	if srv, err := pagesrv.Start(func() []byte { return []byte(Page()) }); err == nil {
 		a.page = srv
+		srv.File = a.libFile
 	}
 	a.loadPage()
 	if minimized {
@@ -1025,6 +1028,7 @@ func (a *App) bind() {
 	a.bindLibrary(b)
 	a.bindPreview(b)
 	a.bindEase(b)
+	a.bindLauncher(b)
 	a.bindPlay(b)
 	a.bindReady(b)
 	a.bindTwitchTest(b)

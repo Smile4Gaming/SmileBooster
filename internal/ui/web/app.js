@@ -132,6 +132,7 @@ function go(page) {
   if (page === 'optimizer') loadOpt();
   if (page === 'ready') { readyLoad(); loadPlay(); }
   if (page === 'games') loadPlay();
+  if (page === 'launcher') { renderLauncher(); loadLauncher(); }
   if (page === 'guard') loadGuard();
   if (page === 'about') renderAbout();
   if (page === 'appupdate') loadChangelog();
@@ -2545,6 +2546,7 @@ window.gbEvent = (name, data) => {
     case 'reading': onReading(data); break;
     case 'procs': onProcs(data); if (S.guide && S.guide.step === 2) guideRender(); break;
     case 'found_games': S.guide.found = data || []; guideRender(); break;
+    case 'lib_games': S.lch.list = data || []; if (S.page === 'launcher') renderLauncher(); break;
     case 'ready': renderReady(data); break;
     case 'tt_state': renderTT(data); break;
     case 'ready_done': onReadyDone(data || {}); break;
@@ -2805,6 +2807,10 @@ function projOpen(path) {
 // what each page does, and how to use it, in the window's language
 const H = (ar, en, sa, se) => ({ what: () => T(ar, en), steps: () => (EN ? se : sa) });
 const HELP = {
+  launcher: H('كل ألعابك من Steam و Epic و Xbox و GOG و Ubisoft وغيرها بمكان واحد. اضغط «العب» وتشتغل من متجرها.',
+    'All your games from Steam, Epic, Xbox, GOG, Ubisoft and more in one place. Press “Play” and it starts from its store.',
+    ['الألعاب الجديدة تطلع هني بروحها، ووضع اللعب يشتغل معاها تلقائياً.', 'لعبة ما لقيناها؟ اضغط «أضف لعبة» واختار ملف تشغيلها (exe).', 'زر النقاط الثلاث على البطاقة يخفي اللعبة أو يفتح مكانها.'],
+    ['New games show up here by themselves, and game mode comes on with them.', 'A game we missed? Press “Add a game” and pick its exe.', 'The three-dot button on a card hides the game or opens its folder.']),
   home: H('الصفحة الأولى: تشغّل منها وضع اللعب، وتشوف حرارة جهازك والرام، وفيها اقتراحات تسرّع جهازك بضغطة.',
     'The first page: turn game mode on, see your temperatures and RAM, and get tips that speed up your PC in one click.',
     ['اضغط زر التشغيل الكبير قبل لا تلعب، أو شغّل «تفعيل تلقائي لما تشتغل لعبة» وهو يشتغل بروحه.', 'تحت «اقتراحات لجهازك» كل اقتراح معاه زر يصلّحه.', 'الإجراءات السريعة تحت تنظّف وتفضّي الرام وتصوّر بضغطة.'],
@@ -3160,6 +3166,111 @@ function tipsInit() {
   setInterval(() => { if (S.page === 'home' && !document.hidden) tipsRender(); }, 3000);
 }
 
+/* game library: every game on the PC, from every store, started from one place */
+S.lch = { list: null, sort: 'recent', from: 'all', q: '', hidden: false, menu: '' };
+const LCH_STORES = ['Steam', 'Epic', 'Xbox', 'GOG', 'Ubisoft'];
+const lchFrom = (g) => (g.from === 'mine' ? 'mine' : LCH_STORES.includes(g.from) ? g.from : 'other');
+const lchFromName = (k) => (k === 'mine' ? T('أضفتها بنفسك', 'Added by you') : k === 'other' ? T('غيرها', 'Other') : k);
+function lchPlayed(g) {
+  if (!g.total) return T('ما لعبتها للحين', 'Not played yet');
+  const h = Math.floor(g.total / 3600), m = Math.round(g.total / 60);
+  return h >= 1 ? T(`لعبت ${h} ساعة`, `${h} h played`) : T(`لعبت ${Math.max(1, m)} دقيقة`, `${Math.max(1, m)} min played`);
+}
+function lchAgo(t) {
+  if (!t) return '';
+  const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t * 1000).setHours(0, 0, 0, 0)) / 864e5);
+  if (d <= 0) return T('اليوم', 'today');
+  if (d === 1) return T('أمس', 'yesterday');
+  if (d < 30) return T(`قبل ${d} يوم`, `${d} days ago`);
+  return new Date(t * 1000).toLocaleDateString(EN ? 'en-GB' : 'ar-KW-u-nu-latn', { day: 'numeric', month: 'short' });
+}
+function lchArt(g, big) {
+  if (g.cover) return `<img class="cover" src="${esc(g.cover)}" alt="" loading="lazy" onerror="this.remove()">`;
+  const bg = g.hero || g.logo || g.icon || '';
+  const pic = g.logo ? `<img class="logo" src="${esc(g.logo)}" alt="" loading="lazy" onerror="this.remove()">` : g.icon ? `<img src="${esc(g.icon)}" alt="" loading="lazy" onerror="this.remove()">` : '';
+  return `${bg ? `<div class="tile-bg" style="background-image:url('${esc(bg)}')"></div>` : ''}<div class="tile">${pic}${big ? '' : `<span>${esc(g.name)}</span>`}</div>`;
+}
+function loadLauncher() {
+  call('gbLibGames').then((l) => { if (Array.isArray(l)) { S.lch.list = l; renderLauncher(); } }).catch(() => {});
+}
+function renderLauncher() {
+  const all = S.lch.list;
+  const grid = $('lchGrid');
+  if (!all) { grid.innerHTML = `<div class="lch-empty">${T('ندوّر على ألعابك...', 'Looking for your games...')}</div>`; return; }
+  const shown = all.filter((g) => !g.hidden);
+  // the store buttons, with how many games each has
+  const count = {};
+  shown.forEach((g) => { const k = lchFrom(g); count[k] = (count[k] || 0) + 1; });
+  const keys = [...LCH_STORES, 'other', 'mine'].filter((k) => count[k]);
+  if (S.lch.from !== 'all' && !count[S.lch.from]) S.lch.from = 'all';
+  $('lchFrom').innerHTML = keys.length > 1 ? [['all', T('الكل', 'All'), shown.length], ...keys.map((k) => [k, lchFromName(k), count[k]])]
+    .map(([k, n, c]) => `<button data-from="${k}" class="${S.lch.from === k ? 'on' : ''}" aria-pressed="${S.lch.from === k}">${esc(n)}<b>${c}</b></button>`).join('') : '';
+  const q = S.lch.q.trim().toLowerCase();
+  let list = all.filter((g) => (S.lch.hidden || !g.hidden) && (S.lch.from === 'all' || lchFrom(g) === S.lch.from) && (!q || g.name.toLowerCase().includes(q)));
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  list.sort(S.lch.sort === 'name' ? byName : S.lch.sort === 'most' ? (a, b) => b.total - a.total || byName(a, b) : (a, b) => b.last - a.last || byName(a, b));
+  // the game played last, as a banner
+  const lastG = shown.filter((g) => g.last).sort((a, b) => b.last - a.last)[0];
+  const hero = $('lchHero');
+  hero.hidden = !lastG || !!q;
+  if (lastG && !q) {
+    hero.style.backgroundImage = lastG.hero || lastG.cover ? `url('${(lastG.hero || lastG.cover).replace(/'/g, '%27')}')` : '';
+    hero.innerHTML = `<div class="in"><div><small>${T('آخر لعبة لعبتها', 'Last played')}</small><h2>${esc(lastG.name)}</h2><p>${esc(lchPlayed(lastG))} · ${esc(lchAgo(lastG.last))}</p></div>
+      <button class="btn primary" data-play="${esc(lastG.id)}"><svg><use href="#i-play"/></svg>${T('كمّل اللعب', 'Keep playing')}</button></div>`;
+  }
+  const nHidden = all.filter((g) => g.hidden).length;
+  $('lchHiddenRow').hidden = !nHidden; $('lchHiddenN').textContent = nHidden;
+  if (!list.length) {
+    grid.innerHTML = `<div class="lch-empty">${all.length ? T('ما فيه لعبة بهالاسم.', 'No game by that name.') : T('ما لقينا ألعاب بجهازك. اضغط «أضف لعبة» واختار ملف تشغيلها.', "We didn't find games on your PC. Press “Add a game” and pick its exe.")}</div>`;
+    return;
+  }
+  grid.innerHTML = list.map((g) => `<article class="lch-card${g.hidden ? ' hidden-game' : ''}" data-id="${esc(g.id)}">
+    <div class="lch-art">${lchArt(g)}<button class="lch-play" data-play="${esc(g.id)}" aria-label="${esc(T('العب ', 'Play ') + g.name)}"><svg><use href="#i-play"/></svg>${T('العب', 'Play')}</button></div>
+    <button class="lch-more" data-more="${esc(g.id)}" aria-label="${esc(T('خيارات ', 'Options for ') + g.name)}" aria-expanded="${S.lch.menu === g.id}">⋯</button>
+    ${S.lch.menu === g.id ? `<div class="lch-menu" role="menu">
+      <button role="menuitem" data-folder="${esc(g.id)}">${T('افتح مكان اللعبة', 'Show the game’s folder')}</button>
+      <button role="menuitem" data-hide="${esc(g.id)}" data-on="${g.hidden ? 0 : 1}">${g.hidden ? T('رجّعها للمكتبة', 'Show it again') : T('اخفها من المكتبة', 'Hide it from the library')}</button>
+      ${g.mine ? `<button role="menuitem" data-remove="${esc(g.id)}">${T('شيلها من المكتبة', 'Remove it from the library')}</button>` : ''}
+    </div>` : ''}
+    <div class="lch-meta"><b title="${esc(g.name)}">${esc(g.name)}</b><small>${esc(lchFrom(g) === 'other' ? (g.from || lchFromName('other')) : lchFromName(lchFrom(g)))} · ${esc(lchPlayed(g))}${g.last ? ' · ' + esc(lchAgo(g.last)) : ''}</small></div>
+  </article>`).join('');
+}
+function lchPlay(id, btn) {
+  const g = (S.lch.list || []).find((x) => x.id === id);
+  if (btn) { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 4000); }
+  call('gbLibPlay', id).then((ok) => {
+    if (ok) toast(T(`تشتغل الحين: ${g ? g.name : ''}`, `Starting: ${g ? g.name : ''}`), 'ok');
+    else toast(T('ما قدرنا نشغّلها. جرّب تشغّلها من متجرها.', "It couldn't be started. Try starting it from its store."), 'err');
+  }).catch(() => {});
+}
+function launcherInit() {
+  const page = $('page-launcher');
+  $('lchSearch').addEventListener('input', (e) => { S.lch.q = e.target.value; renderLauncher(); });
+  $('lchSort').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]'); if (!b) return;
+    S.lch.sort = b.dataset.v;
+    $('lchSort').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    renderLauncher();
+  });
+  $('lchShowHidden').addEventListener('change', (e) => { S.lch.hidden = e.target.checked; renderLauncher(); });
+  $('lchAdd').addEventListener('click', () => call('gbLibAdd').then((l) => {
+    if (Array.isArray(l)) { S.lch.list = l; renderLauncher(); toast(T('انضافت اللعبة للمكتبة، ووضع اللعب بيشتغل معاها.', 'The game was added, and game mode will come on with it.'), 'ok'); }
+  }).catch(() => {}));
+  $('lchRescan').addEventListener('click', () => { call('gbLibRescan').catch(() => {}); toast(T('ندوّر على ألعابك...', 'Looking for your games...')); });
+  page.addEventListener('click', (e) => {
+    let b;
+    if ((b = e.target.closest('[data-from]'))) { S.lch.from = b.dataset.from; renderLauncher(); return; }
+    if ((b = e.target.closest('[data-play]'))) { lchPlay(b.dataset.play, b); return; }
+    if ((b = e.target.closest('[data-more]'))) { S.lch.menu = S.lch.menu === b.dataset.more ? '' : b.dataset.more; renderLauncher(); const m = page.querySelector('.lch-menu button'); if (m) m.focus(); return; }
+    const done = (l) => { S.lch.menu = ''; if (Array.isArray(l)) S.lch.list = l; renderLauncher(); };
+    if ((b = e.target.closest('[data-folder]'))) { call('gbLibFolder', b.dataset.folder).catch(() => {}); done(); return; }
+    if ((b = e.target.closest('[data-hide]'))) { call('gbLibHide', b.dataset.hide, b.dataset.on === '1').then(done).catch(() => {}); return; }
+    if ((b = e.target.closest('[data-remove]'))) { call('gbLibRemove', b.dataset.remove).then(done).catch(() => {}); return; }
+    if (S.lch.menu && !e.target.closest('.lch-menu')) { S.lch.menu = ''; renderLauncher(); }
+  });
+  page.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.lch.menu) { S.lch.menu = ''; renderLauncher(); } });
+}
+
 /* first-run guide: language, games, apps to pause, recording, start with Windows */
 S.guide = { step: 0, found: null, pick: {} };
 const GUIDE = [
@@ -3269,7 +3380,7 @@ function guideInit() {
 
 function easeInit() {
   readyInit(); projInit();
-  helpButtons(); tipInit(); tipsInit(); guideInit(); glossify(document.querySelector('section.page.on'));
+  helpButtons(); tipInit(); tipsInit(); guideInit(); launcherInit(); glossify(document.querySelector('section.page.on'));
   document.querySelectorAll('.nav-head').forEach((h) => h.addEventListener('click', () => navToggle(h.closest('.nav-group'))));
   document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('click', () => modeSet(b.dataset.v)));
   $('bellBtn').addEventListener('click', bellOpen);

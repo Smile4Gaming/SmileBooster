@@ -9,13 +9,21 @@ import (
 	"strings"
 )
 
-// FoundGame is a game installed on this PC (for the first-run guide: the
-// user ticks the ones to add).
+// FoundGame is a game installed on this PC (for the first-run guide and the
+// game library).
 type FoundGame struct {
 	Name string `json:"name"` // shown name, e.g. "Escape from Tarkov"
 	Exe  string `json:"exe"`  // lowercase file name, e.g. escapefromtarkov.exe
 	Path string `json:"path"` // full path of the exe
 	From string `json:"from"` // Steam | Epic | GOG | Xbox | ... (where it was found)
+
+	// Launch starts the game the way its store does: a link such as
+	// steam://rungameid/730, or a program with its arguments ("" = Path).
+	Launch string `json:"launch,omitempty"`
+	// pictures the store keeps on this PC ("" when there are none)
+	Cover string `json:"cover,omitempty"` // tall box art (2:3)
+	Hero  string `json:"hero,omitempty"`  // wide picture for a banner
+	Logo  string `json:"logo,omitempty"`  // square logo
 }
 
 var (
@@ -25,6 +33,7 @@ var (
 	}
 	acfName    = acfString("name")
 	acfDir     = acfString("installdir")
+	acfID      = acfString("appid")
 	vdfUnquote = strings.NewReplacer(`\\`, `\`, `\"`, `"`)
 )
 
@@ -37,15 +46,99 @@ func steamLibraries(vdf string) []string {
 	return out
 }
 
-// steamApp reads one appmanifest_*.acf: the game's name and its folder name.
-func steamApp(acf string) (name, dir string) {
+// steamApp reads one appmanifest_*.acf: the game's name, its folder name and
+// its Steam id.
+func steamApp(acf string) (name, dir, id string) {
 	if m := acfName.FindStringSubmatch(acf); m != nil {
 		name = vdfUnquote.Replace(m[1])
 	}
 	if m := acfDir.FindStringSubmatch(acf); m != nil {
 		dir = vdfUnquote.Replace(m[1])
 	}
-	return name, dir
+	if m := acfID.FindStringSubmatch(acf); m != nil {
+		id = m[1]
+	}
+	return name, dir, id
+}
+
+// steamPictures finds the pictures Steam keeps for a game in
+// appcache\librarycache: older Steam names them <id>_library_600x900.jpg,
+// newer Steam puts them in a folder per game (sometimes one level deeper).
+func steamPictures(root, id string) (cover, hero, logo string) {
+	if id == "" {
+		return
+	}
+	lc := filepath.Join(root, "appcache", "librarycache")
+	find := func(names ...string) string {
+		for _, n := range names {
+			for _, pat := range []string{
+				filepath.Join(lc, id+"_"+n),
+				filepath.Join(lc, id, n),
+				filepath.Join(lc, id, "*", n),
+			} {
+				if m, _ := filepath.Glob(pat); len(m) > 0 {
+					return m[0]
+				}
+			}
+		}
+		return ""
+	}
+	return find("library_600x900_2x.jpg", "library_600x900.jpg", "library_capsule.jpg"),
+		find("library_hero.jpg", "header.jpg"),
+		find("logo.png")
+}
+
+// msGameConfig reads an Xbox PC game's MicrosoftGame.config: its name and
+// the pictures it ships with (file names inside the game's Content folder).
+func msGameConfig(data []byte) (name, logo, splash string) {
+	attr := func(key string) string {
+		m := regexp.MustCompile(`(?i)\b` + key + `="([^"]*)"`).FindSubmatch(data)
+		if m == nil {
+			return ""
+		}
+		return string(m[1])
+	}
+	name = attr("DefaultDisplayName")
+	if strings.HasPrefix(name, "ms-resource:") {
+		name = ""
+	}
+	logo = attr("Square480x480Logo")
+	if logo == "" {
+		logo = attr("Square150x150Logo")
+	}
+	if logo == "" {
+		logo = attr("StoreLogo")
+	}
+	return name, logo, attr("SplashScreenImage")
+}
+
+// riotLaunch turns a Riot game's uninstall command into its start command:
+// "...RiotClientServices.exe" --uninstall-product=valorant --uninstall-patchline=live
+// becomes the same program with --launch-product and --launch-patchline.
+func riotLaunch(uninstall string) string {
+	low := strings.ToLower(uninstall)
+	if !strings.Contains(low, "riotclientservices.exe") || !strings.Contains(low, "--uninstall-product=") {
+		return ""
+	}
+	return strings.NewReplacer("--uninstall-product=", "--launch-product=", "--uninstall-patchline=", "--launch-patchline=").Replace(uninstall)
+}
+
+// SplitLaunch splits a start command into the program and its arguments
+// ("" program means it is a link to open, such as steam://...).
+func SplitLaunch(cmd string) (prog, args string) {
+	cmd = strings.TrimSpace(cmd)
+	if strings.Contains(cmd, "://") && !strings.HasPrefix(cmd, `"`) {
+		return "", cmd
+	}
+	if strings.HasPrefix(cmd, `"`) {
+		if i := strings.Index(cmd[1:], `"`); i >= 0 {
+			return cmd[1 : i+1], strings.TrimSpace(cmd[i+2:])
+		}
+	}
+	if i := strings.Index(strings.ToLower(cmd), ".exe "); i >= 0 {
+		return cmd[:i+4], strings.TrimSpace(cmd[i+5:])
+	}
+	return cmd, ""
 }
 
 // notGameApps are Steam/launcher entries that are tools, not games.
@@ -63,15 +156,16 @@ func notAGame(name string) bool {
 }
 
 // epicItem reads one Epic Games Launcher manifest (*.item).
-func epicItem(data []byte) (name, exe string, ok bool) {
+func epicItem(data []byte) (name, exe, app string, ok bool) {
 	var m struct {
 		DisplayName      string
 		InstallLocation  string
 		LaunchExecutable string
+		AppName          string
 		AppCategories    []string
 	}
 	if json.Unmarshal(data, &m) != nil || m.InstallLocation == "" || m.LaunchExecutable == "" {
-		return "", "", false
+		return "", "", "", false
 	}
 	game := len(m.AppCategories) == 0
 	for _, c := range m.AppCategories {
@@ -80,9 +174,9 @@ func epicItem(data []byte) (name, exe string, ok bool) {
 		}
 	}
 	if !game {
-		return "", "", false
+		return "", "", "", false
 	}
-	return m.DisplayName, filepath.Join(m.InstallLocation, m.LaunchExecutable), true
+	return m.DisplayName, filepath.Join(m.InstallLocation, m.LaunchExecutable), m.AppName, true
 }
 
 // skipDirs are folders inside a game that hold installers and helpers.

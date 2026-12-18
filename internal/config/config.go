@@ -139,6 +139,16 @@ type Settings struct {
 	NavClosed []string `json:"nav_closed"`
 	Setup     int      `json:"setup"`
 	TipsOff   []string `json:"tips_off"` // home-page tips the user closed
+
+	// AutoAddGames adds games installed later to "My games" by itself.
+	// GamesSeen are the games already found once (added or not): a game the
+	// user took off the list, or left unticked in the guide, isn't added again.
+	AutoAddGames bool     `json:"auto_add_games"`
+	GamesSeen    []string `json:"games_seen"`
+
+	// the game library: games hidden from it, and games added by hand (exe paths)
+	LibHidden []string `json:"lib_hidden"`
+	LibExtra  []string `json:"lib_extra"`
 }
 
 // ColorAdjust is one screen colour setting. Per channel (red, green, blue):
@@ -319,6 +329,7 @@ func Defaults(hasBattery bool) Settings {
 	return Settings{
 		SuspendList:             []string{},
 		Games:                   []string{},
+		AutoAddGames:            true,
 		AutoBoost:               true,
 		AutoDetectLibraryGames:  true,
 		RequireWindowForLibrary: true,
@@ -490,6 +501,7 @@ func (s *Settings) normalize() {
 	}
 	s.SuspendList = lower(s.SuspendList)
 	s.Games = lower(s.Games)
+	s.GamesSeen = lower(s.GamesSeen)
 	if s.DeactivateGraceTicks < 1 {
 		s.DeactivateGraceTicks = 3
 	}
@@ -525,6 +537,9 @@ func (st *Store) Get() Settings {
 	c := st.s
 	c.SuspendList = append([]string(nil), st.s.SuspendList...)
 	c.Games = append([]string(nil), st.s.Games...)
+	c.GamesSeen = append([]string(nil), st.s.GamesSeen...)
+	c.LibHidden = append([]string(nil), st.s.LibHidden...)
+	c.LibExtra = append([]string(nil), st.s.LibExtra...)
 	c.CleanSelected = append([]string(nil), st.s.CleanSelected...)
 	c.Rec.Tracks = append([]RecTrack(nil), st.s.Rec.Tracks...)
 	return c

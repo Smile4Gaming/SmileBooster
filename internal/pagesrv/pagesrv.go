@@ -26,6 +26,9 @@ type Server struct {
 	srv  *http.Server
 	Page func() []byte // the main window's page, built for the current language
 	hub  hub
+	// File gives the file on this PC behind a "lib/..." address (a game's
+	// picture), or "" when there is none.
+	File func(name string) string
 }
 
 // Start starts the server.
@@ -70,6 +73,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "preview.mjpg":
 		s.stream(w, r)
 	default:
+		if strings.HasPrefix(rest, "lib/") && s.File != nil {
+			if p := s.File(rest); p != "" {
+				w.Header().Set("Cache-Control", "private, max-age=600")
+				http.ServeFile(w, r, p)
+				return
+			}
+		}
 		http.NotFound(w, r)
 	}
 }
