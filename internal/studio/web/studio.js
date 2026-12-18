@@ -894,12 +894,22 @@ $('tlScroll').addEventListener('pointerdown', (ev) => {
   if (!it) return;
   const od = outDur();
   const a0 = kind === 'ov' ? it.start : it.start, b0 = kind === 'ov' ? it.end : it.start + it.len, in0 = it.in || 0;
-  const snap = (t) => { const pts = [S.t, 0, od, ...S.P.overlays.flatMap((o) => [o.start, o.end])]; for (const p of pts) if (Math.abs(p - t) * S.px < 7) return p; return t; };
+  const pts = snapPoints(id);
   const mv = (e) => {
-    const d = tlTime(e) - t0;
+    const d = tlTime(e) - t0, free = !S.magnet || e.altKey;
+    const snap = (t) => (free ? t : snapTo(t, pts));
     let a = a0, b = b0;
     if (edge === 'l') a = clamp(snap(a0 + d), 0, b0 - 0.1); else if (edge === 'r') b = clamp(snap(b0 + d), a0 + 0.1, od);
-    else { const len = b0 - a0; a = clamp(snap(a0 + d), 0, Math.max(0, od - len)); b = a + len; }
+    else {
+      const len = b0 - a0;
+      let x = a0 + d;
+      if (!free) { // whichever edge is nearer a point sticks
+        const sa = snapTo(x, pts), sb = snapTo(x + len, pts) - len;
+        const da = sa !== x ? Math.abs(sa - x) : Infinity, db = sb !== x ? Math.abs(sb - x) : Infinity;
+        if (da < Infinity || db < Infinity) x = da <= db ? sa : sb;
+      }
+      a = clamp(x, 0, Math.max(0, od - len)); b = a + len;
+    }
     if (kind === 'ov') { it.start = a; it.end = b; }
     else {
       if (edge === 'l') it.in = Math.max(0, in0 + (a - a0));
@@ -949,9 +959,15 @@ function deleteSel() {
   const s = S.sel; if (!s) { toast(T('اختار شي من الخط الزمني أول.', 'Select something on the timeline first.')); return; }
   if (s.kind === 'seg') {
     if (S.P.segments.length < 2) { toast(T('لازم تبقى قطعة وحدة على الأقل.', 'At least one piece has to stay.')); return; }
-    commit(() => { S.P.segments = S.P.segments.filter((x) => x.id !== s.id); });
+    const i = S.P.segments.findIndex((x) => x.id === s.id), a = starts()[i], b = a + segDur(S.P.segments[i]);
+    commit(() => { S.P.segments = S.P.segments.filter((x) => x.id !== s.id); if (S.ripple) rippleOut(a, b); });
   } else if (s.kind === 'ov') commit(() => { S.P.overlays = S.P.overlays.filter((x) => x.id !== s.id); });
-  else if (s.kind === 'au') commit(() => { S.P.audio = S.P.audio.filter((x) => x.id !== s.id); });
+  else if (s.kind === 'au') commit(() => {
+    const del = S.P.audio.find((x) => x.id === s.id);
+    S.P.audio = S.P.audio.filter((x) => x.id !== s.id);
+    // no gaps: the sounds after it on the same track move back by its length
+    if (S.ripple && del) for (const x of S.P.audio) if ((x.track || 0) === (del.track || 0) && x.start >= del.start + del.len - 0.01) x.start = Math.max(0, x.start - del.len);
+  });
   else if (s.kind === 'cap') commit(() => { S.P.captions.lines.splice(s.idx, 1); });
   else if (s.kind === 'trans') commit(() => { const g = S.P.segments.find((x) => x.id === s.id); if (g) delete g.trans; });
   S.sel = null; renderAll();
@@ -1709,11 +1725,136 @@ new MutationObserver(() => { if (!numQueued) { numQueued = true; requestAnimatio
   .observe(document.documentElement, { childList: true, subtree: true });
 setInterval(numAll, 500); // values set by code (no event) show too
 
+/* ------------------------------------------------------------ magnet and "no gaps" */
+const saved = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch (e) { return d; } };
+const keep = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch (e) { /* only remembered while open */ } };
+S.magnet = saved('st-magnet', true);
+S.ripple = saved('st-ripple', true);
+function togUI() {
+  const m = $('magnetBtn'), r = $('rippleBtn');
+  if (m) { m.classList.toggle('on', S.magnet); m.setAttribute('aria-pressed', S.magnet); }
+  if (r) { r.classList.toggle('on', S.ripple); r.setAttribute('aria-pressed', S.ripple); }
+}
+function toggleMagnet() { S.magnet = !S.magnet; keep('st-magnet', S.magnet); togUI(); toast(S.magnet ? T('المغناطيس شغّال: اللي تسحبه يلزق بالمؤشر وبأطراف الأشياء الثانية.', 'Magnet on: what you drag sticks to the playhead and to the edges of other things.') : T('المغناطيس طافي.', 'Magnet off.')); }
+function toggleRipple() { S.ripple = !S.ripple; keep('st-ripple', S.ripple); togUI(); toast(S.ripple ? T('بدون فراغ: لما تحذف شي، اللي بعده يتقدم ويسد مكانه.', 'No gaps: when you delete something, what comes after moves back to fill its place.') : T('الحذف صار يخلي مكانه فاضي.', 'Deleting now leaves an empty space.')); }
+// where things stick: the playhead, the start and end, cuts between pieces, markers, every other text, sticker and sound
+function snapPoints(skip) {
+  const pts = [S.t, 0, outDur(), ...starts(), ...(S.P.markers || [])];
+  for (const o of S.P.overlays) if (o.id !== skip) pts.push(o.start, o.end);
+  for (const a of S.P.audio) if (a.id !== skip) pts.push(a.start, a.start + a.len);
+  return pts;
+}
+function snapTo(t, pts) {
+  let best = t, bd = 9 / S.px; // 9 pixels on the timeline
+  for (const p of pts) { const d = Math.abs(p - t); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+// "no gaps": when the video from a to b is cut out, what sits after it moves back with it
+function rippleOut(a, b) {
+  const d = b - a; if (d <= 0.01) return;
+  for (const o of S.P.overlays) {
+    if (o.start >= b) { o.start -= d; o.end -= d; } else if (o.start > a) { o.end = Math.max(a + 0.1, o.end - d); o.start = a; } else if (o.end > b) o.end -= d; else if (o.end > a) o.end = Math.max(o.start + 0.1, a);
+  }
+  for (const x of S.P.audio) {
+    if (x.start >= b) x.start -= d;
+    else if (x.start > a) { const cut = Math.min(x.len - 0.1, b - x.start); x.in = (x.in || 0) + cut; x.len -= cut; x.start = a; }
+  }
+  S.P.markers = (S.P.markers || []).filter((m) => m <= a || m >= b).map((m) => (m >= b ? m - d : m));
+}
+
+/* ------------------------------------------------------------ voiceover: talk over the video while it plays */
+S.rec = null;
+async function recOpen() {
+  if (S.rec || S.trim) return;
+  if (S.playing) pause();
+  let devs = [];
+  try { devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput'); } catch (e) { /* the default mic is used */ }
+  let mic = '';
+  try { mic = localStorage.getItem('st-mic') || ''; } catch (e) { /* none remembered */ }
+  const opts = devs.filter((d) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  const html = `<p class="muted" style="margin:0 0 12px">${T('الفيديو يشتغل من مكان المؤشر، وتتكلم عليه. صوتك ينحط على تراك صوت بنفس اللحظة. توقف بزر «وقّف» أو المسافة.', 'The video plays from the playhead while you talk over it. Your voice goes onto an audio track at the same moment. Stop with “Stop” or Space.')}</p>
+    ${opts.length > 1 ? `<label class="fld"><span>${T('المايك', 'Microphone')}</span><select id="recMic"><option value="">${T('المايك الأساسي بالويندوز', 'Windows default microphone')}</option>${opts.map((d) => `<option value="${esc(d.deviceId)}"${d.deviceId === mic ? ' selected' : ''}>${esc(d.label || T('مايك', 'Microphone'))}</option>`).join('')}</select></label>` : ''}
+    <p class="muted" style="margin:10px 0 0;font-size:12px">${T('إذا تسمع من سماعات خارجية، صوت الفيديو بيدخل بالتسجيل. الأفضل سماعة رأس.', 'If you listen on speakers, the video’s sound will get into the recording. Headphones are best.')}</p>`;
+  if (!(await modal(T('سجّل تعليق صوتي', 'Record a voiceover'), html, T('ابدأ التسجيل', 'Start recording')))) return;
+  const sel = $('recMic'); if (sel) { mic = sel.value; try { localStorage.setItem('st-mic', mic); } catch (e) { /* not remembered */ } }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: mic ? { deviceId: { exact: mic }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+  catch (e) { toast(T('ما قدرنا نفتح المايك. تأكد إنه موصول وإن الويندوز يسمح للبرامج تستخدمه.', "Couldn't open the microphone. Check it is plugged in and Windows lets apps use it."), 'err'); return; }
+  const type = ['audio/webm;codecs=opus', 'audio/webm'].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+  let rec;
+  try { rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 160000 } : undefined); } catch (e) { stream.getTracks().forEach((t) => t.stop()); toast(T('ما قدرنا نبدأ التسجيل.', "Couldn't start recording."), 'err'); return; }
+  if (!(await call('stVoiceStart').catch(() => false))) { stream.getTracks().forEach((t) => t.stop()); toast(T('ما قدرنا نبدأ التسجيل.', "Couldn't start recording."), 'err'); return; }
+  const r = { rec, stream, at: S.t, t0: 0, len: 0, sending: Promise.resolve(), keep: true };
+  S.rec = r;
+  rec.ondataavailable = (ev) => {
+    if (!ev.data || !ev.data.size) return;
+    r.sending = r.sending.then(() => ev.data.arrayBuffer()).then((buf) => {
+      let bin = ''; const u = new Uint8Array(buf);
+      for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+      return call('stVoiceChunk', btoa(bin));
+    }).catch(() => {});
+  };
+  rec.onstop = () => { r.sending.then(() => call('stVoiceDone', r.keep)).catch(() => {}); stream.getTracks().forEach((t) => t.stop()); };
+  rec.start(1000);
+  r.t0 = performance.now();
+  play();
+  recBar(true);
+  r.tick = setInterval(() => {
+    r.len = (performance.now() - r.t0) / 1000;
+    const el = $('recTime'); if (el) el.textContent = fmt(r.len);
+    if (!S.playing && r.len > 0.3) recStop(true); // the video reached its end
+  }, 200);
+}
+function recBar(on) {
+  let bar = $('recBar');
+  if (!on) { if (bar) bar.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('div'); bar.id = 'recBar'; bar.className = 'rec-bar'; bar.setAttribute('role', 'status');
+    bar.innerHTML = `<span class="rec-dot"></span><b>${T('يسجّل', 'Recording')}</b><span id="recTime" translate="no">0:00</span>
+      <button class="btn small primary" id="recStopBtn">${T('وقّف وحط الصوت', 'Stop and place it')}</button><button class="btn small ghost" id="recCancelBtn">${T('إلغاء', 'Cancel')}</button>`;
+    $('stage').appendChild(bar);
+    $('recStopBtn').onclick = () => recStop(true);
+    $('recCancelBtn').onclick = () => recStop(false);
+  }
+}
+function recStop(keepIt) {
+  const r = S.rec; if (!r || r.stopping) return;
+  r.stopping = true; r.keep = keepIt && r.len >= 0.3;
+  clearInterval(r.tick);
+  r.len = (performance.now() - r.t0) / 1000;
+  if (S.playing) pause();
+  try { r.rec.stop(); } catch (e) { /* already stopped */ }
+  recBar(false);
+  if (!r.keep) { S.rec = null; toast(T('انلغى التسجيل.', 'Recording cancelled.')); return; }
+  toast(T('نحفظ صوتك...', 'Saving your voice...'));
+  S.recDone = { at: r.at, len: r.len };
+  S.rec = null;
+}
+function recSaved(d) {
+  const w = S.recDone; S.recDone = null;
+  if (!w) return;
+  if (!d || !d.ok) { toast(T('ما قدرنا نحفظ التسجيل.', "Couldn't save the recording."), 'err'); return; }
+  S.urls[d.file] = d.url;
+  const od = outDur(), start = clamp(w.at, 0, Math.max(0, od - 0.1)), len = Math.max(0.1, Math.min(w.len, od - start));
+  const n = S.P.audio.filter((a) => /^voice-/.test((a.file || '').split(/[\\/]/).pop())).length + 1;
+  let track = freeTrack(start, len);
+  const busy = S.P.audio.some((x) => (x.track || 0) === track && x.start < start + len - 0.01 && x.start + x.len > start + 0.01);
+  const a = { id: uid('a'), kind: 'sfx', file: d.file, name: T(`تعليق صوتي ${n}`, `Voiceover ${n}`), start, in: 0, len, volume: 100, fade_in: 0, fade_out: 0, track };
+  commit(() => {
+    if (busy && (S.P.audio_tracks || 1) < 8) { a.track = S.P.audio_tracks || 1; S.P.audio_tracks = a.track + 1; } // every track busy then: a new one
+    S.P.audio.push(a);
+  });
+  select('au', a.id);
+  showTrack(a.track);
+  toast(T('انحط صوتك على الخط الزمني ✓', 'Your voice is on the timeline ✓'), 'ok');
+}
+
 /* ------------------------------------------------------------ messages from Go */
 window.stEvent = (name, d) => {
   d = d || {};
   switch (name) {
     case 'st_fxprev': fxPrevReady(d); break;
+    case 'st_voice': recSaved(d); break;
     case 'st_media':
       if (d.kind === 'audio') { S.media.audio[d.track] = d.url; if (S.playing) syncMedia(true); }
       if (d.kind === 'strip') { S.media.strip = d.url; S.media.stripCount = d.count; if (S.trim) renderTrim(); else renderTimeline(); }
@@ -2124,7 +2265,7 @@ const KEYS = () => [
     ['Home / End', T('أول / آخر الفيديو', 'Start / end of the video')], ['[ / ]', T('العلامة اللي قبل / بعد', 'Previous / next marker')]]],
   [T('القص والتعديل', 'Cutting and editing'), [
     ['S', T('قص عند المؤشر', 'Split at the playhead')], ['Delete', T('احذف المحدد (أو المنطقة بين I و O)', 'Delete the selection (or the I–O range)')],
-    ['I / O', T('بداية / نهاية منطقة', 'Start / end of a range')], ['X', T('الغي المنطقة', 'Clear the range')], ['M', T('حط علامة (أو شيلها)', 'Add a marker (or remove it)')],
+    ['I / O', T('بداية / نهاية منطقة', 'Start / end of a range')], ['X', T('الغي المنطقة', 'Clear the range')], ['M', T('حط علامة (أو شيلها)', 'Add a marker (or remove it)')], ['R', T('سجّل تعليق صوتي', 'Record a voiceover')], ['N', T('المغناطيس (شغّله أو طفّه)', 'Magnet (on or off)')], ['Alt', T('وأنت تسحب: بدون مغناطيس', 'While dragging: no magnet')],
     ['Ctrl+C / Ctrl+V', T('انسخ / الصق عند المؤشر', 'Copy / paste at the playhead')], ['Ctrl+D', T('كرّر المحدد', 'Duplicate the selection')],
     ['Ctrl+Z / Ctrl+Y', T('تراجع / إعادة', 'Undo / redo')]]],
   [T('الملفات والتراكات', 'Files and tracks'), [
@@ -2147,7 +2288,7 @@ function markAt(kind) {
 function rangeHint() {
   const has = S.markIn != null || S.markOut != null;
   $('tlHint').textContent = has ? T(`المنطقة: ${fmt(S.markIn ?? 0)} ← ${fmt(S.markOut ?? outDur())} · Delete يقصها · X يلغيها`, `Range: ${fmt(S.markIn ?? 0)} → ${fmt(S.markOut ?? outDur())} · Delete cuts it · X clears it`)
-    : T('مسافة: تشغيل · S: قص · I/O: منطقة · M: علامة · Ctrl+S: حفظ', 'Space: play · S: split · I/O: range · M: marker · Ctrl+S: save');
+    : T('مسافة: تشغيل · S: قص · I/O: منطقة · M: علامة · R: سجّل صوتك · Ctrl+S: حفظ', 'Space: play · S: split · I/O: range · M: marker · R: record voice · Ctrl+S: save');
 }
 function clearRange() { S.markIn = S.markOut = null; renderTimeline(); rangeHint(); }
 // cut the I–O range out of the final video
@@ -2160,7 +2301,7 @@ function cutRange() {
     const s0 = st[i], s1 = s0 + segDur(s), x0 = Math.max(a, s0), x1 = Math.min(b, s1);
     if (x1 - x0 > 0.01) cuts.push({ from: s.in + (x0 - s0) * s.speed, to: s.in + (x1 - s0) * s.speed });
   });
-  commit(() => { cutOut(cuts); });
+  commit(() => { cutOut(cuts); if (S.ripple) rippleOut(a, b); });
   clearRange(); seek(a);
   toast(T('انقصّت المنطقة ✓ (Ctrl+Z يرجّعها)', 'Range cut ✓ (Ctrl+Z brings it back)'));
 }
@@ -2404,6 +2545,9 @@ const MENUS = () => ({
     mi('clearrange', T('الغي المنطقة', 'Clear the range'), 'X', '', { off: () => S.markIn == null && S.markOut == null }),
     mi('marker', T('حط علامة (أو شيلها)', 'Add a marker (or remove it)'), 'M'),
     '-',
+    mi('magnet', T('المغناطيس', 'Magnet'), 'N', 'magnet', { on: () => S.magnet }),
+    mi('ripple', T('حذف بدون فراغ', 'Delete without gaps'), '', 'ripple', { on: () => S.ripple }),
+    '-',
     mi('reset', T('ارجع للمقطع الأصلي...', 'Back to the original clip...')),
   ],
   view: [
@@ -2420,6 +2564,7 @@ const MENUS = () => ({
     mi('text', T('نص...', 'Text...'), '', 'text'),
     mi('sticker', T('ملصق...', 'Sticker...'), '', 'sticker'),
     mi('sound', T('موسيقى أو مؤثر...', 'Music or an effect...'), '', 'music'),
+    mi('voice', T('سجّل تعليق صوتي...', 'Record a voiceover...'), 'R', 'mic'),
     mi('trans', T('انتقال...', 'Transition...'), '', 'trans'),
     '-',
     mi('atrack', T('أضف تراك صوت', 'Add an audio track'), 'Ctrl+Q', 'track'),
@@ -2448,7 +2593,7 @@ const ACTS = {
   media: () => binAdd(), export: () => openExport(), cover: () => openCover(),
   undo: () => undo(), redo: () => redo(), copy: () => { if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); }, paste: () => pasteAt(S.t),
   dup: () => duplicateSel(), del: () => deleteSel(), split: () => splitHere(), in: () => markAt('in'), out: () => markAt('out'),
-  cutrange: () => cutRange(), clearrange: () => clearRange(), marker: () => toggleMarker(), reset: () => resetProject(),
+  cutrange: () => cutRange(), clearrange: () => clearRange(), marker: () => toggleMarker(), reset: () => resetProject(), magnet: () => toggleMagnet(), ripple: () => toggleRipple(), voice: () => recOpen(),
   zin: () => tlZoom(1), zout: () => tlZoom(-1), wide: () => setVertical(false), tall: () => setVertical(true), mixer: () => toggleMixer(),
   text: () => setRail('text'), sticker: () => setRail('stickers'), sound: () => setRail('audio'), trans: () => setRail('trans'),
   atrack: () => addTrack(), vtrack: () => videoTrackSoon(),
@@ -2463,6 +2608,7 @@ function popMenu(items, x, y, owner, acts = {}) {
     if (it === '-') return '<hr>';
     if (it === 'recent') return `<div class="menu-title">${T('المشاريع الأخيرة', 'Recent projects')}</div><div id="recentList"></div>`;
     const ic = it.on ? (it.on() ? '<svg class="tick"><use href="#i-check"/></svg>' : '<svg aria-hidden="true"></svg>') : it.icon ? `<svg><use href="#i-${it.icon}"/></svg>` : '<svg aria-hidden="true"></svg>';
+    if (it.on) { const on = !!it.on(); return `<button role="menuitemcheckbox" aria-checked="${on}" data-act="${it.id}">${ic}<span>${esc(it.label)}</span>${on ? '<b class="mi-check" aria-hidden="true">✓</b>' : ''}${it.key ? `<kbd translate="no">${esc(it.key)}</kbd>` : ''}</button>`; }
     return `<button role="menuitem" data-act="${it.id}"${it.off && it.off() ? ' disabled' : ''}>${ic}<span>${esc(it.label)}</span>${it.soon ? `<em class="soon">${T('بتحديث', 'in update')} <span translate="no">${it.soon}</span></em>` : ''}${it.key ? `<kbd translate="no">${esc(it.key)}</kbd>` : ''}</button>`;
   }).join('');
   m.hidden = false; m.style.left = '0px'; m.style.top = '0px';
@@ -2574,6 +2720,7 @@ function keyOf(e) {
   return { BracketLeft: '[', BracketRight: ']', Equal: '=', Minus: '-', NumpadAdd: '+', NumpadSubtract: '-' }[c] || (e.key || '').toLowerCase();
 }
 document.addEventListener('keydown', (e) => {
+  if (S.rec) { if (e.key === ' ' || e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); recStop(true); } return; }
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range';
   if (!$('popMenu').hidden && menuKey(e)) return;
   if (e.key === 'Escape') { if ($('modal').classList.contains('on') && !S.exp.running) closeModal(false); else if (!typing) select(null); return; }
@@ -2602,6 +2749,8 @@ document.addEventListener('keydown', (e) => {
   else if (!S.trim && k === 'o') markAt('out');
   else if (!S.trim && k === 'x') clearRange();
   else if (!S.trim && k === 'm') toggleMarker();
+  else if (!S.trim && k === 'r' && !e.ctrlKey) recOpen();
+  else if (!S.trim && k === 'n' && !e.ctrlKey) toggleMagnet();
   else if (!S.trim && k === '[') jumpMarker(-1);
   else if (!S.trim && k === ']') jumpMarker(1);
   else if (!S.trim && (k === '+' || k === '=')) tlZoom(1);
@@ -2646,6 +2795,7 @@ async function init() {
   let d;
   try { d = await call('stInit'); } catch (e) { document.body.innerHTML = '<p style="padding:30px">' + esc(String(e)) + '</p>'; return; }
   const lb = $('langBtn'); if (lb) { lb.querySelector('span').textContent = EN ? 'عربي' : 'English'; lb.title = T('لغة الاستوديو بس (البرنامج يظل على لغته)', 'The studio’s language only (the program keeps its own)'); }
+  togUI();
   S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {};
   const P = S.P;
   P.overlays = P.overlays || []; P.audio = P.audio || []; P.tracks = P.tracks || []; P.segments = P.segments || [];

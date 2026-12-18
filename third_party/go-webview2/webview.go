@@ -106,6 +106,8 @@ func NewWithOptions(options WebViewOptions) WebView {
 	chromium.Debug = options.Debug
 	chromium.Dispatch = func(f func()) { w.Dispatch(f) }
 	chromium.SetPermission(edge.CoreWebView2PermissionKindClipboardRead, edge.CoreWebView2PermissionStateAllow)
+	// the pages are the program's own (served from 127.0.0.1): recording a voiceover needs the mic
+	chromium.SetPermission(edge.CoreWebView2PermissionKindMicrophone, edge.CoreWebView2PermissionStateAllow)
 
 	w.browser = chromium
 	w.mainthread, _, _ = w32.Kernel32GetCurrentThreadID.Call()

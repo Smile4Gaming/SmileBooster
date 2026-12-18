@@ -30,6 +30,9 @@
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-9 9h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></symbol>
+  <symbol id="i-magnet" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4M10 3v8a2 2 0 0 0 4 0V3"/></symbol>
+  <symbol id="i-ripple" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 7h5v10H3zM16 7h5v10h-5zM14 12H9m0 0 2.5-2.5M9 12l2.5 2.5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="i-photo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 8"/></g></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
@@ -111,6 +114,10 @@
     <div class="tl-tools">
       <button class="tbtn" onclick="splitHere()" title="قص هني (S)"><svg><use href="#i-cut"/></svg>قص هني</button>
       <button class="tbtn" onclick="deleteSel()" title="احذف المحدد (Delete)"><svg><use href="#i-del"/></svg>احذف</button>
+      <span class="tl-sep"></span>
+      <button class="tbtn tl-tog" id="magnetBtn" onclick="toggleMagnet()" aria-pressed="true" title="المغناطيس: اللي تسحبه يلزق بالمؤشر وبأطراف الأشياء الثانية (N). اضغط Alt وأنت تسحب عشان تفكه مؤقتاً."><svg><use href="#i-magnet"/></svg>مغناطيس</button>
+      <button class="tbtn tl-tog" id="rippleBtn" onclick="toggleRipple()" aria-pressed="true" title="بدون فراغ: لما تحذف شي، اللي بعده يتقدم ويسد مكانه"><svg><use href="#i-ripple"/></svg>بدون فراغ</button>
+      <button class="tbtn tl-rec" onclick="recOpen()" title="سجّل تعليق صوتي على الفيديو (R)"><svg><use href="#i-mic"/></svg>سجّل صوتك</button>
       <span class="tl-sep"></span>
       <span class="tl-hint" id="tlHint"></span>
       <span class="spacer"></span>

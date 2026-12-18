@@ -77,6 +77,8 @@ type app struct {
 	frameMu  sync.Mutex
 	fxMu     sync.Mutex
 	fxN      int // "Hear before and after" pieces made so far
+	voiceMu  sync.Mutex
+	voiceF   *os.File // the voiceover being recorded (pieces from the page)
 	quit     atomic.Bool
 }
 
@@ -410,6 +412,19 @@ func (a *app) fxPreview(file string, stream int, at float64, fx AudioFx) map[str
 		return map[string]any{"ok": false}
 	}
 	return map[string]any{"ok": true, "before": a.srv.Add(fmt.Sprintf("fx%db", n), before), "after": a.srv.Add(fmt.Sprintf("fx%da", n), after)}
+}
+
+// voiceSave turns a recorded voiceover into an .m4a among the project's files.
+func (a *app) voiceSave(src string) map[string]any {
+	defer os.Remove(src)
+	_ = os.MkdirAll(a.assetsDir(), 0o755)
+	dst := filepath.Join(a.assetsDir(), "voice-"+time.Now().Format("20060102-150405")+".m4a")
+	_, err := a.ffmpeg(context.Background(), []string{"-hide_banner", "-loglevel", "error", "-y", "-i", src,
+		"-vn", "-ac", "1", "-ar", "48000", "-c:a", "aac", "-b:a", "160k", dst}, 0, nil)
+	if err != nil || !fileOK(dst) {
+		return map[string]any{"ok": false}
+	}
+	return map[string]any{"ok": true, "file": dst, "url": a.urlFor(dst)}
 }
 
 // frame is a full-size picture of the clip at t (for the cover maker).
@@ -1142,6 +1157,43 @@ func (a *app) bind() {
 		}
 		a.wv.SetTitle(title)
 		return true
+	})
+	// voiceover: the page records the mic and sends the pieces as they come
+	b("stVoiceStart", func() bool {
+		a.voiceMu.Lock()
+		defer a.voiceMu.Unlock()
+		if a.voiceF != nil {
+			a.voiceF.Close()
+		}
+		f, err := os.Create(filepath.Join(a.cache, "voice-rec.webm"))
+		a.voiceF = f
+		return err == nil
+	})
+	b("stVoiceChunk", func(b64 string) bool {
+		data, err := base64.StdEncoding.DecodeString(b64)
+		a.voiceMu.Lock()
+		defer a.voiceMu.Unlock()
+		if err != nil || a.voiceF == nil {
+			return false
+		}
+		_, err = a.voiceF.Write(data)
+		return err == nil
+	})
+	b("stVoiceDone", func(keep bool) {
+		a.voiceMu.Lock()
+		f := a.voiceF
+		a.voiceF = nil
+		a.voiceMu.Unlock()
+		if f == nil {
+			return
+		}
+		f.Close()
+		src := f.Name()
+		if !keep {
+			_ = os.Remove(src)
+			return
+		}
+		go func() { a.emit("st_voice", a.voiceSave(src)) }()
 	})
 	b("stFxPreview", func(file string, stream int, at float64, fx AudioFx) {
 		go func() { a.emit("st_fxprev", a.fxPreview(file, stream, at, fx)) }()
