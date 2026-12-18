@@ -97,7 +97,7 @@ func OpenProject(path string) {
 func runStudio(file string, trim bool, projectPath string) {
 	a := &app{dataDir: config.Dir(), trimMode: trim, jobs: map[string]string{}}
 	a.store = config.Open(filepath.Join(a.dataDir, "settings.json"), config.Defaults(false))
-	i18n.SetLang(a.store.Get().Lang)
+	i18n.SetLang(studioLang(a.store.Get()))
 	a.lib = recorder.NewLibrary(a.dataDir)
 	if c, ok := a.lib.Get(file); ok {
 		a.clip = c
@@ -254,6 +254,15 @@ func (a *app) loadTrail() {
 		tr.X, tr.Y = append(tr.X, x), append(tr.Y, y)
 	}
 	a.trail = tr
+}
+
+// studioLang is the studio's own language when one was picked in it,
+// otherwise the program's.
+func studioLang(s config.Settings) string {
+	if s.StudioLang == "ar" || s.StudioLang == "en" {
+		return s.StudioLang
+	}
+	return s.Lang
 }
 
 // page is the studio page in the chosen language.
@@ -1119,6 +1128,20 @@ func (a *app) bind() {
 			s["url"] = a.urlFor(s["file"].(string))
 		}
 		return list
+	})
+	// the studio's own language (the program keeps its own); the page loads again
+	b("stSetLang", func(lang string) bool {
+		if lang != "ar" && lang != "en" {
+			return false
+		}
+		a.store.Update(func(s *config.Settings) { s.StudioLang = lang })
+		i18n.SetLang(lang)
+		title := i18n.T("الاستوديو") + " — " + a.clip.Title
+		if a.trimMode {
+			title = i18n.T("قص سريع") + " — " + a.clip.Title
+		}
+		a.wv.SetTitle(title)
+		return true
 	})
 	b("stFxPreview", func(file string, stream int, at float64, fx AudioFx) {
 		go func() { a.emit("st_fxprev", a.fxPreview(file, stream, at, fx)) }()

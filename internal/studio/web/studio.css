@@ -401,3 +401,7 @@ kbd { font: 11px/1 Tektur, monospace; direction: ltr; padding: 3px 6px; border-r
 .loud-seg button small { font-size: 10.5px; color: var(--faint, var(--muted)); direction: ltr; }
 .loud-seg button.on { border-color: var(--accent); color: var(--text); background: rgba(230, 30, 60, .16); }
 .loud-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lang-btn { display: inline-flex; align-items: center; gap: 6px; }
+.lang-btn svg { width: 15px; height: 15px; }
+.fx-foot [data-fxclear] { display: inline-flex; align-items: center; gap: 5px; }
+.fx-foot [data-fxclear] svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; }

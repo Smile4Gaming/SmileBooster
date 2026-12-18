@@ -270,6 +270,19 @@ func (p *Project) Normalize() {
 	if p.FPS <= 0 {
 		p.FPS = 60
 	}
+	// empty lists go to the page as [] (null broke it after "back to the original clip")
+	if p.Overlays == nil {
+		p.Overlays = []Overlay{}
+	}
+	if p.Audio == nil {
+		p.Audio = []AudioClip{}
+	}
+	if p.Zoom.Regions == nil {
+		p.Zoom.Regions = []Range{}
+	}
+	if p.Captions.Lines == nil {
+		p.Captions.Lines = []Caption{}
+	}
 	for k := range p.Tracks {
 		p.Tracks[k].Fx = p.Tracks[k].Fx.normalize()
 	}

@@ -1266,10 +1266,19 @@ function bindProject(box) {
   box.querySelectorAll('[data-tvol]').forEach((r) => { r.oninput = () => { r.previousElementSibling.querySelector('b').textContent = r.value + '%'; }; r.onchange = () => commit(() => { S.P.tracks[+r.dataset.tvol].volume = +r.value; }); });
   const d = box.querySelector('#pDuck'); if (d) { d.oninput = () => { d.previousElementSibling.querySelector('b').textContent = d.value + '%'; }; d.onchange = () => commit(() => { S.P.duck = +d.value; }); }
 }
+// the studio's own language: the program keeps its own
+async function studioLang() {
+  if (S.exp && S.exp.running) { toast(T('استنى لين يخلص الحفظ.', 'Wait until saving is done.')); return; }
+  try { await call('stSave', S.P); } catch (e) { /* kept by the autosave anyway */ }
+  const ok = await call('stSetLang', EN ? 'ar' : 'en').catch(() => false);
+  if (ok) location.reload();
+}
 async function resetProject() {
   if (!await modal(T('ترجع للمقطع الأصلي؟', 'Go back to the original clip?'), T('كل التعديلات على هالمقطع بتنمسح (القص والنصوص والأصوات). المقطع الأصلي نفسه ما يتغيّر.', 'All edits to this clip are cleared (cuts, text, sounds). The original clip itself never changes.'), T('امسح التعديلات', 'Clear the edits'))) return;
   const keep = S.P.media || [];
-  const p = await call('stReset'); S.undo.push(JSON.stringify(S.P)); S.P = p; S.P.media = keep; afterHistory();
+  const p = await call('stReset');
+  if (!p) return;
+  S.undo.push(JSON.stringify(S.P)); S.P = p; S.P.media = keep; afterHistory();
 }
 function inspSeg(g) {
   const i = S.P.segments.indexOf(g);
@@ -1819,6 +1828,7 @@ function fxBody() {
     </div>
     <span class="fx-state" id="fxState" aria-live="polite">${esc(S.fx.say || (S.fx.src ? T('يشغّل 10 ثواني من مكان المؤشر وتعيد نفسها. بدّل بين «بدون» و«بالفلاتر» وأنت تسمع.', 'Plays 10 seconds from the play head, over and over. Switch between “without” and “with” while you listen.') : T('ما فيه أصوات بهالقناة للحين.', 'There are no sounds on this channel yet.')))}</span>
     <label class="fx-off"><input type="checkbox" data-fxoff ${E.off ? 'checked' : ''}> ${T('اطفها مؤقتاً', 'Turn off for now')}</label>
+    <button class="btn small ghost" data-fxclear ${fxActive(Object.assign({}, E, { off: false })) ? '' : 'disabled'}><svg><use href="#i-x"/></svg>${T('شيل الفلاتر', 'Remove the filters')}</button>
   </div>
   <p class="fx-note">${T('الفلاتر تنضاف على الفيديو وقت الحفظ. المعاينة العادية تشغّل الصوت بدونها.', 'The filters are added to the video when you save it. The normal preview plays the sound without them.')}</p>`;
 }
@@ -1860,6 +1870,13 @@ function fxOpen(c) {
       return;
     }
     if ((b = e.target.closest('[data-fxab]'))) { fxAB(b.dataset.fxab); return; }
+    if (e.target.closest('[data-fxclear]')) { // every filter of this channel off
+      S.fx.edit = {};
+      if (S.fx.els || S.fx.wait) fxAgain();
+      body.innerHTML = fxBody();
+      fxSay(T('انشالت كل الفلاتر. اضغط «تمام» عشان تنحفظ.', 'All filters removed. Press “OK” to keep it.'));
+      return;
+    }
     if (e.target.closest('[data-fxprev]')) { if (S.fx.els || S.fx.wait) fxStop(); else fxPreview(); }
   };
 }
@@ -2080,6 +2097,11 @@ async function renderRecent() {
 function closeMenu() { closeMenus(); }
 function projDefaults() {
   const P = S.P;
+  // a project from Go may hold no list at all (null): the page always needs one
+  P.overlays = P.overlays || []; P.audio = P.audio || []; P.tracks = P.tracks || []; P.segments = P.segments || [];
+  P.captions = P.captions || { on: false, lines: [] }; P.captions.lines = P.captions.lines || [];
+  P.zoom = P.zoom || { level: 1.8, regions: [] }; P.zoom.regions = P.zoom.regions || [];
+  P.vertical = P.vertical || { on: false, layout: 'blur' };
   P.markers = P.markers || [];
   P.music = P.music || { volume: 100, mute: false };
   P.sfx = P.sfx || { volume: 100, mute: false };
@@ -2615,6 +2637,7 @@ async function init() {
   watchInit();
   let d;
   try { d = await call('stInit'); } catch (e) { document.body.innerHTML = '<p style="padding:30px">' + esc(String(e)) + '</p>'; return; }
+  const lb = $('langBtn'); if (lb) { lb.querySelector('span').textContent = EN ? 'عربي' : 'English'; lb.title = T('لغة الاستوديو بس (البرنامج يظل على لغته)', 'The studio’s language only (the program keeps its own)'); }
   S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {};
   const P = S.P;
   P.overlays = P.overlays || []; P.audio = P.audio || []; P.tracks = P.tracks || []; P.segments = P.segments || [];

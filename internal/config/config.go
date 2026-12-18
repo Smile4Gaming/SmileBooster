@@ -151,6 +151,8 @@ type Settings struct {
 	LibExtra  []string `json:"lib_extra"`
 	// GameFolders are folders the user keeps games in: each folder inside is a game
 	GameFolders []string `json:"game_folders"`
+	// StudioLang is the studio's own language: "ar" | "en" ("" = the program's)
+	StudioLang string `json:"studio_lang"`
 }
 
 // ColorAdjust is one screen colour setting. Per channel (red, green, blue):
