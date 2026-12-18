@@ -1,6 +1,7 @@
 package booster
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,9 +72,126 @@ func TestPickGameExe(t *testing.T) {
 	if got := pickGameExe(filepath.Join(root, "Stub")); got != "" {
 		t.Fatalf("stub: %s", got)
 	}
-	list := tidyFound([]FoundGame{{Name: "B", Path: `x/B.exe`}, {Name: "a", Path: `y/A.exe`}, {Name: "A again", Path: `z/a.exe`}, {Name: "Setup", Path: `s/setup.exe`}})
-	if len(list) != 2 || list[0].Exe != "a.exe" || list[1].Name != "B" {
+	// two games with the same exe name are both kept, each with its own ID;
+	// the same file found twice is kept once
+	list := tidyFound([]FoundGame{{Name: "B", Path: `x/B.exe`}, {Name: "a", Path: `y/A.exe`}, {Name: "A again", Path: `z/a.exe`},
+		{Name: "a twice", Path: `y/A.exe`}, {Name: "Setup", Path: `s/setup.exe`}})
+	if len(list) != 3 || list[0].ID != "a.exe" || list[1].ID != "a.exe~2" || list[2].Name != "B" {
 		t.Fatalf("tidy: %+v", list)
+	}
+	// a Steam game whose exe wasn't found is kept (it starts through Steam);
+	// a folder with no way to start it isn't; a launcher is kept when marked
+	list = tidyFound([]FoundGame{{ID: "steam-1", Name: "Hades", Path: `lib/Hades`, Launch: "steam://rungameid/1", NoAuto: true},
+		{Name: "Nothing", Path: `lib/Nothing`}, {Name: "Minecraft", Path: `mc/MinecraftLauncher.exe`, NoAuto: true},
+		{Name: "Rockstar Games Launcher", Path: `r/Launcher.exe`}})
+	if len(list) != 2 || list[0].ID != "steam-1" || list[0].Exe != "" || list[1].Exe != "minecraftlauncher.exe" {
+		t.Fatalf("tidy (no exe): %+v", list)
+	}
+}
+
+// folders laid out like the games on a real PC
+func TestPickGameExeReal(t *testing.T) {
+	root := t.TempDir()
+	put := func(p string, size int) {
+		full := filepath.Join(root, filepath.FromSlash(p))
+		_ = os.MkdirAll(filepath.Dir(full), 0o755)
+		_ = os.WriteFile(full, make([]byte, size), 0o644)
+	}
+	pick := func(dir string, names ...string) string {
+		return filepath.Base(pickGameExe(filepath.Join(root, dir), names...))
+	}
+	// Unity: the game's exe is a small starter next to <name>_Data
+	put("Mini Motorways/Mini Motorways.exe", 650<<10)
+	put("Mini Motorways/Mini Motorways_Data/globalgamemanagers", 10)
+	put("Mini Motorways/UnityCrashHandler32.exe", 1<<20)
+	put("Mini Motorways/UnityPlayer.dll", 23<<20)
+	if got := pick("Mini Motorways", "Mini Motorways"); got != "Mini Motorways.exe" {
+		t.Fatalf("unity: %s", got)
+	}
+	// Unity with a big helper deep in its data folder (Aimlabs)
+	put("Aim Lab/AimLab_tb.exe", 650<<10)
+	put("Aim Lab/AimLab_tb_Data/StreamingAssets/DeepL/AimLabLinksHandler.exe", 40<<20)
+	if got := pick("Aim Lab", "Aimlabs"); got != "AimLab_tb.exe" {
+		t.Fatalf("unity data: %s", got)
+	}
+	// Godot: <name>.exe next to <name>.pck, and a bigger tool beside it
+	put("Brotato/Brotato.exe", 30<<20)
+	put("Brotato/Brotato.pck", 10)
+	put("Brotato/GodotWorkshopUtility.exe", 60<<20)
+	if got := pick("Brotato", "Brotato"); got != "Brotato.exe" {
+		t.Fatalf("godot: %s", got)
+	}
+	// a data folder with thousands of files before the game's folder (Hades)
+	for i := 0; i < 4500; i++ {
+		put(fmt.Sprintf("Hades/Content/Audio/f%04d.bank", i), 1)
+	}
+	put("Hades/x64/Hades.exe", 2<<20)
+	put("Hades/x86/Hades.exe", 2<<20)
+	if got := pickGameExe(filepath.Join(root, "Hades"), "Hades"); !strings.Contains(filepath.ToSlash(got), "/x64/") {
+		t.Fatalf("hades: %s", got)
+	}
+	// a game whose name has "crash" in it
+	put("Crash/CrashBandicootNSaneTrilogy.exe", 29<<20)
+	if got := pick("Crash", "Crash Bandicoot™ N. Sane Trilogy"); got != "CrashBandicootNSaneTrilogy.exe" {
+		t.Fatalf("crash: %s", got)
+	}
+	// a test build bigger than the game (DayZ), and node.exe from a mod (HITMAN)
+	put("DayZ/DayZ_x64.exe", 30<<20)
+	put("DayZ/DayZDiag_x64.exe", 40<<20)
+	put("DayZ/DayZLauncher.exe", 5<<20)
+	if got := pick("DayZ", "DayZ"); got != "DayZ_x64.exe" {
+		t.Fatalf("dayz: %s", got)
+	}
+	put("HITMAN 3/Launcher.exe", 10<<20)
+	put("HITMAN 3/Peacock/nodedist/node.exe", 80<<20)
+	put("HITMAN 3/Retail/HITMAN3.exe", 50<<20)
+	if got := pick("HITMAN 3", "HITMAN World of Assassination"); got != "HITMAN3.exe" {
+		t.Fatalf("hitman: %s", got)
+	}
+	// a leftover folder (the game was uninstalled): nothing
+	put("Grand Theft Auto V/commandline.txt", 26)
+	if got := pickGameExe(filepath.Join(root, "Grand Theft Auto V")); got != "" {
+		t.Fatalf("leftover: %s", got)
+	}
+}
+
+func TestFolderGames(t *testing.T) {
+	root := t.TempDir()
+	put := func(p string, size int) {
+		full := filepath.Join(root, filepath.FromSlash(p))
+		_ = os.MkdirAll(filepath.Dir(full), 0o755)
+		_ = os.WriteFile(full, make([]byte, size), 0o644)
+	}
+	put("Games/Game One/one.exe", 5<<20)
+	put("Games/Game Two/bin/two.exe", 5<<20)
+	put("Games/Empty/readme.txt", 5)
+	put("Single/thegame.exe", 5<<20) // a folder that is itself one game
+	got := FolderGames([]string{filepath.Join(root, "Games"), filepath.Join(root, "Single"), filepath.Join(root, "Missing")})
+	if len(got) != 3 || got[0].Name != "Game One" || got[1].Name != "Game Two" || got[2].Name != "Single" || got[0].From != "folder" {
+		t.Fatalf("folders: %+v", got)
+	}
+}
+
+func TestBattleNetGame(t *testing.T) {
+	ow := `"C:\ProgramData\Battle.net\Agent\Blizzard Uninstaller.exe" --lang=enUS --uid=prometheus --displayname="Overwatch"`
+	if b, uid, code := battleNetGame(ow); !b || uid != "prometheus" || code != "Pro" {
+		t.Fatalf("overwatch: %v %s %s", b, uid, code)
+	}
+	if _, _, code := battleNetGame(`"C:\ProgramData\Battle.net\Agent\Blizzard Uninstaller.exe" --uid=zeus`); code != "ZEUS" {
+		t.Fatalf("cold war: %s", code)
+	}
+	if b, uid, _ := battleNetGame(`"C:\ProgramData\Battle.net\Agent\Blizzard Uninstaller.exe" --uid=battle.net`); !b || uid != "battle.net" {
+		t.Fatal("battle.net itself")
+	}
+	if b, _, _ := battleNetGame(`"C:\Program Files\Foo\uninstall.exe"`); b {
+		t.Fatal("not blizzard")
+	}
+	if !LooksLikeGameExe("CrashBandicootNSaneTrilogy.exe") || LooksLikeGameExe("node.exe") || LooksLikeGameExe("RockstarErrorHandler.exe") ||
+		LooksLikeGameExe("UnityCrashHandler64.exe") || LooksLikeGameExe("GodotWorkshopUtility.exe") {
+		t.Fatal("game exe names")
+	}
+	if !InLibrary(`C:\Users\me\AppData\Local\Packages\Microsoft.4297127D64EC6_8wekyb3d8bbwe\LocalCache\Local\runtime\java-runtime-delta\windows-x64\java-runtime-delta\bin\javaw.exe`) {
+		t.Fatal("minecraft java")
 	}
 }
 

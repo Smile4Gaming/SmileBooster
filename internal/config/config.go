@@ -149,6 +149,8 @@ type Settings struct {
 	// the game library: games hidden from it, and games added by hand (exe paths)
 	LibHidden []string `json:"lib_hidden"`
 	LibExtra  []string `json:"lib_extra"`
+	// GameFolders are folders the user keeps games in: each folder inside is a game
+	GameFolders []string `json:"game_folders"`
 }
 
 // ColorAdjust is one screen colour setting. Per channel (red, green, blue):
@@ -540,6 +542,7 @@ func (st *Store) Get() Settings {
 	c.GamesSeen = append([]string(nil), st.s.GamesSeen...)
 	c.LibHidden = append([]string(nil), st.s.LibHidden...)
 	c.LibExtra = append([]string(nil), st.s.LibExtra...)
+	c.GameFolders = append([]string(nil), st.s.GameFolders...)
 	c.CleanSelected = append([]string(nil), st.s.CleanSelected...)
 	c.Rec.Tracks = append([]RecTrack(nil), st.s.Rec.Tracks...)
 	return c

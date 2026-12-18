@@ -82,6 +82,9 @@ var libraryHints = []string{
 	`\steamapps\common\`, `\epic games\`, `\xboxgames\`, `\riot games\`, `\ea games\`,
 	`\ubisoft game launcher\games\`, `\gog galaxy\games\`, `\gog games\`, `\rockstar games\`,
 	`\battlestate games\`, `\games\`,
+	// Minecraft (Java) runs in the Java that comes with its launcher
+	`\minecraft launcher\runtime\`, `\microsoft.4297127d64ec6_8wekyb3d8bbwe\localcache\local\runtime\`,
+	`\.minecraft\runtime\`,
 }
 
 var notGameNames = toSet(
@@ -92,9 +95,12 @@ var notGameNames = toSet(
 	"qtwebengineprocess.exe", "epicgameslauncher.exe", "epicwebhelper.exe",
 	"eadesktop.exe", "eabackgroundservice.exe", "rockstarservice.exe",
 	"socialclubhelper.exe", "launcher.exe", "launcherpatcher.exe", "dxsetup.exe",
+	"node.exe", "python.exe", "pythonw.exe", "dotnet.exe", "start_protected_game.exe", "dayzdiag_x64.exe",
 )
 
-var notGameWords = []string{"setup", "unins", "install", "crash", "report", "helper", "updater",
+// (only "crash" words that are helpers: Crash Bandicoot is a game)
+var notGameWords = []string{"setup", "unins", "install", "crashhandler", "crashpad", "crashsender", "crashup",
+	"crashdump", "crash_", "report", "helper", "handler", "utility", "updater", "uploader", "overlay",
 	"redist", "prereq", "webhelper", "browser", "service", "launcher"}
 
 // FullscreenIgnore are full-screen apps that are not games.

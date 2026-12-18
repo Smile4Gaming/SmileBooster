@@ -3167,10 +3167,18 @@ function tipsInit() {
 }
 
 /* game library: every game on the PC, from every store, started from one place */
-S.lch = { list: null, sort: 'recent', from: 'all', q: '', hidden: false, menu: '' };
-const LCH_STORES = ['Steam', 'Epic', 'Xbox', 'GOG', 'Ubisoft'];
-const lchFrom = (g) => (g.from === 'mine' ? 'mine' : LCH_STORES.includes(g.from) ? g.from : 'other');
-const lchFromName = (k) => (k === 'mine' ? T('أضفتها بنفسك', 'Added by you') : k === 'other' ? T('غيرها', 'Other') : k);
+S.lch = { list: null, sort: 'recent', from: 'all', q: '', hidden: false, menu: '', dirs: null };
+const LCH_STORES = ['Steam', 'Epic', 'Xbox', 'Battle.net', 'GOG', 'Ubisoft'];
+const lchFrom = (g) => (g.from === 'mine' || g.from === 'folder' ? g.from : LCH_STORES.includes(g.from) ? g.from : 'other');
+const lchFromName = (k) => (k === 'mine' ? T('أضفتها بنفسك', 'Added by you') : k === 'folder' ? T('مجلداتي', 'My folders') : k === 'other' ? T('غيرها', 'Other') : k);
+// "My game folders": folders the user keeps games in
+function renderLchDirs() {
+  const d = S.lch.dirs, box = $('lchDirs');
+  if (!d) { box.innerHTML = ''; return; }
+  box.innerHTML = d.length
+    ? `<span>${T('مجلدات ألعابي:', 'My game folders:')}</span>` + d.map((p) => `<span class="lch-dir" title="${esc(p)}"><svg><use href="#i-folder"/></svg><bdi dir="ltr">${esc(p)}</bdi><button data-dirdel="${esc(p)}" aria-label="${esc(T('شيل المجلد ', 'Remove the folder ') + p)}" title="${T('شيل المجلد', 'Remove the folder')}"><svg><use href="#i-x"/></svg></button></span>`).join('')
+    : `<span class="lch-dirs-tip">${T('في ألعاب ما طلعت؟ اضغط «أضف مجلد ألعاب» واختار المجلد اللي تحط فيه ألعابك، وكل لعبة داخله تطلع هنا.', 'Some games missing? Press “Add a game folder” and pick the folder you keep your games in. Every game inside it will show up here.')}</span>`;
+}
 function lchPlayed(g) {
   if (!g.total) return T('ما لعبتها للحين', 'Not played yet');
   const h = Math.floor(g.total / 3600), m = Math.round(g.total / 60);
@@ -3192,6 +3200,7 @@ function lchArt(g, big) {
 }
 function loadLauncher() {
   call('gbLibGames').then((l) => { if (Array.isArray(l)) { S.lch.list = l; renderLauncher(); } }).catch(() => {});
+  call('gbLibFolders').then((d) => { S.lch.dirs = Array.isArray(d) ? d : []; renderLchDirs(); }).catch(() => {});
 }
 function renderLauncher() {
   const all = S.lch.list;
@@ -3201,7 +3210,7 @@ function renderLauncher() {
   // the store buttons, with how many games each has
   const count = {};
   shown.forEach((g) => { const k = lchFrom(g); count[k] = (count[k] || 0) + 1; });
-  const keys = [...LCH_STORES, 'other', 'mine'].filter((k) => count[k]);
+  const keys = [...LCH_STORES, 'folder', 'other', 'mine'].filter((k) => count[k]);
   if (S.lch.from !== 'all' && !count[S.lch.from]) S.lch.from = 'all';
   $('lchFrom').innerHTML = keys.length > 1 ? [['all', T('الكل', 'All'), shown.length], ...keys.map((k) => [k, lchFromName(k), count[k]])]
     .map(([k, n, c]) => `<button data-from="${k}" class="${S.lch.from === k ? 'on' : ''}" aria-pressed="${S.lch.from === k}">${esc(n)}<b>${c}</b></button>`).join('') : '';
@@ -3221,7 +3230,7 @@ function renderLauncher() {
   const nHidden = all.filter((g) => g.hidden).length;
   $('lchHiddenRow').hidden = !nHidden; $('lchHiddenN').textContent = nHidden;
   if (!list.length) {
-    grid.innerHTML = `<div class="lch-empty">${all.length ? T('ما فيه لعبة بهالاسم.', 'No game by that name.') : T('ما لقينا ألعاب بجهازك. اضغط «أضف لعبة» واختار ملف تشغيلها.', "We didn't find games on your PC. Press “Add a game” and pick its exe.")}</div>`;
+    grid.innerHTML = `<div class="lch-empty">${all.length ? T('ما فيه لعبة بهالاسم.', 'No game by that name.') : T('ما لقينا ألعاب بجهازك. اضغط «أضف مجلد ألعاب» أو «أضف لعبة».', "We didn't find games on your PC. Press “Add a game folder” or “Add a game”.")}</div>`;
     return;
   }
   grid.innerHTML = list.map((g) => `<article class="lch-card${g.hidden ? ' hidden-game' : ''}" data-id="${esc(g.id)}">
@@ -3257,9 +3266,16 @@ function launcherInit() {
     if (Array.isArray(l)) { S.lch.list = l; renderLauncher(); toast(T('انضافت اللعبة للمكتبة، ووضع اللعب بيشتغل معاها.', 'The game was added, and game mode will come on with it.'), 'ok'); }
   }).catch(() => {}));
   $('lchRescan').addEventListener('click', () => { call('gbLibRescan').catch(() => {}); toast(T('ندوّر على ألعابك...', 'Looking for your games...')); });
+  $('lchDirAdd').addEventListener('click', () => call('gbLibFolderAdd').then((d) => {
+    if (Array.isArray(d)) { S.lch.dirs = d; renderLchDirs(); toast(T('انضاف المجلد. ندوّر على الألعاب اللي فيه...', 'Folder added. Looking for the games in it...'), 'ok'); }
+  }).catch(() => {}));
   page.addEventListener('click', (e) => {
     let b;
     if ((b = e.target.closest('[data-from]'))) { S.lch.from = b.dataset.from; renderLauncher(); return; }
+    if ((b = e.target.closest('[data-dirdel]'))) {
+      call('gbLibFolderRemove', b.dataset.dirdel).then((d) => { if (Array.isArray(d)) { S.lch.dirs = d; renderLchDirs(); } }).catch(() => {});
+      return;
+    }
     if ((b = e.target.closest('[data-play]'))) { lchPlay(b.dataset.play, b); return; }
     if ((b = e.target.closest('[data-more]'))) { S.lch.menu = S.lch.menu === b.dataset.more ? '' : b.dataset.more; renderLauncher(); const m = page.querySelector('.lch-menu button'); if (m) m.focus(); return; }
     const done = (l) => { S.lch.menu = ''; if (Array.isArray(l)) S.lch.list = l; renderLauncher(); };

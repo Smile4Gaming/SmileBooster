@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"gamebooster/internal/booster"
 )
 
 // note is one line in the notifications centre.
@@ -68,7 +70,13 @@ func (a *App) bindEase(b func(string, any)) {
 		go func() {
 			found := a.libScan()
 			a.markSeen(found) // what the guide shows isn't added again by itself later
-			a.emit("found_games", found)
+			list := make([]booster.FoundGame, 0, len(found))
+			for _, g := range found { // the guide ticks exe names for game mode
+				if g.Exe != "" && !g.NoAuto {
+					list = append(list, g)
+				}
+			}
+			a.emit("found_games", list)
 		}()
 	})
 	b("gbGuideStep", func() int { return int(guideStep.Load()) })

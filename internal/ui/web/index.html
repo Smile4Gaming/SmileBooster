@@ -256,9 +256,11 @@
         <label class="lch-search"><svg><use href="#i-search"/></svg><input type="search" id="lchSearch" placeholder="دوّر على لعبة" aria-label="دوّر على لعبة"></label>
         <div class="seg" id="lchSort" role="group" aria-label="الترتيب"><button data-v="recent" class="on">آخر ما لعبت</button><button data-v="most">الأكثر لعب</button><button data-v="name">أبجدي</button></div>
         <span class="spacer"></span>
+        <button class="btn small ghost" id="lchDirAdd"><svg><use href="#i-folder"/></svg>أضف مجلد ألعاب</button>
         <button class="btn small" id="lchAdd"><svg><use href="#i-plus"/></svg>أضف لعبة</button>
         <button class="btn small ghost" id="lchRescan" title="دوّر على الألعاب مرة ثانية" aria-label="دوّر على الألعاب مرة ثانية"><svg><use href="#i-refresh"/></svg></button>
       </div>
+      <div class="lch-dirs" id="lchDirs"></div>
       <div class="lch-from" id="lchFrom" role="group" aria-label="المتجر"></div>
       <div class="lch-grid" id="lchGrid"></div>
       <label class="lch-showhidden" id="lchHiddenRow" hidden><input type="checkbox" id="lchShowHidden"> <span>اعرض الألعاب المخفية</span> <b id="lchHiddenN">0</b></label>

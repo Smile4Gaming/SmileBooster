@@ -963,6 +963,17 @@ html[dir=ltr] .cl-ver[open] summary::before { transform: rotate(90deg); }
 .lch-search:focus-within { border-color: var(--accent); }
 .lch-search svg { width: 17px; height: 17px; color: var(--faint); flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
 .lch-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; padding: 10px 0; outline: none; }
+.lch-dirs { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-top: 12px; color: var(--muted); font-size: 13px; }
+.lch-dirs:empty { display: none; }
+.lch-dirs-tip { color: var(--faint); }
+.lch-dir { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 8px; padding: 3px 4px 3px 9px; }
+.lch-dir svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lch-dir > svg { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.lch-dir bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 340px; }
+.lch-dir button { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; padding: 0; }
+.lch-dir button svg { width: 12px; height: 12px; }
+.lch-dir button:hover { background: var(--accent-soft); color: var(--text); }
+.lch-dir button:focus-visible { outline: 2px solid var(--accent-hover); }
 .lch-from { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 4px; }
 .lch-from button { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 5px 13px; font: inherit; font-size: 13px; cursor: pointer; }
 .lch-from button b { font-weight: 600; color: var(--faint); margin-inline-start: 4px; }

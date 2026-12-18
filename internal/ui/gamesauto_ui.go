@@ -27,7 +27,7 @@ func (a *App) markSeen(found []booster.FoundGame) {
 			seen[g] = true
 		}
 		for _, g := range found {
-			if g.Exe != "" && !seen[g.Exe] {
+			if g.Exe != "" && !g.NoAuto && !seen[g.Exe] {
 				seen[g.Exe] = true
 				s.GamesSeen = append(s.GamesSeen, g.Exe)
 			}
@@ -46,7 +46,7 @@ func newGames(found []booster.FoundGame, games, seen []string) []booster.FoundGa
 	}
 	var out []booster.FoundGame
 	for _, g := range found {
-		if g.Exe != "" && !skip[g.Exe] {
+		if g.Exe != "" && !g.NoAuto && !skip[g.Exe] {
 			skip[g.Exe] = true
 			out = append(out, g)
 		}
@@ -72,6 +72,7 @@ func gamesMessage(added []booster.FoundGame) string {
 // addFound adds the new games of a look-over to "My games" (when that is on,
 // and the first-run guide is done: it asks about the games itself).
 func (a *App) addFound(found []booster.FoundGame) {
+	a.dropWrongGames()
 	s := a.store.Get()
 	if !s.AutoAddGames || s.Setup == 0 {
 		return
@@ -91,6 +92,30 @@ func (a *App) addFound(found []booster.FoundGame) {
 	a.emit("toast", map[string]string{"text": msg, "kind": "ok"})
 	if !a.visible.Load() {
 		a.wv.Dispatch(func() { a.tray.Notify(i18n.T("ألعاب جديدة 🎮"), msg) })
+	}
+}
+
+// dropWrongGames takes off "My games" the files an older look-over added by
+// mistake (helpers such as node.exe or a crash handler, which aren't games).
+// Only files the look-over added itself: the user's own picks stay.
+func (a *App) dropWrongGames() {
+	s := a.store.Get()
+	seen := map[string]bool{}
+	for _, g := range s.GamesSeen {
+		seen[g] = true
+	}
+	var wrong []string
+	for _, g := range s.Games {
+		if seen[g] && !booster.LooksLikeGameExe(g) {
+			wrong = append(wrong, g)
+		}
+	}
+	for _, g := range wrong {
+		a.store.SetName("games", g, false)
+		config.Logf(i18n.T("شلنا من «ألعابي» ملف مو لعبة انضاف بالغلط: %s"), g)
+	}
+	if len(wrong) > 0 {
+		a.emit("settings", a.store.Get())
 	}
 }
 

@@ -11,9 +11,10 @@ import (
 )
 
 // FindInstalledGames looks for installed games: Steam and Epic libraries,
-// GOG, Xbox, and programs installed in the usual game folders (Riot,
-// Battlestate, Ubisoft, EA, Rockstar...). It only reads.
-func FindInstalledGames() []FoundGame {
+// GOG, Xbox, Ubisoft, Battle.net, Minecraft, programs installed in the usual
+// game folders (Riot, Battlestate, EA, Rockstar...) and the folders the user
+// keeps games in. It only reads.
+func FindInstalledGames(folders []string) []FoundGame {
 	var out []FoundGame
 	out = append(out, steamGames()...)
 	out = append(out, epicGames()...)
@@ -21,7 +22,30 @@ func FindInstalledGames() []FoundGame {
 	out = append(out, xboxGames()...)
 	out = append(out, ubisoftGames()...)
 	out = append(out, uninstallGames()...)
+	out = append(out, minecraftGame()...)
+	out = append(out, FolderGames(folders)...)
 	return tidyFound(out)
+}
+
+// onDrives finds a program in Program Files (x86) or Program Files on any drive.
+func onDrives(rel string) string {
+	for d := 'C'; d <= 'Z'; d++ {
+		for _, pf := range []string{`:\Program Files (x86)\`, `:\Program Files\`} {
+			if p := string(d) + pf + rel; fileExists(p) {
+				return p
+			}
+		}
+	}
+	return ""
+}
+
+// minecraftGame: Minecraft (Java) starts from its launcher; the game itself
+// runs in the launcher's Java, which game mode knows by its folder.
+func minecraftGame() []FoundGame {
+	if p := onDrives(`Minecraft Launcher\MinecraftLauncher.exe`); p != "" {
+		return []FoundGame{{Name: "Minecraft", Path: p, From: "Mojang", NoAuto: true}}
+	}
+	return nil
 }
 
 func regString(root registry.Key, path, name string) string {
@@ -184,10 +208,13 @@ func fileExists(p string) bool {
 }
 
 // uninstallGames: installed programs whose folder is a known game library
-// (Riot Games, Battlestate Games, Ubisoft, EA, Rockstar...).
+// (Riot Games, Battlestate Games, Ubisoft, EA, Rockstar...), and Blizzard and
+// Activision games installed with Battle.net (wherever they are).
 func uninstallGames() []FoundGame {
 	var out []FoundGame
 	bsgLauncher := "" // Escape from Tarkov starts through its own launcher
+	bnet := ""        // Battle.net.exe, which starts the Blizzard games
+	bnetCode := map[int]string{}
 	for _, base := range []struct {
 		root registry.Key
 		path string
@@ -205,10 +232,21 @@ func uninstallGames() []FoundGame {
 		for _, id := range ids {
 			p := base.path + `\` + id
 			loc := regString(base.root, p, "InstallLocation")
-			if loc == "" || !InLibrary(loc+`\`) || strings.Contains(strings.ToLower(loc), `\steamapps\`) {
+			if loc == "" || strings.Contains(strings.ToLower(loc), `\steamapps\`) {
 				continue // Steam games are found above
 			}
+			uninstall := regString(base.root, p, "UninstallString")
+			blizzard, uid, code := battleNetGame(uninstall)
+			if !InLibrary(loc+`\`) && !blizzard {
+				continue
+			}
 			name := regString(base.root, p, "DisplayName")
+			if blizzard && uid == "battle.net" {
+				if l := filepath.Join(loc, "Battle.net.exe"); fileExists(l) {
+					bnet = l
+				}
+				continue
+			}
 			if l := filepath.Join(loc, "BsgLauncher.exe"); fileExists(l) {
 				bsgLauncher = l
 				continue
@@ -216,16 +254,28 @@ func uninstallGames() []FoundGame {
 			if notAGame(name) {
 				continue
 			}
-			if exe := pickGameExe(loc); exe != "" {
+			if exe := pickGameExe(loc, name); exe != "" {
 				g := FoundGame{Name: name, Path: exe, From: regString(base.root, p, "Publisher")}
-				g.Launch = riotLaunch(regString(base.root, p, "UninstallString"))
+				g.Launch = riotLaunch(uninstall)
+				if blizzard {
+					g.From = "Battle.net"
+					if code != "" {
+						bnetCode[len(out)] = code
+					}
+				}
 				out = append(out, g)
 			}
 		}
 	}
+	if bnet == "" {
+		bnet = onDrives(`Battle.net\Battle.net.exe`)
+	}
 	for i := range out {
 		if bsgLauncher != "" && strings.HasPrefix(strings.ToLower(filepath.Base(out[i].Path)), "escapefromtarkov") {
 			out[i].Launch = `"` + bsgLauncher + `"`
+		}
+		if code := bnetCode[i]; code != "" && bnet != "" {
+			out[i].Launch = `"` + bnet + `" --exec="launch ` + code + `"`
 		}
 	}
 	return out

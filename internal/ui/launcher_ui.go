@@ -23,7 +23,7 @@ import (
 // last look-over is kept in a file, so the page opens at once.
 
 type libGame struct {
-	ID       string `json:"id"` // the game's exe file name, lowercase
+	ID       string `json:"id"` // the game's exe file name, lowercase (~2... when games share one)
 	Name     string `json:"name"`
 	From     string `json:"from"`
 	Path     string `json:"path"`
@@ -63,21 +63,32 @@ func (a *App) libLoad() {
 	}
 }
 
+// libID is a game's name in the library (older look-overs kept no ID).
+func libID(g booster.FoundGame) string {
+	if g.ID != "" {
+		return g.ID
+	}
+	return g.Exe
+}
+
 // libScan looks the PC over for games (and adds the ones added by hand).
 func (a *App) libScan() []booster.FoundGame {
-	found := booster.FindInstalledGames()
+	s := a.store.Get()
+	found := booster.FindInstalledGames(s.GameFolders)
 	have := map[string]bool{}
 	for _, g := range found {
-		have[g.Exe] = true
+		have[strings.ToLower(filepath.Clean(g.Path))] = true
 	}
-	for _, p := range a.store.Get().LibExtra {
-		exe := strings.ToLower(filepath.Base(p))
-		if have[exe] || !fileExists(p) {
+	for _, p := range s.LibExtra {
+		key := strings.ToLower(filepath.Clean(p))
+		if have[key] || !fileExists(p) {
 			continue
 		}
-		have[exe] = true
-		found = append(found, booster.FoundGame{Name: strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)), Exe: exe, Path: p, From: "mine"})
+		have[key] = true
+		exe := strings.ToLower(filepath.Base(p))
+		found = append(found, booster.FoundGame{ID: exe, Name: strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)), Exe: exe, Path: p, From: "mine"})
 	}
+	found = booster.AssignIDs(found)
 	now := time.Now()
 	a.lib.mu.Lock()
 	a.lib.found, a.lib.at = found, now
@@ -119,9 +130,9 @@ func (a *App) libList() []libGame {
 	files := map[string]string{}
 	out := make([]libGame, 0, len(found))
 	for _, g := range found {
-		id := g.Exe
-		lg := libGame{ID: id, Name: g.Name, From: g.From, Path: g.Path, Hidden: hidden[id], Mine: mine[id]}
-		if p, ok := played[id]; ok {
+		id := libID(g)
+		lg := libGame{ID: id, Name: g.Name, From: g.From, Path: g.Path, Hidden: hidden[id], Mine: g.From == "mine" && mine[g.Exe]}
+		if p, ok := played[g.Exe]; ok && g.Exe != "" {
 			lg.Total, lg.Last, lg.Sessions = p.Total, p.Last, p.Sessions
 		}
 		if base != "" {
@@ -133,8 +144,10 @@ func (a *App) libList() []libGame {
 				return base + "lib/" + kind + "/" + url.PathEscape(id)
 			}
 			lg.Cover, lg.Hero, lg.Logo = addr("cover", g.Cover), addr("hero", g.Hero), addr("logo", g.Logo)
-			lg.Icon = base + "lib/icon/" + url.PathEscape(id)
-			files["lib/icon/"+id] = g.Path // made into a picture when asked for
+			if g.Exe != "" {
+				lg.Icon = base + "lib/icon/" + url.PathEscape(id)
+				files["lib/icon/"+id] = g.Path // made into a picture when asked for
+			}
 		}
 		out = append(out, lg)
 	}
@@ -194,7 +207,7 @@ func (a *App) libFind(id string) (booster.FoundGame, bool) {
 	a.lib.mu.Lock()
 	defer a.lib.mu.Unlock()
 	for _, g := range a.lib.found {
-		if g.Exe == id {
+		if libID(g) == id {
 			return g, true
 		}
 	}
@@ -273,13 +286,13 @@ func (a *App) bindLauncher(b func(string, any)) {
 		a.lib.mu.Lock()
 		if _, ok := func() (int, bool) {
 			for i, g := range a.lib.found {
-				if g.Exe == exe {
+				if strings.EqualFold(filepath.Clean(g.Path), filepath.Clean(p)) {
 					return i, true
 				}
 			}
 			return 0, false
 		}(); !ok {
-			a.lib.found = append(a.lib.found, booster.FoundGame{Name: strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)), Exe: exe, Path: p, From: "mine"})
+			a.lib.found = booster.AssignIDs(append(a.lib.found, booster.FoundGame{ID: exe, Name: strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)), Exe: exe, Path: p, From: "mine"}))
 		}
 		a.lib.mu.Unlock()
 		a.emit("settings", a.store.Get())
@@ -298,7 +311,7 @@ func (a *App) bindLauncher(b func(string, any)) {
 		a.lib.mu.Lock()
 		list := a.lib.found[:0]
 		for _, g := range a.lib.found {
-			if !(g.Exe == id && g.From == "mine") {
+			if !(libID(g) == id && g.From == "mine") {
 				list = append(list, g)
 			}
 		}
@@ -310,5 +323,38 @@ func (a *App) bindLauncher(b func(string, any)) {
 		if g, ok := a.libFind(id); ok {
 			w32.ShellExecuteW.Call(0, w32.StrPtr("open"), w32.StrPtr("explorer.exe"), w32.StrPtr(`/select,"`+g.Path+`"`), 0, w32.SW_SHOWNORMAL)
 		}
+	})
+	// the folders the user keeps games in ("My game folders")
+	b("gbLibFolders", func() []string { return a.store.Get().GameFolders })
+	b("gbLibFolderAdd", func() []string {
+		p, ok := winsys.PickFolder(i18n.T("اختار المجلد اللي فيه ألعابك"), "")
+		if !ok || p == "" {
+			return nil
+		}
+		p = filepath.Clean(p)
+		a.store.Update(func(s *config.Settings) {
+			for _, d := range s.GameFolders {
+				if strings.EqualFold(d, p) {
+					return
+				}
+			}
+			s.GameFolders = append(s.GameFolders, p)
+		})
+		config.Logf(i18n.T("انضاف مجلد ألعاب: %s"), p)
+		a.libRefresh()
+		return a.store.Get().GameFolders
+	})
+	b("gbLibFolderRemove", func(p string) []string {
+		a.store.Update(func(s *config.Settings) {
+			list := s.GameFolders[:0]
+			for _, d := range s.GameFolders {
+				if !strings.EqualFold(d, p) {
+					list = append(list, d)
+				}
+			}
+			s.GameFolders = list
+		})
+		a.libRefresh()
+		return a.store.Get().GameFolders
 	})
 }
