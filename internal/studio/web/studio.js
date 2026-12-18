@@ -2565,12 +2565,20 @@ function studioHelp() {
 }
 
 /* ------------------------------------------------------------ keys and start */
+// the key pressed, whatever the keyboard's language: with the Arabic keyboard
+// the S key gives "س", so shortcuts go by the key itself (e.code)
+function keyOf(e) {
+  const c = e.code || '';
+  if (/^Key[A-Z]$/.test(c)) return c.slice(3).toLowerCase();
+  if (/^Digit[0-9]$/.test(c)) return c.slice(5);
+  return { BracketLeft: '[', BracketRight: ']', Equal: '=', Minus: '-', NumpadAdd: '+', NumpadSubtract: '-' }[c] || (e.key || '').toLowerCase();
+}
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range';
   if (!$('popMenu').hidden && menuKey(e)) return;
   if (e.key === 'Escape') { if ($('modal').classList.contains('on') && !S.exp.running) closeModal(false); else if (!typing) select(null); return; }
   if (typing || $('modal').classList.contains('on')) return;
-  const k = e.key.toLowerCase();
+  const k = keyOf(e);
   if (e.key === 'F1' && !S.trim) { e.preventDefault(); keysAll(); return; }
   if (e.ctrlKey && k === 'z') { e.preventDefault(); undo(); return; }
   if (e.ctrlKey && (k === 'y' || (e.shiftKey && k === 'z'))) { e.preventDefault(); redo(); return; }
@@ -2594,10 +2602,10 @@ document.addEventListener('keydown', (e) => {
   else if (!S.trim && k === 'o') markAt('out');
   else if (!S.trim && k === 'x') clearRange();
   else if (!S.trim && k === 'm') toggleMarker();
-  else if (!S.trim && e.key === '[') jumpMarker(-1);
-  else if (!S.trim && e.key === ']') jumpMarker(1);
-  else if (!S.trim && (e.key === '+' || e.key === '=')) tlZoom(1);
-  else if (!S.trim && (e.key === '-' || e.key === '_')) tlZoom(-1);
+  else if (!S.trim && k === '[') jumpMarker(-1);
+  else if (!S.trim && k === ']') jumpMarker(1);
+  else if (!S.trim && (k === '+' || k === '=')) tlZoom(1);
+  else if (!S.trim && (k === '-' || k === '_')) tlZoom(-1);
   else if (k === 'k') { if (S.playing) pause(); }
   else if (k === 'j') seek(S.t - 5);
   else if (k === 'l') seek(S.t + 5);

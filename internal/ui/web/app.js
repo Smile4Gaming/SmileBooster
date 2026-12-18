@@ -3079,7 +3079,7 @@ function findInit() {
   box.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== box) list.hidden = true; }, 200));
   box.addEventListener('focus', () => { if (box.value) findRun(); });
   // Ctrl+F searches the program
-  window.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); box.focus(); box.select(); } });
+  window.addEventListener('keydown', (e) => { if (e.ctrlKey && keyOf(e) === 'f') { e.preventDefault(); box.focus(); box.select(); } });
 }
 
 /* notifications centre: every message the program showed this session */
@@ -3405,9 +3405,17 @@ function easeInit() {
 }
 
 /* ------------------------------------------------------------ start */
+// the key pressed, whatever the keyboard's language: with the Arabic keyboard
+// the S key gives "س", so shortcuts go by the key itself (e.code)
+function keyOf(e) {
+  const c = e.code || '';
+  if (/^Key[A-Z]$/.test(c)) return c.slice(3).toLowerCase();
+  if (/^Digit[0-9]$/.test(c)) return c.slice(5);
+  return { BracketLeft: '[', BracketRight: ']', Equal: '=', Minus: '-', NumpadAdd: '+', NumpadSubtract: '-' }[c] || (e.key || '').toLowerCase();
+}
 function blockBrowserKeys() {
   window.addEventListener('keydown', (e) => {
-    const k = e.key.toLowerCase();
+    const k = keyOf(e);
     if (e.key === 'F5' || e.key === 'F12' || (e.ctrlKey && ['r', 'p', 'f', 'u', 'j', 'g', 's'].includes(k)) || (e.ctrlKey && e.shiftKey && k === 'i')) e.preventDefault();
   });
   window.addEventListener('contextmenu', (e) => { if (!e.target.closest('.log')) e.preventDefault(); });
