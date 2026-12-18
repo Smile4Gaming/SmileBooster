@@ -75,6 +75,7 @@ type app struct {
 	cancel   context.CancelFunc
 	busy     atomic.Bool
 	frameMu  sync.Mutex
+	fxMu     sync.Mutex
 	quit     atomic.Bool
 }
 
@@ -362,6 +363,34 @@ func (a *app) wave(stream int) string {
 		out = append(out, byte(math.Min(255, math.Sqrt(peak)*255)))
 	}
 	return base64.StdEncoding.EncodeToString(out)
+}
+
+// fxPreview makes two 10-second pieces of a sound from the same moment,
+// without and with its filters, for "Hear before and after". file "" is the
+// clip itself (stream picks its sound track); otherwise a placed sound.
+func (a *app) fxPreview(file string, stream int, at float64, fx AudioFx) map[string]any {
+	a.fxMu.Lock()
+	defer a.fxMu.Unlock()
+	if file == "" {
+		file = a.info.File
+	}
+	if !fileOK(file) || stream < 0 {
+		return map[string]any{"ok": false}
+	}
+	chain := FxChain(fx.normalize())
+	if chain == "" {
+		chain = "anull"
+	}
+	before, after := filepath.Join(a.cache, "fx-before.wav"), filepath.Join(a.cache, "fx-after.wav")
+	graph := fmt.Sprintf("[0:a:%d]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[b][a0];[a0]%s[a]", stream, chain)
+	_, err := a.ffmpeg(context.Background(), []string{"-hide_banner", "-loglevel", "error", "-y",
+		"-ss", f3(math.Max(at, 0)), "-t", "10", "-i", file, "-filter_complex", graph,
+		"-map", "[b]", "-t", "10", before, "-map", "[a]", "-t", "10", after}, 0, nil)
+	if err != nil || !fileOK(before) || !fileOK(after) {
+		return map[string]any{"ok": false}
+	}
+	v := fmt.Sprintf("?v=%d", time.Now().UnixNano())
+	return map[string]any{"ok": true, "before": a.srv.Add("fx-before", before) + v, "after": a.srv.Add("fx-after", after) + v}
 }
 
 // frame is a full-size picture of the clip at t (for the cover maker).
@@ -1080,6 +1109,9 @@ func (a *app) bind() {
 			s["url"] = a.urlFor(s["file"].(string))
 		}
 		return list
+	})
+	b("stFxPreview", func(file string, stream int, at float64, fx AudioFx) {
+		go func() { a.emit("st_fxprev", a.fxPreview(file, stream, at, fx)) }()
 	})
 	b("stWhisperGet", func(gpu bool) { go a.whisperDownload(gpu) })
 	b("stWhisperCancel", func() { whisperCancel() })

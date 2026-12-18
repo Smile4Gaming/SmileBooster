@@ -45,8 +45,9 @@ type Project struct {
 
 // Bus is one mixer channel for a kind of placed sound.
 type Bus struct {
-	Volume int  `json:"volume"` // % 0..200
-	Mute   bool `json:"mute"`
+	Volume int      `json:"volume"` // % 0..200
+	Mute   bool     `json:"mute"`
+	Fx     *AudioFx `json:"fx,omitempty"` // sound filters on the whole channel
 }
 
 // Gain is the channel's volume as a factor (0 when muted).
@@ -86,11 +87,12 @@ type Transition struct {
 
 // Track is one recorded sound source.
 type Track struct {
-	Stream int    `json:"stream"` // audio stream number in the file
-	Title  string `json:"title"`
-	Kind   string `json:"kind"`   // mic | game | voice | other
-	Volume int    `json:"volume"` // % 0..200
-	Mute   bool   `json:"mute"`
+	Stream int      `json:"stream"` // audio stream number in the file
+	Title  string   `json:"title"`
+	Kind   string   `json:"kind"`   // mic | game | voice | other
+	Volume int      `json:"volume"` // % 0..200
+	Mute   bool     `json:"mute"`
+	Fx     *AudioFx `json:"fx,omitempty"` // sound filters
 }
 
 // Overlay is text, a sticker, an emoji or a picture on top of the video. The
@@ -264,6 +266,14 @@ func clamp(v, lo, hi float64) float64 { return math.Min(math.Max(v, lo), hi) }
 func (p *Project) Normalize() {
 	if p.FPS <= 0 {
 		p.FPS = 60
+	}
+	for k := range p.Tracks {
+		p.Tracks[k].Fx = p.Tracks[k].Fx.normalize()
+	}
+	for _, b := range []*Bus{p.Music, p.SFX} {
+		if b != nil {
+			b.Fx = b.Fx.normalize()
+		}
 	}
 	var segs []Segment
 	for _, s := range p.Segments {

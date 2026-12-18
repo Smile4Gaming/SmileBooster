@@ -1637,6 +1637,7 @@ function openFullStudio() {
 window.stEvent = (name, d) => {
   d = d || {};
   switch (name) {
+    case 'st_fxprev': fxPrevReady(d); break;
     case 'st_media':
       if (d.kind === 'audio') { S.media.audio[d.track] = d.url; if (S.playing) syncMedia(true); }
       if (d.kind === 'strip') { S.media.strip = d.url; S.media.stripCount = d.count; if (S.trim) renderTrim(); else renderTimeline(); }
@@ -1683,6 +1684,141 @@ window.stEvent = (name, d) => {
   }
 };
 
+/* ------------------------------------------------------------ sound filters: per mixer channel, added when saving */
+const FX_PRESETS = [
+  { id: 'none', name: () => T('بدون فلاتر', 'No filters'), fx: {} },
+  { id: 'clear', name: () => T('صوت مايك واضح', 'Clear mic'), fx: { highpass: 80, gate: 25, denoise: 35, comp: 45, deess: 30, treble: 2, limit: true } },
+  { id: 'podcast', name: () => T('بودكاست', 'Podcast'), fx: { highpass: 90, gate: 35, denoise: 45, comp: 70, bass: 2, mid: 1, deess: 40, gain: 2, limit: true } },
+  { id: 'noisy', name: () => T('غرفة فيها ضجة', 'Noisy room'), fx: { highpass: 100, gate: 50, denoise: 80, comp: 40, limit: true } },
+  { id: 'game', name: () => T('صوت اللعبة', 'Game sound'), fx: { comp: 35, bass: 2, limit: true } },
+  { id: 'radio', name: () => T('راديو', 'Radio'), fx: { highpass: 350, mid: 6, treble: -10, comp: 80, gain: 2, limit: true } },
+  { id: 'deep', name: () => T('صوت عميق', 'Deep voice'), fx: { pitch: -3, bass: 4, comp: 40, limit: true } },
+  { id: 'chipmunk', name: () => T('صوت سنجاب', 'Chipmunk'), fx: { pitch: 7, limit: true } },
+  { id: 'hall', name: () => T('قاعة كبيرة', 'Big hall'), fx: { echo: 60 } },
+];
+const FX_ROWS = [
+  { k: 'gain', min: -20, max: 20, step: 0.5, unit: 'dB', name: () => T('علو الصوت', 'Loudness'), help: () => T('يرفع أو يوطّي القناة كلها.', 'Makes the whole channel louder or quieter.') },
+  { k: 'highpass', min: 0, max: 400, step: 10, unit: 'Hz', name: () => T('قص الأصوات الثقيلة', 'Cut low rumble'), help: () => T('يشيل الهمهمة والزنّة وضربات المايك. 80 مناسب للصوت.', 'Takes out hum, rumble and mic bumps. 80 suits a voice.') },
+  { k: 'gate', min: 0, max: 100, step: 1, unit: '%', name: () => T('بوابة الضوضاء', 'Noise gate'), help: () => T('تسكّت الخلفية لما ما تتكلم.', 'Silences the background while you are not talking.') },
+  { k: 'denoise', min: 0, max: 100, step: 1, unit: '%', name: () => T('إزالة الضوضاء', 'Noise removal'), help: () => T('يشيل الصوت الثابت مثل المروحة والمكيف.', 'Takes out steady noise like a fan or the AC.') },
+  { k: 'comp', min: 0, max: 100, step: 1, unit: '%', name: () => T('الضاغط', 'Compressor'), help: () => T('يقرّب الصوت العالي من الواطي، فيصير الكلام مسموع وثابت.', 'Brings loud and quiet closer, so speech is clear and even.') },
+  { k: 'bass', min: -12, max: 12, step: 0.5, unit: 'dB', eq: true, name: () => T('الثقيل', 'Bass'), help: () => '' },
+  { k: 'mid', min: -12, max: 12, step: 0.5, unit: 'dB', eq: true, name: () => T('الوسط', 'Mids'), help: () => '' },
+  { k: 'treble', min: -12, max: 12, step: 0.5, unit: 'dB', eq: true, name: () => T('الحاد', 'Treble'), help: () => '' },
+  { k: 'deess', min: 0, max: 100, step: 1, unit: '%', name: () => T('تخفيف السين والصفير', 'Soften “s” sounds'), help: () => T('يخفف الصوت الحاد لحرف السين والشين.', 'Softens the sharp hiss of “s” and “sh”.') },
+  { k: 'echo', min: 0, max: 100, step: 1, unit: '%', name: () => T('الصدى', 'Echo'), help: () => T('قليل يعطي إحساس غرفة، وكثير يصير صدى واضح.', 'A little feels like a room, a lot is a clear echo.') },
+  { k: 'pitch', min: -12, max: 12, step: 1, unit: '', name: () => T('طبقة الصوت', 'Pitch'), help: () => T('أقل من صفر أثقل، وأكثر من صفر أحد.', 'Below zero is deeper, above zero is higher.') },
+];
+function fxActive(fx) { return !!fx && !fx.off && (FX_ROWS.some((r) => +fx[r.k]) || !!fx.limit); }
+// only the settings that are on are kept
+function fxClean(fx) {
+  const o = {};
+  FX_ROWS.forEach((r) => { const v = +fx[r.k] || 0; if (v && !(r.k === 'highpass' && v < 40)) o[r.k] = v; });
+  if (fx.limit) o.limit = true;
+  if (!Object.keys(o).length) return null;
+  if (fx.preset) o.preset = fx.preset;
+  if (fx.off) o.off = true;
+  return o;
+}
+function fxVal(r, v) {
+  if (r.k === 'highpass') return v < 40 ? T('مطفي', 'Off') : v + ' Hz';
+  if (r.k === 'pitch') return (v > 0 ? '+' : '') + v;
+  if (r.unit === 'dB') return (v > 0 ? '+' : '') + v + ' dB';
+  return v ? v + '%' : T('مطفي', 'Off');
+}
+// what "Hear before and after" plays for a channel: its sound at the play head
+function fxSource(c) {
+  if (!c.bus) { const k = +c.id.slice(1); return { file: '', stream: S.P.tracks[k].stream, at: locate(S.t).src }; }
+  const list = S.P.audio.filter((a) => (c.id === 'music') === (a.kind === 'music'));
+  if (!list.length) return null;
+  const a = list.find((a) => S.t >= a.start && S.t < a.start + a.len) || list[0];
+  return { file: a.file, stream: 0, at: a.in + clamp(S.t - a.start, 0, Math.max(0, a.len - 1)) };
+}
+function fxBody() {
+  const E = S.fx.edit;
+  const row = (r) => { const v = +E[r.k] || 0; return `<div class="fx-row"><div class="fx-lab"><b>${esc(r.name())}</b>${r.help() ? `<small>${esc(r.help())}</small>` : ''}</div>
+    <input type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" data-fxk="${r.k}" aria-label="${esc(r.name())}"><output data-fxo="${r.k}" translate="no">${esc(fxVal(r, v))}</output></div>`; };
+  return `<div class="fx-presets" role="group" aria-label="${T('قوالب جاهزة', 'Ready-made')}">${FX_PRESETS.map((p) => `<button class="${(E.preset || 'none') === p.id ? 'on' : ''}" data-fxp="${p.id}">${esc(p.name())}</button>`).join('')}</div>
+  <div class="fx-grid">
+    ${FX_ROWS.filter((r) => !r.eq).slice(0, 5).map(row).join('')}
+    <div class="fx-eq"><div class="fx-sub">${T('معادل الصوت', 'Equalizer')}</div>${FX_ROWS.filter((r) => r.eq).map(row).join('')}</div>
+    ${FX_ROWS.filter((r) => !r.eq).slice(5).map(row).join('')}
+    <label class="fx-check"><input type="checkbox" data-fxlimit ${E.limit ? 'checked' : ''}> <span><b>${T('الليمتر', 'Limiter')}</b><small>${T('يمنع التشويش لما يعلى الصوت فجأة (مثل الصراخ).', 'Stops distortion when the sound suddenly gets loud (like shouting).')}</small></span></label>
+  </div>
+  <div class="fx-foot">
+    <button class="btn small primary" data-fxprev ${S.fx.src ? '' : 'disabled'}>${T('اسمع قبل وبعد', 'Hear before and after')}</button>
+    <span class="fx-state" id="fxState" aria-live="polite">${S.fx.src ? T('يشغّل 10 ثواني من مكان المؤشر بدون الفلاتر، وبعدها نفسها بالفلاتر.', 'Plays 10 seconds from the play head without the filters, then the same with them.') : T('ما فيه أصوات بهالقناة للحين.', 'There are no sounds on this channel yet.')}</span>
+    <label class="fx-off"><input type="checkbox" data-fxoff ${E.off ? 'checked' : ''}> ${T('اطفها مؤقتاً', 'Turn off for now')}</label>
+  </div>
+  <p class="fx-note">${T('الفلاتر تنضاف على الفيديو وقت الحفظ. المعاينة العادية تشغّل الصوت بدونها.', 'The filters are added to the video when you save it. The normal preview plays the sound without them.')}</p>`;
+}
+function fxOpen(c) {
+  if (S.playing) pause();
+  S.fx = { c, edit: Object.assign({}, c.get().fx || {}), src: fxSource(c), audio: null, wait: false };
+  modal(T('فلاتر الصوت: ', 'Sound filters: ') + c.name, fxBody(), T('تمام', 'OK'), { wide: true }).then((ok) => {
+    fxStop();
+    const f = S.fx; S.fx = null;
+    if (ok && f) commit(() => { f.c.get().fx = fxClean(f.edit); });
+  });
+  const body = $('mBody');
+  body.oninput = (e) => {
+    const k = e.target.dataset.fxk; if (!k || !S.fx) return;
+    const r = FX_ROWS.find((x) => x.k === k), v = +e.target.value;
+    S.fx.edit[k] = v; delete S.fx.edit.preset;
+    body.querySelector(`[data-fxo="${k}"]`).textContent = fxVal(r, v);
+    body.querySelectorAll('[data-fxp]').forEach((b) => b.classList.remove('on'));
+  };
+  body.onchange = (e) => {
+    if (!S.fx) return;
+    if (e.target.matches('[data-fxlimit]')) { S.fx.edit.limit = e.target.checked; delete S.fx.edit.preset; body.querySelectorAll('[data-fxp]').forEach((b) => b.classList.remove('on')); }
+    if (e.target.matches('[data-fxoff]')) S.fx.edit.off = e.target.checked;
+  };
+  body.onclick = (e) => {
+    if (!S.fx) return;
+    let b;
+    if ((b = e.target.closest('[data-fxp]'))) {
+      const p = FX_PRESETS.find((x) => x.id === b.dataset.fxp);
+      S.fx.edit = Object.assign({ preset: p.id }, p.fx);
+      body.innerHTML = fxBody();
+      const pb = body.querySelector(`[data-fxp="${p.id}"]`); if (pb) pb.focus();
+      return;
+    }
+    if (e.target.closest('[data-fxprev]')) { if (S.fx.audio || S.fx.wait) fxStop(); else fxPreview(); }
+  };
+}
+function fxSay(t) { const el = $('fxState'); if (el) el.textContent = t; }
+function fxBtn(t) { const b = document.querySelector('#mBody [data-fxprev]'); if (b) b.textContent = t; }
+function fxPreview() {
+  const f = S.fx; if (!f || !f.src) return;
+  f.wait = true;
+  fxBtn(T('وقّف', 'Stop'));
+  fxSay(T('نجهّز المقطع...', 'Getting it ready...'));
+  const fx = fxClean(f.edit) || {}; delete fx.off;
+  call('stFxPreview', f.src.file, f.src.stream, f.src.at, fx).catch(() => { f.wait = false; fxSay(T('ما قدرنا نجهّز المقطع.', "Couldn't get it ready.")); });
+}
+function fxPrevReady(d) {
+  const f = S.fx; if (!f || !f.wait) return;
+  f.wait = false;
+  if (!d.ok) { fxBtn(T('اسمع قبل وبعد', 'Hear before and after')); fxSay(T('ما قدرنا نجهّز المقطع.', "Couldn't get it ready.")); return; }
+  const play = (url, label, next) => {
+    const el = new Audio(url); f.audio = el;
+    fxSay(label);
+    el.onended = next; el.onerror = next;
+    el.play().catch(next);
+  };
+  play(d.before, T('تسمع الحين: قبل الفلاتر', 'Now playing: before the filters'), () => {
+    if (S.fx !== f || !f.audio) return;
+    play(d.after, T('تسمع الحين: بعد الفلاتر', 'Now playing: after the filters'), () => { if (S.fx === f) fxStop(T('خلص. غيّر الإعدادات واسمع مرة ثانية إذا تبي.', 'Done. Change the settings and listen again if you like.')); });
+  });
+}
+function fxStop(msg) {
+  const f = S.fx; if (!f) return;
+  f.wait = false;
+  if (f.audio) { const a = f.audio; f.audio = null; a.onended = a.onerror = null; a.pause(); }
+  fxBtn(T('اسمع قبل وبعد', 'Hear before and after'));
+  if (msg) fxSay(msg);
+}
+
 /* ------------------------------------------------------------ mixer: every sound in one fixed place */
 // the music and effects channels hold every clip of that kind together
 function busOf(a) { return (a.kind === 'music' ? S.P.music : S.P.sfx) || { volume: 100, mute: false }; }
@@ -1700,6 +1836,7 @@ function renderMixer() {
     <label class="mx-val" title="${T('اكتب الصوت (من 0 إلى 200)', 'Type the volume (0 to 200)')}"><input type="number" min="0" max="200" step="1" value="${c.vol}" aria-label="${esc(c.name)}" translate="no">%</label>
     <div class="mx-body"><div class="mx-meter"><i></i></div><input class="mx-fader" type="range" min="0" max="200" step="5" value="${c.vol}" aria-label="${esc(c.name)}" title="${esc(c.name)}: ${c.vol}%"></div>
     <div class="mx-btns"><button class="m${c.mute ? ' on' : ''}" data-mx="m" title="${T('اكتم', 'Mute')} (M)">M</button><button class="s${S.solo.has(c.id) ? ' on' : ''}" data-mx="s" title="${T('اسمعه لحاله (بالمعاينة بس)', 'Hear it alone (preview only)')}">S</button></div>
+    <button class="mx-fx${fxActive(c.get().fx) ? ' on' : ''}" data-mx="fx" title="${esc(T('فلاتر الصوت: ', 'Sound filters: ') + c.name)}">${T('فلاتر', 'FX')}</button>
     <div class="mx-name" title="${esc(c.name)}">${esc(c.name)}</div></div>`).join('');
   mixFit();
 }
@@ -1743,6 +1880,7 @@ function mixInit() {
   box.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mx]'); if (!b) return;
     const c = chan(b);
+    if (b.dataset.mx === 'fx') { fxOpen(c); return; }
     if (b.dataset.mx === 'm') commit(() => { c.get().mute = !c.get().mute; });
     else { if (S.solo.has(c.id)) S.solo.delete(c.id); else S.solo.add(c.id); renderMixer(); syncMedia(S.playing); }
   });
@@ -2283,6 +2421,7 @@ function studioHelp() {
     <li>${T('<b>ملفات المشروع</b>: أضف صورك وأصواتك (Ctrl+I أو اسحبها من جهازك)، بعدين اسحبها للخط الزمني.', '<b>Project files</b>: add your pictures and sounds (Ctrl+I or drag them from your PC), then drag them to the timeline.')}</li>
     <li>${T('<b>الزر اليمين على الخط الزمني</b> يضيف تراك صوت (Ctrl+Q)، ويلصق ويقص ويحط علامة بنفس المكان.', '<b>Right-click on the timeline</b> to add an audio track (Ctrl+Q), and to paste, split or add a marker right there.')}</li>
     <li>${T('<b>المكسر</b> تحت على الجنب: اسحب الشريط أو اكتب الرقم اللي فوقه عشان تغيّر الصوت.', '<b>The mixer</b> at the bottom side: drag a fader or type the number above it to change the volume.')}</li>
+    <li>${T('<b>فلاتر الصوت</b>: زر «فلاتر» تحت كل قناة بالمكسر. فيها قوالب جاهزة مثل «صوت مايك واضح»، وزر «اسمع قبل وبعد».', '<b>Sound filters</b>: the “FX” button under each mixer channel. Ready-made sets like “Clear mic”, and a “Hear before and after” button.')}</li>
   </ol>`, T('تمام', 'OK'), { noCancel: true, wide: true });
 }
 

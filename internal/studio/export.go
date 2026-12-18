@@ -207,6 +207,10 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			g = append(g, chain)
 		}
 		out := joinPieces(&g, p, fmt.Sprintf("t%da", k), "", true)
+		if fx := FxChain(t.Fx); fx != "" { // the track's own filters (before the mic ducks the music); an echo's tail is cut
+			g = append(g, fmt.Sprintf("%s%s,atrim=end=%s[t%dfx]", out, fx, f3(p.OutDuration()), k))
+			out = fmt.Sprintf("[t%dfx]", k)
+		}
 		if k == mic && (p.Duck > 0) && hasMusic(p) {
 			g = append(g, fmt.Sprintf("%sasplit=2[mic%d][micsc]", out, k))
 			out = fmt.Sprintf("[mic%d]", k)
@@ -255,6 +259,10 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		} else {
 			g = append(g, strings.Join(music, "")+fmt.Sprintf("amix=inputs=%d:normalize=0:duration=longest%s", len(music), bus))
 		}
+		if fx := FxChain(p.Music.fx()); fx != "" {
+			g = append(g, bus+fx+",atrim=end="+f3(dur)+"[musicfx]")
+			bus = "[musicfx]"
+		}
 		if micOut != "" {
 			// strong compression keyed by the mic; "mix" sets how far it goes down
 			g = append(g, fmt.Sprintf("%s%ssidechaincompress=threshold=0.02:ratio=20:attack=30:release=450:mix=%s[musicd]",
@@ -262,6 +270,14 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			bus = "[musicd]"
 		}
 		mixIn = append(mixIn, bus)
+	}
+	if fx := FxChain(p.SFX.fx()); fx != "" && len(sfx) > 0 { // the effects channel's filters
+		if len(sfx) == 1 {
+			g = append(g, sfx[0]+fx+",atrim=end="+f3(dur)+"[sfxfx]")
+		} else {
+			g = append(g, strings.Join(sfx, "")+fmt.Sprintf("amix=inputs=%d:normalize=0:duration=longest,%s,atrim=end=%s[sfxfx]", len(sfx), fx, f3(dur)))
+		}
+		sfx = []string{"[sfxfx]"}
 	}
 	mixIn = append(mixIn, sfx...)
 	if len(mixIn) == 1 {
