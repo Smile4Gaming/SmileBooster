@@ -42,6 +42,16 @@ func TestFxChainRuns(t *testing.T) {
 		{Comp: 1}, {Comp: 100}, {Limit: true}, {Bass: -12, Mid: 12, Treble: -12}, {Bass: 12, Mid: -12, Treble: 12},
 		{DeEss: 1}, {DeEss: 100}, {Echo: 1}, {Echo: 100}, {Pitch: -12}, {Pitch: 12}, {Pitch: 1},
 		{HighPass: 400, Denoise: 100, Gate: 100, Bass: 12, Mid: 12, Treble: 12, DeEss: 100, Comp: 100, Pitch: -12, Echo: 100, Gain: 20, Limit: true},
+		{Voice: "demon", Pitch: 3, Comp: 50, Limit: true},
+	}
+	for v := range VoiceFx { // every sound effect
+		cases = append(cases, AudioFx{Voice: v})
+	}
+	if len(VoiceFx) < 25 {
+		t.Fatalf("%d sound effects", len(VoiceFx))
+	}
+	if (&AudioFx{Voice: "nope"}).normalize() != nil || (&AudioFx{Voice: "robot"}).normalize() == nil {
+		t.Fatal("voice name")
 	}
 	for i, fx := range cases {
 		out := filepath.Join(dir, "o.wav")

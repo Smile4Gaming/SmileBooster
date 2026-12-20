@@ -1927,12 +1927,23 @@ const FX_ROWS = [
   { k: 'echo', min: 0, max: 100, step: 1, unit: '%', name: () => T('الصدى', 'Echo'), help: () => T('قليل يعطي إحساس غرفة، وكثير يصير صدى واضح.', 'A little feels like a room, a lot is a clear echo.') },
   { k: 'pitch', min: -12, max: 12, step: 1, unit: '', name: () => T('طبقة الصوت', 'Pitch'), help: () => T('أقل من صفر أثقل، وأكثر من صفر أحد.', 'Below zero is deeper, above zero is higher.') },
 ];
-function fxActive(fx) { return !!fx && !fx.off && (FX_ROWS.some((r) => +fx[r.k]) || !!fx.limit); }
+// ready-made sound effects (made with FFmpeg in the program: see VoiceFx in audiofx.go)
+const FX_VOICES = [
+  [() => T('أجهزة', 'Devices'), [['robot', 'روبوت', 'Robot'], ['phone', 'تلفون', 'Phone'], ['oldphone', 'تلفون قديم', 'Old phone'], ['walkie', 'لاسلكي', 'Walkie-talkie'], ['megaphone', 'مكبر صوت', 'Megaphone'], ['pa', 'إعلان مطار', 'Airport call'], ['helmet', 'خوذة وقناع', 'Helmet']]],
+  [() => T('أماكن', 'Places'), [['underwater', 'تحت الماء', 'Underwater'], ['cave', 'كهف', 'Cave'], ['stadium', 'ملعب', 'Stadium'], ['hall', 'قاعة كبيرة', 'Big hall'], ['canyon', 'صدى جبال', 'Canyon'], ['distant', 'صوت بعيد', 'Far away']]],
+  [() => T('شخصيات', 'Characters'), [['monster', 'وحش', 'Monster'], ['demon', 'شيطان', 'Demon'], ['giant', 'عملاق', 'Giant'], ['chipmunk', 'سنجاب', 'Chipmunk'], ['alien', 'فضائي', 'Alien'], ['ghost', 'شبح', 'Ghost']]],
+  [() => T('ستايل', 'Style'), [['8bit', '\u200e8-bit', '8-bit'], ['space', 'فضاء', 'Space'], ['wobble', 'صوت يرجف', 'Wobble'], ['choppy', 'صوت يتقطع', 'Choppy'], ['dizzy', 'دوخة', 'Dizzy'], ['distort', 'تشويش', 'Distortion']]],
+];
+const fxVoiceName = (id) => { for (const [, list] of FX_VOICES) for (const [v, ar, en] of list) if (v === id) return T(ar, en); return ''; };
+// the effects list stays open or closed as the user left it
+document.addEventListener('toggle', (e) => { if (S.fx && e.target.classList && e.target.classList.contains('fx-vox')) S.fx.voxOpen = e.target.open; }, true);
+function fxActive(fx) { return !!fx && !fx.off && (FX_ROWS.some((r) => +fx[r.k]) || !!fx.limit || !!fx.voice); }
 // only the settings that are on are kept
 function fxClean(fx) {
   const o = {};
   FX_ROWS.forEach((r) => { const v = +fx[r.k] || 0; if (v && !(r.k === 'highpass' && v < 40)) o[r.k] = v; });
   if (fx.limit) o.limit = true;
+  if (fx.voice) o.voice = fx.voice;
   if (!Object.keys(o).length) return null;
   if (fx.preset) o.preset = fx.preset;
   if (fx.off) o.off = true;
@@ -1957,6 +1968,11 @@ function fxBody() {
   const row = (r) => { const v = +E[r.k] || 0; return `<div class="fx-row"><div class="fx-lab"><b>${esc(r.name())}</b>${r.help() ? `<small>${esc(r.help())}</small>` : ''}</div>
     <input type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" data-fxk="${r.k}" data-unit="${r.unit}" aria-label="${esc(r.name())}"></div>`; };
   return `<div class="fx-presets" role="group" aria-label="${T('قوالب جاهزة', 'Ready-made')}">${FX_PRESETS.map((p) => `<button class="${(E.preset || 'none') === p.id ? 'on' : ''}" data-fxp="${p.id}">${esc(p.name())}</button>`).join('')}</div>
+  <details class="fx-vox"${E.voice || S.fx.voxOpen ? ' open' : ''}>
+    <summary>${T('مؤثرات الصوت', 'Sound effects')} <small>(${FX_VOICES.reduce((n, g) => n + g[1].length, 0)})</small><b><bdi>${E.voice ? esc(fxVoiceName(E.voice)) : T('بدون مؤثر', 'No effect')}</bdi></b></summary>
+    <div class="fx-vox-body">${FX_VOICES.map(([g, list]) => `<div class="fx-vox-grp"><span>${esc(g())}</span><div>${list.map(([id, ar, en]) => `<button data-fxv="${id}" class="${E.voice === id ? 'on' : ''}" aria-pressed="${E.voice === id}"><bdi>${esc(T(ar, en))}</bdi></button>`).join('')}</div></div>`).join('')}
+      <button class="btn small ghost" data-fxv="" ${E.voice ? '' : 'disabled'}>${T('بدون مؤثر', 'No effect')}</button></div>
+  </details>
   <div class="fx-grid">
     ${FX_ROWS.filter((r) => !r.eq).slice(0, 5).map(row).join('')}
     <div class="fx-eq"><div class="fx-sub">${T('معادل الصوت', 'Equalizer')}</div>${FX_ROWS.filter((r) => r.eq).map(row).join('')}</div>
@@ -2012,6 +2028,18 @@ function fxOpen(c) {
       return;
     }
     if ((b = e.target.closest('[data-fxab]'))) { fxAB(b.dataset.fxab); return; }
+    if ((b = e.target.closest('[data-fxv]'))) { // a sound effect (the same one again takes it off)
+      const v = b.dataset.fxv;
+      S.fx.edit.voice = v && S.fx.edit.voice !== v ? v : '';
+      if (!S.fx.edit.voice) delete S.fx.edit.voice;
+      delete S.fx.edit.preset;
+      S.fx.voxOpen = true;
+      if (S.fx.els || S.fx.wait) fxAgain();
+      body.innerHTML = fxBody();
+      const f = body.querySelector(`[data-fxv="${v}"]`); if (f && !f.disabled) f.focus();
+      if (S.fx.src && !S.fx.els && !S.fx.wait && S.fx.edit.voice) fxSay(T('اضغط «اسمع قبل وبعد» عشان تسمع المؤثر.', 'Press “Hear before and after” to hear the effect.'));
+      return;
+    }
     if (e.target.closest('[data-fxclear]')) { // every filter of this channel off
       S.fx.edit = {};
       if (S.fx.els || S.fx.wait) fxAgain();
