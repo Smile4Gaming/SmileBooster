@@ -770,7 +770,7 @@ function renderTimeline() {
       hh = `<div class="tl-head"><span class="nm">${esc(r.name)}</span></div>`;
       (S.P.captions.lines || []).forEach((c, i) => {
         const sel = S.sel && S.sel.kind === 'cap' && S.sel.idx === i ? ' sel' : '';
-        html += `<div class="blk capb${sel}" data-cap="${i}" style="left:${c.from * S.px}px;width:${(c.to - c.from) * S.px}px">${esc(c.text)}</div>`;
+        html += `<div class="blk capb${sel}" data-cap="${i}" style="left:${c.from * S.px}px;width:${(c.to - c.from) * S.px}px">${esc(c.text)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
       });
     } else {
       const mine = S.P.audio.filter((a) => (a.track || 0) === r.tk);
@@ -888,7 +888,7 @@ $('tlScroll').addEventListener('pointerdown', (ev) => {
     return;
   }
   const kind = blk.dataset.ov ? 'ov' : blk.dataset.au ? 'au' : blk.dataset.cap ? 'cap' : '';
-  if (kind === 'cap') { select('cap', null, +blk.dataset.cap); seekIfIdle(t0); return; }
+  if (kind === 'cap') { capDrag(+blk.dataset.cap, edge, t0, before); return; }
   const id = blk.dataset.ov || blk.dataset.au;
   select(kind, id);
   const it = kind === 'ov' ? S.P.overlays.find((o) => o.id === id) : S.P.audio.find((a) => a.id === id);
@@ -922,6 +922,46 @@ $('tlScroll').addEventListener('pointerdown', (ev) => {
   dragLoop(mv, () => finishDrag(before, changed));
 });
 function seekIfIdle(t) { if (!S.playing) seek(t); }
+// capRoom is where a caption line may sit: between the line before it and the line after it.
+function capRoom(i) {
+  const L = S.P.captions.lines;
+  return [i > 0 ? L[i - 1].to : 0, i < L.length - 1 ? L[i + 1].from : outDur()];
+}
+// capDrag moves a caption line on the timeline, or its start or end (edge 'l' / 'r').
+function capDrag(i, edge, t0, before) {
+  select('cap', null, i);
+  const c = (S.P.captions.lines || [])[i];
+  if (!c) return;
+  const [lo, hi] = capRoom(i), a0 = c.from, b0 = c.to, len = b0 - a0;
+  const pts = snapPoints('').concat(...S.P.captions.lines.filter((_, k) => k !== i).map((l) => [l.from, l.to]));
+  let changed = false;
+  const mv = (e) => {
+    const d = tlTime(e) - t0, free = !S.magnet || e.altKey;
+    if (!changed && Math.abs(d * S.px) < 3) return; // a click, not a drag
+    const snap = (t) => (free ? t : snapTo(t, pts));
+    let a = a0, b = b0;
+    if (edge === 'l') a = clamp(snap(a0 + d), lo, b0 - 0.2);
+    else if (edge === 'r') b = clamp(snap(b0 + d), a0 + 0.2, hi);
+    else {
+      let x = a0 + d;
+      if (!free) {
+        const sa = snapTo(x, pts), sb = snapTo(x + len, pts) - len;
+        const da = sa !== x ? Math.abs(sa - x) : Infinity, db = sb !== x ? Math.abs(sb - x) : Infinity;
+        if (da < Infinity || db < Infinity) x = da <= db ? sa : sb;
+      }
+      a = clamp(x, lo, Math.max(lo, hi - len)); b = Math.min(hi, a + len);
+    }
+    c.from = Math.round(a * 100) / 100; c.to = Math.round(b * 100) / 100;
+    changed = true; renderTimeline(); requestDraw();
+  };
+  dragLoop(mv, () => { if (changed) finishDrag(before, true); else seekIfIdle(t0); });
+}
+// parseTime reads "1:02.5", "02.5" or "62.5" as seconds.
+function parseTime(v) {
+  const p = String(v).trim().replace(',', '.').split(':').map(Number);
+  if (!p.length || p.some((x) => !isFinite(x))) return NaN;
+  return p.reduce((acc, x) => acc * 60 + x, 0);
+}
 function dragLoop(mv, done) {
   const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); done(); };
   window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
@@ -1486,7 +1526,7 @@ function inspCaptions() {
   <button class="btn small" id="cRepl" style="margin-top:6px">${T('بدّلها بكل الأسطر', 'Replace in every line')}</button>
   <div class="foot">${T('البرنامج يحفظ التصحيح، وبالمقاطع الجاية يبدّل هالكلمة بروحه.', 'The fix is saved, and in later clips this word is replaced automatically.')}</div>
   <div class="hr"></div>
-  <div style="max-height:46vh;overflow:auto">${lines.map((l, i) => `<div class="list-item" style="flex-direction:column;align-items:stretch${i === cur ? ';border-color:var(--accent)' : ''}"><div class="row"><button class="ibtn" data-cgo="${i}"><svg><use href="#i-play"/></svg></button><span class="dim" translate="no" dir="ltr">${fmt(l.from)} → ${fmt(l.to)}</span><span class="spacer"></span><button class="ibtn" data-cdel="${i}"><svg><use href="#i-x"/></svg></button></div><textarea data-cline="${i}" dir="auto" style="min-height:38px">${esc(l.text)}</textarea></div>`).join('')}</div>`;
+  <div style="max-height:46vh;overflow:auto">${lines.map((l, i) => `<div class="list-item" style="flex-direction:column;align-items:stretch${i === cur ? ';border-color:var(--accent)' : ''}"><div class="row"><button class="ibtn" data-cgo="${i}"><svg><use href="#i-play"/></svg></button><span class="cap-times" dir="ltr" translate="no"><input type="text" class="cap-t" data-ct="${i}" data-end="0" value="${fmt(l.from)}" title="${T('وقت البداية', 'Start time')}"> → <input type="text" class="cap-t" data-ct="${i}" data-end="1" value="${fmt(l.to)}" title="${T('وقت النهاية', 'End time')}"></span><span class="spacer"></span><button class="ibtn" data-cdel="${i}"><svg><use href="#i-x"/></svg></button></div><textarea data-cline="${i}" dir="auto" style="min-height:38px">${esc(l.text)}</textarea></div>`).join('')}</div>`;
 }
 function bindCaptions(box) {
   const q = (id) => box.querySelector('#' + id);
@@ -1510,6 +1550,15 @@ function bindCaptions(box) {
     toast(T(`تبدّلت ${n} مرة ✓ وانحفظ التصحيح للمقاطع الجاية.`, `Replaced ${n} times ✓ The fix is saved for later clips.`));
   };
   box.querySelectorAll('[data-cline]').forEach((ta) => { ta.onchange = () => commit(() => { S.P.captions.lines[+ta.dataset.cline].text = ta.value; }); });
+  box.querySelectorAll('[data-ct]').forEach((inp) => {
+    inp.onchange = () => {
+      const i = +inp.dataset.ct, l = S.P.captions.lines[i], end = inp.dataset.end === '1', t = parseTime(inp.value);
+      if (!l || !isFinite(t)) { if (l) inp.value = fmt(end ? l.to : l.from); return; }
+      const [lo, hi] = capRoom(i);
+      commit(() => { if (end) l.to = Math.round(clamp(t, l.from + 0.2, hi) * 100) / 100; else l.from = Math.round(clamp(t, lo, l.to - 0.2) * 100) / 100; });
+    };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); e.stopPropagation(); };
+  });
   box.querySelectorAll('[data-cgo]').forEach((b) => { b.onclick = () => seek(S.P.captions.lines[+b.dataset.cgo].from + 0.01); });
   box.querySelectorAll('[data-cdel]').forEach((b) => { b.onclick = () => commit(() => S.P.captions.lines.splice(+b.dataset.cdel, 1)); });
 }

@@ -208,6 +208,8 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .blk.mus { background: #12233a; padding: 0 6px; font-size: 11.5px; line-height: 26px; white-space: nowrap; color: #cfe3ff; }
 .blk.sfx { background: #2a1f05; color: #ffe7a6; }
 .blk.capb { background: #20202a; padding: 0 5px; font-size: 11px; line-height: 26px; white-space: nowrap; color: #e9e9ff; }
+.cap-times { display: inline-flex; align-items: center; gap: 4px; color: var(--faint); font-size: 12px; }
+.cap-times .cap-t { width: 70px; padding: 3px 6px; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
 .blk .edge { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
 .blk .edge.l { left: 0; } .blk .edge.r { right: 0; }
 .trans-pin { position: absolute; top: 15px; width: 22px; height: 22px; margin-left: -11px; border-radius: 6px; transform: rotate(45deg); background: #111; border: 1px solid var(--line); cursor: pointer; z-index: 3; }
