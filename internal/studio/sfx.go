@@ -3,6 +3,7 @@ package studio
 import (
 	"bytes"
 	"encoding/binary"
+	"hash/fnv"
 	"math"
 	"math/rand"
 	"os"
@@ -308,16 +309,27 @@ func MakeSFX(dir string) ([]map[string]any, error) {
 		return nil, err
 	}
 	var out []map[string]any
-	for i, s := range SFXList {
+	for _, s := range SFXList {
 		path := filepath.Join(dir, s.ID+".wav")
-		samples := s.make(rand.New(rand.NewSource(int64(i + 7))))
-		if st, err := os.Stat(path); err != nil || st.Size() < 100 {
+		n := 0
+		if st, err := os.Stat(path); err == nil && st.Size() > 100 { // made before: its length from the file
+			n = int(st.Size()-44) / 2
+		} else {
+			samples := s.make(sfxRand(s.ID))
 			if err := os.WriteFile(path, WAV(samples), 0o644); err != nil {
 				return nil, err
 			}
+			n = len(samples)
 		}
 		out = append(out, map[string]any{"id": s.ID, "ar": s.AR, "en": s.EN, "mood": s.Mood, "file": path,
-			"len": float64(len(samples)) / sfxRate})
+			"len": float64(n) / sfxRate})
 	}
 	return out, nil
+}
+
+// sfxRand gives each effect its own randomness, the same every time.
+func sfxRand(id string) *rand.Rand {
+	h := fnv.New64a()
+	h.Write([]byte(id))
+	return rand.New(rand.NewSource(int64(h.Sum64() >> 1)))
 }

@@ -1004,6 +1004,14 @@ function renderRail() {
   else if (S.rail === 'trans') renderTransRail(body);
   else renderTools(body);
 }
+// searching the sound effects (the list follows each letter; the box keeps the focus)
+$('railBody').addEventListener('input', (e) => {
+  if (e.target.id !== 'sfxQ') return;
+  S.sfxQ = e.target.value;
+  const pos = e.target.selectionStart;
+  renderRail();
+  const q = $('sfxQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); }
+});
 $('railBody').addEventListener('click', (e) => {
   const tpl = e.target.closest('[data-tpl]'); if (tpl) { addText(tpl.dataset.tpl); return; }
   const cat = e.target.closest('[data-cat]'); if (cat) { S.stickerCat = cat.dataset.cat; renderRail(); return; }
@@ -1038,13 +1046,20 @@ function importImage() {
 
 /* sounds: built-in effects and the music folders */
 const MOODS = [['hype', 'حماس', 'Hype'], ['calm', 'هدوء', 'Calm'], ['tutorial', 'شرح', 'Tutorial'], ['action', 'أكشن', 'Action']];
+// the built-in sound effects by section (Mood in sfx.go), and the search
+const SFX_CATS = [['all', 'الكل', 'All'], ['ui', 'واجهة وتنبيهات', 'Interface'], ['game', 'ألعاب', 'Games'], ['whoosh', 'انتقالات', 'Transitions'], ['hit', 'ضربات', 'Hits'],
+  ['tension', 'تشويق', 'Tension'], ['fun', 'مضحكة', 'Funny'], ['scifi', 'خيال علمي', 'Sci-fi'], ['sport', 'رياضة', 'Sports'], ['nature', 'طبيعة', 'Nature'], ['music', 'موسيقى قصيرة', 'Short music'], ['horror', 'رعب', 'Horror']];
+function sfxShown() {
+  const cat = S.sfxCat || 'all', q = (S.sfxQ || '').trim().toLowerCase();
+  return (S.sfx || []).filter((x) => (cat === 'all' || x.mood === cat) && (!q || x.ar.toLowerCase().includes(q) || x.en.toLowerCase().includes(q)));
+}
 let previewAudio = null;
 function previewSound(url) { if (previewAudio) previewAudio.pause(); previewAudio = new Audio(url); previewAudio.play().catch(() => {}); }
 function renderAudioRail(body) {
   if (!S.sfx) { call('stSFX').then((l) => { S.sfx = l || []; (S.sfx || []).forEach((s) => { S.urls[s.file] = s.url; }); if (S.rail === 'audio') renderRail(); }).catch(() => {}); }
   if (!S.music) { call('stMusic').then((m) => { S.music = m || {}; setMusicUrls(); if (S.rail === 'audio') renderRail(); }).catch(() => {}); }
   S.mood = S.mood || 'hype';
-  const fx = (S.sfx || []).map((s) => `<div class="list-item"><button class="ibtn" data-prev-sfx="${esc(s.url)}" title="${T('اسمع', 'Listen')}"><svg><use href="#i-play"/></svg></button><span class="nm">${esc(EN ? s.en : s.ar)}</span><span class="dim" translate="no">${s.len.toFixed(1)}s</span><button class="ibtn" data-add-sfx="${esc(s.id)}" title="${T('أضف عند المؤشر', 'Add at the playhead')}"><svg><use href="#i-plus"/></svg></button></div>`).join('');
+  const fx = sfxShown().map((s) => `<div class="list-item"><button class="ibtn" data-prev-sfx="${esc(s.url)}" title="${T('اسمع', 'Listen')}"><svg><use href="#i-play"/></svg></button><span class="nm">${esc(EN ? s.en : s.ar)}</span><span class="dim" translate="no">${s.len.toFixed(1)}s</span><button class="ibtn" data-add-sfx="${esc(s.id)}" title="${T('أضف عند المؤشر', 'Add at the playhead')}"><svg><use href="#i-plus"/></svg></button></div>`).join('');
   const songs = ((S.music || {})[S.mood] || []).map((m) => `<div class="list-item"><button class="ibtn" data-prev-sfx="${esc(m.url)}"><svg><use href="#i-play"/></svg></button><span class="nm">${esc(m.name)}</span><button class="ibtn" data-add-music="${esc(m.file)}" title="${T('أضف', 'Add')}"><svg><use href="#i-plus"/></svg></button></div>`).join('');
   body.innerHTML = `<h4>${T('موسيقى حسب الجو', 'Music by mood')}</h4>
     <div class="chips">${MOODS.map(([id, ar, en]) => `<button class="chip${S.mood === id ? ' on' : ''}" data-mood="${id}">${T(ar, en)}</button>`).join('')}</div>
@@ -1057,7 +1072,10 @@ function renderAudioRail(body) {
       <button class="btn small ghost" data-link="https://studio.youtube.com/channel/UC/music">${T('مكتبة يوتيوب الصوتية', 'YouTube Audio Library')}</button>
       <button class="btn small ghost" data-link="https://pixabay.com/music/">Pixabay</button>
     </div>
-    <h4>${T('مؤثرات صوتية (من البرنامج، بدون حقوق)', 'Sound effects (made by the program, no rights issues)')}</h4>${fx || `<div class="foot">${T('جاري التجهيز...', 'Getting ready...')}</div>`}
+    <h4>${T('مؤثرات صوتية (من البرنامج، بدون حقوق)', 'Sound effects (made by the program, no rights issues)')} <span class="dim" translate="no">${(S.sfx || []).length || ''}</span></h4>
+    <input type="search" class="sfx-q" id="sfxQ" placeholder="${T('دوّر على صوت...', 'Search sounds...')}" value="${esc(S.sfxQ || '')}" aria-label="${T('دوّر على صوت', 'Search sounds')}">
+    <div class="chips sfx-cats">${SFX_CATS.map(([id, ar, en]) => `<button class="chip${(S.sfxCat || 'all') === id ? ' on' : ''}" data-sfxcat="${id}">${T(ar, en)}</button>`).join('')}</div>
+    <div id="sfxList">${fx || `<div class="foot">${S.sfx ? T('ما لقينا صوت بهالاسم.', 'No sound with that name.') : T('جاري التجهيز...', 'Getting ready...')}</div>`}</div>
     <button class="btn small" style="margin-top:6px" data-import-audio="1"><svg><use href="#i-plus"/></svg>${T('أضف صوت من جهازك', 'Add a sound from your PC')}</button>`;
 }
 function setMusicUrls() { for (const m of Object.values(S.music || {})) for (const f of m) S.urls[f.file] = f.url; }
@@ -1087,6 +1105,7 @@ $('railBody').addEventListener('click', (e) => {
   else if ((b = q('[data-add-sfx]'))) { const s = S.sfx.find((x) => x.id === b.dataset.addSfx); if (s) addAudio('sfx', s.file, EN ? s.en : s.ar, s.len); }
   else if ((b = q('[data-add-music]'))) { const m = (S.music[S.mood] || []).find((x) => x.file === b.dataset.addMusic); if (m) addAudio('music', m.file, m.name, 0); }
   else if ((b = q('[data-mood]'))) { S.mood = b.dataset.mood; renderRail(); }
+  else if ((b = q('[data-sfxcat]'))) { S.sfxCat = b.dataset.sfxcat; renderRail(); }
   else if ((b = q('[data-music-folder]'))) call('stMusicFolder', b.dataset.musicFolder);
   else if ((b = q('[data-music-import]'))) call('stMusicImport', b.dataset.musicImport).then((r) => { if (r && r.ok) { S.music = r.music; setMusicUrls(); renderRail(); } });
   else if ((b = q('[data-import-audio]'))) call('stImport', 'audio').then((r) => { if (r && r.ok) { S.urls[r.file] = r.url; binKeep([{ file: r.file, url: r.url, name: r.name, kind: 'audio' }]); addAudio('sfx', r.file, r.name, 0); } });
