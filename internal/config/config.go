@@ -157,6 +157,8 @@ type Settings struct {
 	CapModel string `json:"cap_model"`
 	// CapWords are names and words the captions should spell right (comma separated)
 	CapWords string `json:"cap_words"`
+	// CapFixes are corrections the user made (wrong word, right word), applied to new captions
+	CapFixes [][2]string `json:"cap_fixes"`
 }
 
 // ColorAdjust is one screen colour setting. Per channel (red, green, blue):

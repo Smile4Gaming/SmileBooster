@@ -1161,8 +1161,9 @@ function renderTools(body) {
       <select id="capLang"><option value="ar"${(S.P.captions.lang || 'ar') === 'ar' ? ' selected' : ''}>${T('عربي', 'Arabic')}</option><option value="en"${S.P.captions.lang === 'en' ? ' selected' : ''}>English</option><option value="auto"${S.P.captions.lang === 'auto' ? ' selected' : ''}>${T('يعرف اللغة بروحه', 'Detect the language')}</option></select></div>
     ${(S.P.captions.lang || 'ar') === 'ar' ? `<div class="seg wrap" id="capModel" style="margin-top:8px"><button data-v="gulf" class="${capOpt().model === 'gulf' ? 'on' : ''}">${T('خليجي (أدق للهجة)', 'Gulf dialect (more accurate)')}</button><button data-v="normal" class="${capOpt().model === 'normal' ? 'on' : ''}">${T('عادي', 'Standard')}</button></div>
     ${capOpt().model === 'gulf' && !W.gulf ? `<div class="foot">${T('أول مرة ينزل نموذج اللهجة (حوالي 870 ميغا) مرة وحدة.', 'The first time, the dialect model downloads once (about 870 MB).')}</div>` : ''}` : ''}
-    <div class="fld" style="margin-top:8px"><label>${T('كلمات يغلط فيها', 'Words it gets wrong')}</label><input type="text" id="capWords" value="${esc(capOpt().words)}" placeholder="${T('مثال: سمايل، تاركوف، أبو فهد', 'e.g. Smile, Tarkov, Abu Fahad')}"></div>
-    <div class="foot">${T('افصل بينها بفاصلة، ويكتبها صح المرة الجاية.', 'Separate them with commas; next time it spells them right.')}</div>
+    <div class="fld" style="margin-top:8px"><label>${T('كلمات تبيها تنكتب صح', 'Words to spell right')}</label><input type="text" id="capWords" value="${esc(capOpt().words)}" placeholder="${T('مثال: سمايل، تاركوف، أبو فهد', 'e.g. Smile, Tarkov, Abu Fahad')}"></div>
+    <div class="foot">${T('اكتبها صح مثل ما تبيها تطلع، مو الغلط، وافصل بينها بفاصلة.', 'Write them the right way, not the wrong one, separated by commas.')}</div>
+    ${capOpt().fixes.length ? `<div class="fld" style="margin-top:8px"><label>${T('تصحيحات محفوظة', 'Saved fixes')}</label><div class="fix-chips">${capOpt().fixes.map(([f, w], i) => `<span class="fix-chip"><s>${esc(f)}</s>←<b>${esc(w) || T('(تنحذف)', '(removed)')}</b><button data-fixdel="${i}" title="${T('احذف التصحيح', 'Remove the fix')}">×</button></span>`).join('')}</div></div>` : ''}
     ${S.capJob.need ? whisperPanel(W) : `<button class="btn small" style="margin-top:8px" ${S.capJob.busy ? 'disabled' : ''} onclick="runCaptions()">${S.capJob.busy ? T('جاري الكتابة...', 'Writing...') : (S.P.captions.lines || []).length ? T('اكتبها من جديد', 'Write them again') : T('اكتب الكلام', 'Write the words')}</button>`}
     ${S.capJob.busy || S.capJob.msg ? `<div class="prog"><i style="width:${Math.round(S.capJob.pct * 100)}%"></i></div><div class="foot">${esc(S.capJob.msg)}</div>` : ''}
     ${(S.P.captions.lines || []).length ? `<label class="chk"><input type="checkbox" id="capOn" ${S.P.captions.on ? 'checked' : ''}> ${T('اعرض الترجمة على الفيديو', 'Show captions on the video')}</label><button class="btn small ghost" onclick="select('cap', null, 0)">${T('عدّل الكلمات والشكل', 'Edit the words and look')}</button>` : ''}
@@ -1190,6 +1191,7 @@ function renderTools(body) {
   q('capTrack').onchange = (e) => { S.capTrack = +e.target.value; };
   q('capLang').onchange = (e) => { commit(() => { S.P.captions.lang = e.target.value; }); renderRail(); };
   if (q('capModel')) q('capModel').onclick = (e) => { const b = e.target.closest('button'); if (b) { capOpt().model = b.dataset.v; renderRail(); } };
+  document.querySelectorAll('[data-fixdel]').forEach((b) => { b.onclick = () => delCapFix(+b.dataset.fixdel); });
   q('capWords').onchange = (e) => { capOpt().words = e.target.value.trim(); call('stCapWords', capOpt().words).catch(() => {}); };
   if (q('capOn')) q('capOn').onchange = (e) => commit(() => { S.P.captions.on = e.target.checked; });
   q('vOn').onchange = (e) => setVertical(e.target.checked);
@@ -1222,7 +1224,36 @@ function capOpt() {
   if (!S.capOpt) S.capOpt = {};
   if (S.capOpt.model !== 'normal') S.capOpt.model = 'gulf';
   if (typeof S.capOpt.words !== 'string') S.capOpt.words = '';
+  if (!Array.isArray(S.capOpt.fixes)) S.capOpt.fixes = [];
   return S.capOpt;
+}
+// addCapFix saves a correction (wrong → right) that later captions get automatically.
+function addCapFix(f, w) {
+  f = (f || '').trim(); w = (w || '').trim();
+  if (!f || f === w || f.length > 60 || w.length > 60) return;
+  const o = capOpt();
+  o.fixes = o.fixes.filter((x) => x[0] !== f).concat([[f, w]]);
+  call('stCapFixes', o.fixes).catch(() => {});
+}
+function delCapFix(i) {
+  const o = capOpt();
+  o.fixes.splice(i, 1);
+  call('stCapFixes', o.fixes).catch(() => {});
+  renderRail();
+}
+// applyCapFixes puts the saved corrections on new lines (whole words only).
+function applyCapFixes(lines) {
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let n = 0;
+  for (const [f, w] of capOpt().fixes) {
+    let re;
+    try { re = new RegExp('(?<![\\p{L}\\p{N}])' + esc(f) + '(?![\\p{L}\\p{N}])', 'gu'); } catch (e) { continue; }
+    for (const l of lines) {
+      const t = l.text.replace(re, () => { n++; return w; });
+      if (t !== l.text) l.text = t.replace(/\s+/g, ' ').trim();
+    }
+  }
+  return n;
 }
 // addCapWord puts a corrected word in the user's list, so Whisper gets it next time.
 function addCapWord(w) {
@@ -1451,9 +1482,9 @@ function inspCaptions() {
   ${fld(T('المكان من فوق لتحت', 'Height on screen'), null, `<input type="range" id="cPos" data-show="100" data-unit="%" min="0.1" max="0.92" step="0.01" value="${st.pos}">`)}
   <label class="chk"><input type="checkbox" id="cBox" ${st.box ? 'checked' : ''}> ${T('خلفية سوداء ورا الكلام', 'Black background behind the words')}</label>
   <div class="hr"></div>
-  <div class="grid2"><input type="text" id="cFind" placeholder="${T('الكلمة الغلط', 'Wrong word')}"><input type="text" id="cWith" placeholder="${T('الكلمة الصح', 'Right word')}"></div>
+  <div class="stack"><input type="text" id="cFind" placeholder="${T('الكلمة الغلط', 'Wrong word')}"><input type="text" id="cWith" placeholder="${T('الكلمة الصح', 'Right word')}"></div>
   <button class="btn small" id="cRepl" style="margin-top:6px">${T('بدّلها بكل الأسطر', 'Replace in every line')}</button>
-  <div class="foot">${T('والكلمة الصح تنضاف لقائمة كلماتك، عشان المرة الجاية يكتبها صح.', 'The right word is added to your word list, so next time it is written right.')}</div>
+  <div class="foot">${T('البرنامج يحفظ التصحيح، وبالمقاطع الجاية يبدّل هالكلمة بروحه.', 'The fix is saved, and in later clips this word is replaced automatically.')}</div>
   <div class="hr"></div>
   <div style="max-height:46vh;overflow:auto">${lines.map((l, i) => `<div class="list-item" style="flex-direction:column;align-items:stretch${i === cur ? ';border-color:var(--accent)' : ''}"><div class="row"><button class="ibtn" data-cgo="${i}"><svg><use href="#i-play"/></svg></button><span class="dim" translate="no" dir="ltr">${fmt(l.from)} → ${fmt(l.to)}</span><span class="spacer"></span><button class="ibtn" data-cdel="${i}"><svg><use href="#i-x"/></svg></button></div><textarea data-cline="${i}" dir="auto" style="min-height:38px">${esc(l.text)}</textarea></div>`).join('')}</div>`;
 }
@@ -1475,7 +1506,8 @@ function bindCaptions(box) {
     if (!hits) { toast(T('ما لقينا هالكلمة بالأسطر.', "That word isn't in the lines.")); return; }
     commit(() => { lines.forEach((l) => { const c = l.text.split(f).length - 1; if (c) { n += c; l.text = l.text.split(f).join(w).replace(/\s+/g, ' ').trim(); } }); });
     addCapWord(w);
-    toast(T(`تبدّلت ${n} مرة ✓`, `Replaced ${n} times ✓`));
+    addCapFix(f, w);
+    toast(T(`تبدّلت ${n} مرة ✓ وانحفظ التصحيح للمقاطع الجاية.`, `Replaced ${n} times ✓ The fix is saved for later clips.`));
   };
   box.querySelectorAll('[data-cline]').forEach((ta) => { ta.onchange = () => commit(() => { S.P.captions.lines[+ta.dataset.cline].text = ta.value; }); });
   box.querySelectorAll('[data-cgo]').forEach((b) => { b.onclick = () => seek(S.P.captions.lines[+b.dataset.cgo].from + 0.01); });
@@ -1948,7 +1980,9 @@ window.stEvent = (name, d) => {
         S.capJob = { busy: false, msg: '', pct: 0 };
         if (d.gulf) S.whisper.gulf = true;
         if (d.note) toast(d.note);
-        commit(() => { S.P.captions.lines = d.lines || []; S.P.captions.on = true; });
+        const fixed = applyCapFixes(d.lines || []);
+        commit(() => { S.P.captions.lines = (d.lines || []).filter((l) => l.text); S.P.captions.on = true; });
+        if (fixed) setTimeout(() => toast(T(`تصحّحت ${fixed} كلمة من تصحيحاتك المحفوظة ✓`, `${fixed} words fixed from your saved fixes ✓`)), 2600);
         toast((d.lines || []).length ? T(`انكتب ${d.lines.length} سطر ✓ راجعها وعدّل اللي تبيه.`, `${d.lines.length} lines written ✓ Check them and fix what you want.`) : T('ما سمعنا كلام بهالتراك.', "We didn't hear any talking on this track."));
         if ((d.lines || []).length) select('cap', null, 0);
       } else if (d.error || d.cancelled) { S.capJob = { busy: false, msg: d.error || '', pct: 0 }; }

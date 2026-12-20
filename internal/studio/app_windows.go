@@ -990,7 +990,7 @@ func (a *app) bind() {
 				"w": a.info.Width, "h": a.info.Height, "fps": a.info.FPS, "codec": a.probe.VCodec, "tracks": a.info.Tracks,
 				"cam": cam, "markers": a.clip.Markers, "src": a.srv.Base() + "f/src"},
 			"cursor": a.trail != nil, "folder": a.outFolder(), "whisper": whisperState(a.dataDir),
-			"capOpt": CapOpts{Model: a.store.Get().CapModel, Words: a.store.Get().CapWords},
+			"capOpt": CapOpts{Model: a.store.Get().CapModel, Words: a.store.Get().CapWords, Fixes: a.store.Get().CapFixes},
 			"cpus": runtime.NumCPU(), "projectPath": a.projPath,
 		}
 	})
@@ -1212,5 +1212,11 @@ func (a *app) bind() {
 	})
 	b("stCapWords", func(words string) {
 		a.store.Update(func(s *config.Settings) { s.CapWords = words })
+	})
+	b("stCapFixes", func(fixes [][2]string) {
+		if len(fixes) > 200 {
+			fixes = fixes[len(fixes)-200:]
+		}
+		a.store.Update(func(s *config.Settings) { s.CapFixes = fixes })
 	})
 }

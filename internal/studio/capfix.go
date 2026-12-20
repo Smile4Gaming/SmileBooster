@@ -13,6 +13,7 @@ import (
 type CapOpts struct {
 	Model string `json:"model"` // Arabic: "gulf" (dialect model) | "normal"
 	Words string `json:"words"` // names and words to spell right, comma separated
+	Fixes [][2]string `json:"fixes"` // wrong word → right word, applied after writing
 }
 
 // gulfSample is said to Whisper before it starts, so it keeps writing in
