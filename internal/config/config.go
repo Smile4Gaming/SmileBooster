@@ -159,6 +159,15 @@ type Settings struct {
 	CapWords string `json:"cap_words"`
 	// CapFixes are corrections the user made (wrong word, right word), applied to new captions
 	CapFixes [][2]string `json:"cap_fixes"`
+	// StudioPanels are the studio's side panel widths the user dragged (0 = automatic) and whether they are locked
+	StudioPanels StudioPanels `json:"studio_panels"`
+}
+
+// StudioPanels is the studio layout the user chose.
+type StudioPanels struct {
+	Rail   int  `json:"rail"`
+	Insp   int  `json:"insp"`
+	Locked bool `json:"locked"`
 }
 
 // ColorAdjust is one screen colour setting. Per channel (red, green, blue):

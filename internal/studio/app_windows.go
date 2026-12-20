@@ -991,6 +991,7 @@ func (a *app) bind() {
 				"cam": cam, "markers": a.clip.Markers, "src": a.srv.Base() + "f/src"},
 			"cursor": a.trail != nil, "folder": a.outFolder(), "whisper": whisperState(a.dataDir),
 			"capOpt": CapOpts{Model: a.store.Get().CapModel, Words: a.store.Get().CapWords, Fixes: a.store.Get().CapFixes},
+			"panels": a.store.Get().StudioPanels,
 			"cpus": runtime.NumCPU(), "projectPath": a.projPath,
 		}
 	})
@@ -1212,6 +1213,10 @@ func (a *app) bind() {
 	})
 	b("stCapWords", func(words string) {
 		a.store.Update(func(s *config.Settings) { s.CapWords = words })
+	})
+	b("stPanels", func(p config.StudioPanels) {
+		p.Rail, p.Insp = max(0, min(p.Rail, 2000)), max(0, min(p.Insp, 2000))
+		a.store.Update(func(s *config.Settings) { s.StudioPanels = p })
 	})
 	b("stCapFixes", func(fixes [][2]string) {
 		if len(fixes) > 200 {

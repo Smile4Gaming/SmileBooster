@@ -2701,6 +2701,9 @@ const MENUS = () => ({
     mi('tall', T('فيديو طولي 9:16', 'Vertical video 9:16'), '', '', { on: () => !!S.P.vertical.on }),
     '-',
     mi('mixer', T('المكسر', 'Mixer'), '', '', { on: () => !S.mixerOff }),
+    '-',
+    mi('lockpanels', T('ثبّت عرض اللوحات', 'Lock the panel widths'), '', '', { on: () => !!panels().locked }),
+    mi('resetpanels', T('رجّع عرض اللوحات الأصلي', 'Reset the panel widths'), '', ''),
   ],
   insert: [
     mi('media', T('ملفات من جهازك...', 'Files from your PC...'), 'Ctrl+I', 'bin'),
@@ -2730,6 +2733,50 @@ function toolGo(n) {
   const c = $('railBody').querySelectorAll('.tool')[n];
   if (c) { c.scrollIntoView({ block: 'start' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1200); }
 }
+/* side panel widths: the user drags the borders, can lock them, and they are remembered */
+function panels() { if (!S.panels || typeof S.panels !== 'object') S.panels = {}; return S.panels; }
+function applyPanels() {
+  const p = panels(), root = document.documentElement.style;
+  ['rail', 'insp'].forEach((k) => { if (p[k] > 0) root.setProperty('--' + k + '-w', p[k] + 'px'); else root.removeProperty('--' + k + '-w'); });
+  document.querySelector('.app').classList.toggle('locked', !!p.locked);
+  document.querySelectorAll('.split').forEach((s) => { s.title = p.locked ? T('عرض اللوحات مثبّت. تفكه من قائمة «عرض».', 'Panel widths are locked. Unlock them from the View menu.') : T('اسحب عشان تغيّر العرض. ضغطتين ترجعه للأصلي.', 'Drag to change the width. Double-click to reset it.'); });
+}
+function savePanels() { const p = panels(); call('stPanels', { rail: Math.round(p.rail || 0), insp: Math.round(p.insp || 0), locked: !!p.locked }).catch(() => {}); }
+function lockPanels() {
+  const p = panels();
+  p.locked = !p.locked;
+  applyPanels(); savePanels();
+  toast(p.locked ? T('ثبّتنا عرض اللوحات ✓', 'Panel widths locked ✓') : T('تقدر تسحب الحدود الحين.', 'You can drag the borders now.'));
+}
+function resetPanels() { const p = panels(); p.rail = 0; p.insp = 0; applyPanels(); savePanels(); afterPanels(); }
+function afterPanels() { requestAnimationFrame(() => { window.dispatchEvent(new Event('resize')); }); }
+function bindSplit(id, key) {
+  const sp = $(id), side = $(key);
+  sp.addEventListener('dblclick', () => { if (panels().locked) return; panels()[key] = 0; applyPanels(); savePanels(); afterPanels(); });
+  sp.addEventListener('pointerdown', (e) => {
+    if (panels().locked || e.button !== 0) return;
+    e.preventDefault();
+    sp.setPointerCapture(e.pointerId);
+    const r = side.getBoundingClientRect(), onRight = r.left > window.innerWidth / 2;
+    const other = $(key === 'rail' ? 'insp' : 'rail').getBoundingClientRect().width;
+    const maxW = Math.max(240, Math.min(760, window.innerWidth - other - 420)); // the preview keeps at least 420px
+    sp.classList.add('drag'); document.body.classList.add('resizing');
+    const move = (ev) => {
+      const w = Math.round(Math.min(maxW, Math.max(240, onRight ? r.right - ev.clientX : ev.clientX - r.left)));
+      panels()[key] = w;
+      document.documentElement.style.setProperty('--' + key + '-w', w + 'px');
+      if (!sp._raf && typeof layoutStage === 'function') sp._raf = requestAnimationFrame(() => { sp._raf = 0; layoutStage(); });
+    };
+    const up = () => {
+      sp.removeEventListener('pointermove', move); sp.removeEventListener('pointerup', up); sp.removeEventListener('pointercancel', up);
+      sp.classList.remove('drag'); document.body.classList.remove('resizing');
+      savePanels(); afterPanels();
+    };
+    sp.addEventListener('pointermove', move); sp.addEventListener('pointerup', up); sp.addEventListener('pointercancel', up);
+  });
+}
+bindSplit('splitRail', 'rail');
+bindSplit('splitInsp', 'insp');
 function toggleMixer() { S.mixerOff = !S.mixerOff; $('mixer').hidden = S.mixerOff; renderTimeline(); if (!S.mixerOff) mixFit(); }
 const ACTS = {
   open: () => projOpen(''), save: () => projSave(false), saveas: () => projSave(true), versions: () => projVersions(),
@@ -2737,7 +2784,7 @@ const ACTS = {
   undo: () => undo(), redo: () => redo(), copy: () => { if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); }, paste: () => pasteAt(S.t),
   dup: () => duplicateSel(), del: () => deleteSel(), split: () => splitHere(), in: () => markAt('in'), out: () => markAt('out'),
   cutrange: () => cutRange(), clearrange: () => clearRange(), marker: () => toggleMarker(), reset: () => resetProject(), magnet: () => toggleMagnet(), ripple: () => toggleRipple(), voice: () => recOpen(),
-  zin: () => tlZoom(1), zout: () => tlZoom(-1), wide: () => setVertical(false), tall: () => setVertical(true), mixer: () => toggleMixer(),
+  zin: () => tlZoom(1), zout: () => tlZoom(-1), wide: () => setVertical(false), tall: () => setVertical(true), mixer: () => toggleMixer(), lockpanels: () => lockPanels(), resetpanels: () => resetPanels(),
   text: () => setRail('text'), sticker: () => setRail('stickers'), sound: () => setRail('audio'), trans: () => setRail('trans'),
   atrack: () => addTrack(), vtrack: () => videoTrackSoon(),
   silence: () => toolGo(0), captions: () => toolGo(1), vertical: () => toolGo(2), zoom: () => toolGo(3),
@@ -2939,7 +2986,7 @@ async function init() {
   try { d = await call('stInit'); } catch (e) { document.body.innerHTML = '<p style="padding:30px">' + esc(String(e)) + '</p>'; return; }
   const lb = $('langBtn'); if (lb) { lb.querySelector('span').textContent = EN ? 'عربي' : 'English'; lb.title = T('لغة الاستوديو بس (البرنامج يظل على لغته)', 'The studio’s language only (the program keeps its own)'); }
   togUI();
-  S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {}; S.capOpt = d.capOpt || {};
+  S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {}; S.capOpt = d.capOpt || {}; S.panels = d.panels || {}; applyPanels();
   const P = S.P;
   P.overlays = P.overlays || []; P.audio = P.audio || []; P.tracks = P.tracks || []; P.segments = P.segments || [];
   P.captions = P.captions || { on: false, lines: [] }; P.captions.lines = P.captions.lines || [];
