@@ -990,6 +990,7 @@ func (a *app) bind() {
 				"w": a.info.Width, "h": a.info.Height, "fps": a.info.FPS, "codec": a.probe.VCodec, "tracks": a.info.Tracks,
 				"cam": cam, "markers": a.clip.Markers, "src": a.srv.Base() + "f/src"},
 			"cursor": a.trail != nil, "folder": a.outFolder(), "whisper": whisperState(a.dataDir),
+			"capOpt": CapOpts{Model: a.store.Get().CapModel, Words: a.store.Get().CapWords},
 			"cpus": runtime.NumCPU(), "projectPath": a.projPath,
 		}
 	})
@@ -1200,9 +1201,16 @@ func (a *app) bind() {
 	})
 	b("stWhisperGet", func(gpu bool) { go a.whisperDownload(gpu) })
 	b("stWhisperCancel", func() { whisperCancel() })
-	b("stCaptions", func(p Project, track int, lang string) {
+	b("stCaptions", func(p Project, track int, lang string, opt CapOpts) {
 		p.Source, p.Duration = a.info.File, a.info.Duration
 		p.Normalize()
-		go a.captions(&p, track, lang)
+		if opt.Model != "normal" {
+			opt.Model = "gulf"
+		}
+		a.store.Update(func(s *config.Settings) { s.CapModel, s.CapWords = opt.Model, opt.Words })
+		go a.captions(&p, track, lang, opt)
+	})
+	b("stCapWords", func(words string) {
+		a.store.Update(func(s *config.Settings) { s.CapWords = words })
 	})
 }

@@ -153,6 +153,10 @@ type Settings struct {
 	GameFolders []string `json:"game_folders"`
 	// StudioLang is the studio's own language: "ar" | "en" ("" = the program's)
 	StudioLang string `json:"studio_lang"`
+	// CapModel is the captions model for Arabic: "gulf" (dialect) | "normal" ("" = gulf)
+	CapModel string `json:"cap_model"`
+	// CapWords are names and words the captions should spell right (comma separated)
+	CapWords string `json:"cap_words"`
 }
 
 // ColorAdjust is one screen colour setting. Per channel (red, green, blue):

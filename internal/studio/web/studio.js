@@ -1159,6 +1159,10 @@ function renderTools(body) {
     <p>${T('يكتب كلامك من تراك المايك ويحطه على الفيديو. يشتغل على جهازك بدون إنترنت، وتقدر تعدّل الكلمات بعدين.', 'Writes what you say from the mic track onto the video. Works on your PC without the internet, and you can fix the words afterwards.')}</p>
     <div class="grid2"><select id="capTrack">${S.P.tracks.map((t, k) => `<option value="${k}"${k === capTrack ? ' selected' : ''}>${esc(t.title)}</option>`).join('')}</select>
       <select id="capLang"><option value="ar"${(S.P.captions.lang || 'ar') === 'ar' ? ' selected' : ''}>${T('عربي', 'Arabic')}</option><option value="en"${S.P.captions.lang === 'en' ? ' selected' : ''}>English</option><option value="auto"${S.P.captions.lang === 'auto' ? ' selected' : ''}>${T('يعرف اللغة بروحه', 'Detect the language')}</option></select></div>
+    ${(S.P.captions.lang || 'ar') === 'ar' ? `<div class="seg wrap" id="capModel" style="margin-top:8px"><button data-v="gulf" class="${capOpt().model === 'gulf' ? 'on' : ''}">${T('خليجي (أدق للهجة)', 'Gulf dialect (more accurate)')}</button><button data-v="normal" class="${capOpt().model === 'normal' ? 'on' : ''}">${T('عادي', 'Standard')}</button></div>
+    ${capOpt().model === 'gulf' && !W.gulf ? `<div class="foot">${T('أول مرة ينزل نموذج اللهجة (حوالي 870 ميغا) مرة وحدة.', 'The first time, the dialect model downloads once (about 870 MB).')}</div>` : ''}` : ''}
+    <div class="fld" style="margin-top:8px"><label>${T('كلمات يغلط فيها', 'Words it gets wrong')}</label><input type="text" id="capWords" value="${esc(capOpt().words)}" placeholder="${T('مثال: سمايل، تاركوف، أبو فهد', 'e.g. Smile, Tarkov, Abu Fahad')}"></div>
+    <div class="foot">${T('افصل بينها بفاصلة، ويكتبها صح المرة الجاية.', 'Separate them with commas; next time it spells them right.')}</div>
     ${S.capJob.need ? whisperPanel(W) : `<button class="btn small" style="margin-top:8px" ${S.capJob.busy ? 'disabled' : ''} onclick="runCaptions()">${S.capJob.busy ? T('جاري الكتابة...', 'Writing...') : (S.P.captions.lines || []).length ? T('اكتبها من جديد', 'Write them again') : T('اكتب الكلام', 'Write the words')}</button>`}
     ${S.capJob.busy || S.capJob.msg ? `<div class="prog"><i style="width:${Math.round(S.capJob.pct * 100)}%"></i></div><div class="foot">${esc(S.capJob.msg)}</div>` : ''}
     ${(S.P.captions.lines || []).length ? `<label class="chk"><input type="checkbox" id="capOn" ${S.P.captions.on ? 'checked' : ''}> ${T('اعرض الترجمة على الفيديو', 'Show captions on the video')}</label><button class="btn small ghost" onclick="select('cap', null, 0)">${T('عدّل الكلمات والشكل', 'Edit the words and look')}</button>` : ''}
@@ -1184,7 +1188,9 @@ function renderTools(body) {
   q('silMin').oninput = (e) => { S.silence.min = +e.target.value; e.target.previousElementSibling.querySelector('b').textContent = S.silence.min + 's'; };
   q('silMode').onclick = (e) => { const b = e.target.closest('button'); if (b) { S.silence.still = b.dataset.v === '1'; renderRail(); } };
   q('capTrack').onchange = (e) => { S.capTrack = +e.target.value; };
-  q('capLang').onchange = (e) => commit(() => { S.P.captions.lang = e.target.value; });
+  q('capLang').onchange = (e) => { commit(() => { S.P.captions.lang = e.target.value; }); renderRail(); };
+  if (q('capModel')) q('capModel').onclick = (e) => { const b = e.target.closest('button'); if (b) { capOpt().model = b.dataset.v; renderRail(); } };
+  q('capWords').onchange = (e) => { capOpt().words = e.target.value.trim(); call('stCapWords', capOpt().words).catch(() => {}); };
   if (q('capOn')) q('capOn').onchange = (e) => commit(() => { S.P.captions.on = e.target.checked; });
   q('vOn').onchange = (e) => setVertical(e.target.checked);
   q('vLayout').onclick = (e) => { const b = e.target.closest('button'); if (b) commit(() => { S.P.vertical.layout = b.dataset.v; if (b.dataset.v === 'split' && !S.P.vertical.cam) S.P.vertical.cam = defaultCam(); }); };
@@ -1212,11 +1218,27 @@ function applyCuts() {
   commit(() => cutOut(cuts));
   toast(T(`انحذف ${fmt(before - outDur(), false)} من الفراغات ✓ تقدر ترجعها بزر التراجع.`, `Removed ${fmt(before - outDur(), false)} of dead time ✓ Undo brings it back.`));
 }
+function capOpt() {
+  if (!S.capOpt) S.capOpt = {};
+  if (S.capOpt.model !== 'normal') S.capOpt.model = 'gulf';
+  if (typeof S.capOpt.words !== 'string') S.capOpt.words = '';
+  return S.capOpt;
+}
+// addCapWord puts a corrected word in the user's list, so Whisper gets it next time.
+function addCapWord(w) {
+  w = (w || '').trim();
+  if (!w || w.length > 40) return;
+  const o = capOpt(), have = o.words.split(/[,،\n]/).map((x) => x.trim().toLowerCase());
+  if (have.includes(w.toLowerCase())) return;
+  o.words = o.words ? o.words + '، ' + w : w;
+  call('stCapWords', o.words).catch(() => {});
+}
 function runCaptions() {
   S.capJob = { busy: true, pct: 0, msg: T('نجهّز الصوت...', 'Preparing the sound...') };
   const k = S.capTrack != null ? S.capTrack : Math.max(S.P.tracks.findIndex((t) => t.kind === 'mic'), 0);
   renderRail();
-  call('stCaptions', S.P, k, S.P.captions.lang || 'ar').catch(() => {});
+  const o = capOpt();
+  call('stCaptions', S.P, k, S.P.captions.lang || 'ar', { model: o.model, words: o.words }).catch(() => {});
   S.P.captions.track = k;
 }
 function defaultCam() { const w = Math.round(S.clip.w * 0.22), h = Math.round(w * 9 / 16); return { x: 20, y: 20, w, h }; }
@@ -1429,6 +1451,10 @@ function inspCaptions() {
   ${fld(T('المكان من فوق لتحت', 'Height on screen'), null, `<input type="range" id="cPos" data-show="100" data-unit="%" min="0.1" max="0.92" step="0.01" value="${st.pos}">`)}
   <label class="chk"><input type="checkbox" id="cBox" ${st.box ? 'checked' : ''}> ${T('خلفية سوداء ورا الكلام', 'Black background behind the words')}</label>
   <div class="hr"></div>
+  <div class="grid2"><input type="text" id="cFind" placeholder="${T('الكلمة الغلط', 'Wrong word')}"><input type="text" id="cWith" placeholder="${T('الكلمة الصح', 'Right word')}"></div>
+  <button class="btn small" id="cRepl" style="margin-top:6px">${T('بدّلها بكل الأسطر', 'Replace in every line')}</button>
+  <div class="foot">${T('والكلمة الصح تنضاف لقائمة كلماتك، عشان المرة الجاية يكتبها صح.', 'The right word is added to your word list, so next time it is written right.')}</div>
+  <div class="hr"></div>
   <div style="max-height:46vh;overflow:auto">${lines.map((l, i) => `<div class="list-item" style="flex-direction:column;align-items:stretch${i === cur ? ';border-color:var(--accent)' : ''}"><div class="row"><button class="ibtn" data-cgo="${i}"><svg><use href="#i-play"/></svg></button><span class="dim" translate="no" dir="ltr">${fmt(l.from)} → ${fmt(l.to)}</span><span class="spacer"></span><button class="ibtn" data-cdel="${i}"><svg><use href="#i-x"/></svg></button></div><textarea data-cline="${i}" dir="auto" style="min-height:38px">${esc(l.text)}</textarea></div>`).join('')}</div>`;
 }
 function bindCaptions(box) {
@@ -1440,6 +1466,17 @@ function bindCaptions(box) {
   q('cSize').onchange = () => commit(() => { st().size = +q('cSize').value; });
   q('cPos').onchange = () => commit(() => { st().pos = +q('cPos').value; });
   q('cBox').onchange = () => commit(() => { st().box = q('cBox').checked ? 'rgba(0,0,0,0.72)' : ''; });
+  q('cRepl').onclick = () => {
+    const f = q('cFind').value.trim(), w = q('cWith').value.trim();
+    if (!f) { q('cFind').focus(); return; }
+    let n = 0;
+    const lines = S.P.captions.lines || [];
+    const hits = lines.filter((l) => l.text.includes(f)).length;
+    if (!hits) { toast(T('ما لقينا هالكلمة بالأسطر.', "That word isn't in the lines.")); return; }
+    commit(() => { lines.forEach((l) => { const c = l.text.split(f).length - 1; if (c) { n += c; l.text = l.text.split(f).join(w).replace(/\s+/g, ' ').trim(); } }); });
+    addCapWord(w);
+    toast(T(`تبدّلت ${n} مرة ✓`, `Replaced ${n} times ✓`));
+  };
   box.querySelectorAll('[data-cline]').forEach((ta) => { ta.onchange = () => commit(() => { S.P.captions.lines[+ta.dataset.cline].text = ta.value; }); });
   box.querySelectorAll('[data-cgo]').forEach((b) => { b.onclick = () => seek(S.P.captions.lines[+b.dataset.cgo].from + 0.01); });
   box.querySelectorAll('[data-cdel]').forEach((b) => { b.onclick = () => commit(() => S.P.captions.lines.splice(+b.dataset.cdel, 1)); });
@@ -1909,11 +1946,16 @@ window.stEvent = (name, d) => {
       if (d.need) { S.capJob = { busy: false, need: true, msg: '', pct: 0 }; S.whisper = d.state; setRail('tools'); return; }
       if (d.done) {
         S.capJob = { busy: false, msg: '', pct: 0 };
+        if (d.gulf) S.whisper.gulf = true;
+        if (d.note) toast(d.note);
         commit(() => { S.P.captions.lines = d.lines || []; S.P.captions.on = true; });
         toast((d.lines || []).length ? T(`انكتب ${d.lines.length} سطر ✓ راجعها وعدّل اللي تبيه.`, `${d.lines.length} lines written ✓ Check them and fix what you want.`) : T('ما سمعنا كلام بهالتراك.', "We didn't hear any talking on this track."));
         if ((d.lines || []).length) select('cap', null, 0);
       } else if (d.error || d.cancelled) { S.capJob = { busy: false, msg: d.error || '', pct: 0 }; }
-      else { S.capJob.busy = true; S.capJob.pct = d.pct || 0; S.capJob.msg = d.step === 'words' ? T('يكتب الكلام... ', 'Writing the words... ') + Math.round((d.pct || 0) * 100) + '%' : T('نجهّز الصوت...', 'Preparing the sound...'); }
+      else { S.capJob.busy = true; S.capJob.pct = d.pct || 0; S.capJob.msg = d.step === 'words' ? T('يكتب الكلام... ', 'Writing the words... ') + Math.round((d.pct || 0) * 100) + '%'
+        : d.step === 'gulf' ? T('ننزّل نموذج اللهجة (مرة وحدة): ', 'Downloading the dialect model (once): ') + (d.total ? `${Math.round(d.got / 1048576)} / ${Math.round(d.total / 1048576)} MB` : '')
+        : T('نجهّز الصوت...', 'Preparing the sound...');
+        if (d.step === 'gulf' && d.total) S.capJob.pct = d.got / d.total; }
       if (S.rail === 'tools') renderRail();
       break;
     case 'st_export': onExport(d); break;
@@ -2863,7 +2905,7 @@ async function init() {
   try { d = await call('stInit'); } catch (e) { document.body.innerHTML = '<p style="padding:30px">' + esc(String(e)) + '</p>'; return; }
   const lb = $('langBtn'); if (lb) { lb.querySelector('span').textContent = EN ? 'عربي' : 'English'; lb.title = T('لغة الاستوديو بس (البرنامج يظل على لغته)', 'The studio’s language only (the program keeps its own)'); }
   togUI();
-  S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {};
+  S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {}; S.capOpt = d.capOpt || {};
   const P = S.P;
   P.overlays = P.overlays || []; P.audio = P.audio || []; P.tracks = P.tracks || []; P.segments = P.segments || [];
   P.captions = P.captions || { on: false, lines: [] }; P.captions.lines = P.captions.lines || [];

@@ -26,6 +26,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf16"
+	"unsafe"
 
 	"gamebooster/internal/config"
 	"gamebooster/internal/i18n"
@@ -42,7 +44,37 @@ func randRead(b []byte) (int, error) { return rand.Read(b) }
 const (
 	whisperModel = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
 	modelName    = "ggml-large-v3-turbo-q5_0.bin"
+	// The same model trained on Arabic dialects, Gulf among them
+	// (oddadmix/whisper-large-v3-turbo-arabic-dialectal, Apache-2.0), in
+	// whisper.cpp's format. Downloaded the first time it is picked.
+	gulfModelURL  = "https://huggingface.co/linkstar612/polyvox-whisper-ggml/resolve/main/ggml-oddadmix-ar-turbo-q8_0.bin"
+	gulfModelName = "ggml-oddadmix-ar-turbo-q8_0.bin"
 )
+
+func gulfPath(dataDir string) string {
+	return filepath.Join(whisperDir(dataDir), "models", gulfModelName)
+}
+
+// whisperHelp is what the Whisper program says it can do (its -h text), so
+// newer options are passed only to builds that know them.
+var whisperHelp struct {
+	mu   sync.Mutex
+	exe  string
+	text string
+}
+
+func whisperKnows(exe, flag string) bool {
+	whisperHelp.mu.Lock()
+	defer whisperHelp.mu.Unlock()
+	if whisperHelp.exe != exe {
+		c := exec.Command(exe, "-h")
+		c.Dir = filepath.Dir(exe)
+		c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+		out, _ := c.CombinedOutput()
+		whisperHelp.exe, whisperHelp.text = exe, string(out)
+	}
+	return strings.Contains(whisperHelp.text, flag)
+}
 
 func whisperDir(dataDir string) string { return filepath.Join(dataDir, "whisper") }
 
@@ -80,7 +112,7 @@ func hasNVIDIA() bool {
 func whisperState(dataDir string) map[string]any {
 	exe, gpu := whisperExe(dataDir)
 	return map[string]any{"ready": exe != "" && fileOK(modelPath(dataDir)), "gpu": gpu, "nvidia": hasNVIDIA(),
-		"program": exe != "", "model": fileOK(modelPath(dataDir))}
+		"program": exe != "", "model": fileOK(modelPath(dataDir)), "gulf": fileOK(gulfPath(dataDir))}
 }
 
 var whisperJob struct {
@@ -296,6 +328,26 @@ func (a *app) whisperDownload(gpu bool) {
 	a.emit("st_whisper", map[string]any{"ready": true, "state": whisperState(a.dataDir)})
 }
 
+// getGulf downloads the dialect model (about 870 MB) once.
+func (a *app) getGulf(ctx context.Context) error {
+	gp := gulfPath(a.dataDir)
+	a.emit("st_captions", map[string]any{"step": "gulf"})
+	err := download(ctx, gulfModelURL, gp, 0, "", func(d, t int64) {
+		a.emit("st_captions", map[string]any{"step": "gulf", "got": d, "total": t})
+	})
+	if err == nil {
+		if st, e := os.Stat(gp); e != nil || st.Size() < 300<<20 {
+			err = errors.New("dialect model: file too small")
+		} else {
+			err = checkModel(gp)
+		}
+	}
+	if err != nil {
+		_ = os.Remove(gp)
+	}
+	return err
+}
+
 // netProblem says the download failed on the way (no connection, cut off),
 // as opposed to GitHub having nothing usable.
 func netProblem(err error) bool {
@@ -323,7 +375,7 @@ var reProgress = regexp.MustCompile(`progress\s*=\s*(\d+)%`)
 
 // captions writes what was said on one track (whole clip), then places the
 // lines on the final video.
-func (a *app) captions(p *Project, track int, lang string) {
+func (a *app) captions(p *Project, track int, lang string, opt CapOpts) {
 	exe, gpu := whisperExe(a.dataDir)
 	if exe == "" || !fileOK(modelPath(a.dataDir)) {
 		a.emit("st_captions", map[string]any{"need": true, "state": whisperState(a.dataDir)})
@@ -353,13 +405,43 @@ func (a *app) captions(p *Project, track int, lang string) {
 	if lang != "en" && lang != "auto" {
 		lang = "ar"
 	}
+	model, gulf, note := modelPath(a.dataDir), false, ""
+	if lang == "ar" && opt.Model != "normal" {
+		if gp := gulfPath(a.dataDir); fileOK(gp) {
+			model, gulf = gp, true
+		} else if err := a.getGulf(ctx); err == nil {
+			model, gulf = gp, true
+		} else if ctx.Err() != nil {
+			a.emit("st_captions", map[string]any{"cancelled": true})
+			return
+		} else {
+			config.Logf("%s %v", i18n.T("تنزيل نموذج اللهجة ما كمل:"), err)
+			note = i18n.T("ما قدرنا ننزّل نموذج اللهجة، فكتبناها بالنموذج العادي. جرّب مرة ثانية بعدين.")
+		}
+	}
 	base := filepath.Join(a.cache, "captions")
 	_ = os.Remove(base + ".srt")
-	args := []string{"-m", modelPath(a.dataDir), "-f", wav, "-l", lang, "-osrt", "-of", base, "-pp", "-ml", "42", "-sow",
+	args := []string{"-m", model, "-f", wav, "-l", lang, "-osrt", "-of", base, "-pp", "-ml", "42", "-sow",
 		"-t", strconv.Itoa(max(2, min(8, runtime.NumCPU()-1)))}
 	if !gpu {
 		args = append(args, "-ng")
 	}
+	prompt := capPrompt(lang, gulf, opt.Words)
+	if prompt != "" {
+		if arg, ok := ansiArg(prompt); ok {
+			args = append(args, "--prompt", arg)
+			if !gulf && lang == "ar" && whisperKnows(exe, "--carry-initial-prompt") {
+				args = append(args, "--carry-initial-prompt")
+			}
+		} else {
+			config.Logf("%s", i18n.T("لغة النظام ما تسمح نعطي أداة الكتابة كلماتك، فكتبناها بدونها."))
+			prompt = ""
+		}
+	}
+	if whisperKnows(exe, "--suppress-nst") {
+		args = append(args, "-sns")
+	}
+	a.emit("st_captions", map[string]any{"step": "words", "pct": 0})
 	err := runTool(ctx, exe, args, func(line string) {
 		if m := reProgress.FindStringSubmatch(line); m != nil {
 			v, _ := strconv.Atoi(m[1])
@@ -383,8 +465,10 @@ func (a *app) captions(p *Project, track int, lang string) {
 		a.emit("st_captions", map[string]any{"error": err.Error()})
 		return
 	}
-	src := ParseSRT(string(b))
-	a.emit("st_captions", map[string]any{"done": true, "source": src, "lines": p.CaptionsToOutput(src)})
+	level, done := wavLevel(wav)
+	src := cleanCaptions(ParseSRT(string(b)), prompt, level)
+	done()
+	a.emit("st_captions", map[string]any{"done": true, "source": src, "lines": p.CaptionsToOutput(src), "note": note, "gulf": gulf})
 }
 
 // runTool runs a helper program hidden; onLine gets each line it prints.
@@ -431,4 +515,48 @@ func scanLinesCR(data []byte, atEOF bool) (int, []byte, error) {
 		return len(data), data, nil
 	}
 	return 0, nil, nil
+}
+
+var (
+	k32         = syscall.NewLazyDLL("kernel32.dll")
+	procGetACP  = k32.NewProc("GetACP")
+	procMB2Wide = k32.NewProc("MultiByteToWideChar")
+	procWide2MB = k32.NewProc("WideCharToMultiByte")
+)
+
+// ansiArg turns text into a command-line argument that whisper-cli receives
+// as the exact UTF-8 bytes of s. whisper-cli reads its arguments in the
+// system code page, so Arabic sent as-is would arrive broken; here each UTF-8
+// byte is sent as the character the code page turns back into that byte. It
+// checks the round trip and says false when this code page can't carry it.
+func ansiArg(s string) (string, bool) {
+	if s == "" {
+		return "", true
+	}
+	acp, _, _ := procGetACP.Call()
+	if acp == 65001 { // the system already works in UTF-8
+		return s, true
+	}
+	b := []byte(s)
+	n, _, _ := procMB2Wide.Call(acp, 0, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 0, 0)
+	if n == 0 {
+		return "", false
+	}
+	w := make([]uint16, n)
+	procMB2Wide.Call(acp, 0, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), uintptr(unsafe.Pointer(&w[0])), n)
+	m, _, _ := procWide2MB.Call(acp, 0, uintptr(unsafe.Pointer(&w[0])), n, 0, 0, 0, 0)
+	if m == 0 {
+		return "", false
+	}
+	back := make([]byte, m)
+	procWide2MB.Call(acp, 0, uintptr(unsafe.Pointer(&w[0])), n, uintptr(unsafe.Pointer(&back[0])), m, 0, 0)
+	if string(back) != s {
+		return "", false
+	}
+	for _, c := range w {
+		if c == 0 {
+			return "", false
+		}
+	}
+	return string(utf16.Decode(w)), true
 }
