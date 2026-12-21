@@ -94,22 +94,34 @@ func (p *Project) CutOut(cuts []Range) int {
 	removed := 0
 	for _, c := range cuts {
 		var segs []Segment
+		carry := 0.0 // the gap before a piece removed whole stays before the next one
 		for _, s := range p.Segments {
+			s.Gap += carry
+			carry = 0
 			if c.To <= s.In || c.From >= s.Out {
 				segs = append(segs, s)
 				continue
 			}
 			removed++
+			if c.From-s.In < 0.1 && s.Out-c.To < 0.1 {
+				carry = s.Gap
+				continue
+			}
+			first := false
 			if c.From-s.In >= 0.1 {
 				a := s
 				a.Out = c.From
 				segs = append(segs, a)
+				first = true
 			}
 			if s.Out-c.To >= 0.1 {
 				b := s
 				b.In = c.To
 				b.ID = s.ID + "b" + strconv.Itoa(len(segs))
-				b.Trans = nil
+				if first { // right after the first part; otherwise it keeps the gap before the piece
+					b.Gap = 0
+					b.Trans = nil
+				}
 				segs = append(segs, b)
 			}
 		}

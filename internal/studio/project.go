@@ -113,6 +113,9 @@ type Segment struct {
 	Speed float64     `json:"speed"`           // 0.25 .. 4
 	Mute  []int       `json:"mute,omitempty"`  // tracks (index in Tracks) silent in this piece
 	Trans *Transition `json:"trans,omitempty"` // how this piece comes in after the one before
+	// Gap is empty time (black, no sound) before this piece. The pieces play in
+	// their order in the list, which can differ from their order in the source.
+	Gap float64 `json:"gap,omitempty"`
 }
 
 // Transition joins a piece to the one before it.
@@ -360,13 +363,32 @@ func (p *Project) Normalize() {
 		s.Mute = mute
 		segs = append(segs, s)
 	}
-	sort.SliceStable(segs, func(i, j int) bool { return segs[i].In < segs[j].In })
+	// each moment of the source is in one piece at most (the list keeps its
+	// play order; the check goes in source order)
+	bySrc := make([]int, len(segs))
+	for i := range bySrc {
+		bySrc[i] = i
+	}
+	sort.SliceStable(bySrc, func(a, b int) bool { return segs[bySrc[a]].In < segs[bySrc[b]].In })
+	for k := 1; k < len(bySrc); k++ {
+		if a, b := &segs[bySrc[k-1]], &segs[bySrc[k]]; b.In < a.Out {
+			b.In = a.Out
+		}
+	}
+	kept := segs[:0]
+	for _, s := range segs {
+		if s.Out-s.In >= 0.1 {
+			kept = append(kept, s)
+		}
+	}
+	segs = kept
 	for i := range segs {
-		if i > 0 && segs[i].In < segs[i-1].Out { // pieces never overlap
-			segs[i].In = segs[i-1].Out
+		segs[i].Gap = math.Round(clamp(segs[i].Gap, 0, 3600)*1000) / 1000
+		if segs[i].Gap < 0.01 {
+			segs[i].Gap = 0
 		}
 		t := segs[i].Trans
-		if i == 0 || t == nil || t.Type == "" || t.Type == "none" {
+		if i == 0 || t == nil || t.Type == "" || t.Type == "none" || segs[i].Gap > 0 { // a gap breaks the join
 			segs[i].Trans = nil
 			continue
 		}
@@ -460,6 +482,7 @@ func (p *Project) Starts() []float64 {
 	st := make([]float64, len(p.Segments))
 	t := 0.0
 	for i, s := range p.Segments {
+		t += s.Gap
 		if i > 0 && s.Trans != nil {
 			t -= s.Trans.Dur
 		}
@@ -498,7 +521,7 @@ func (p *Project) OnlyCuts() bool {
 		return false
 	}
 	for _, s := range p.Segments {
-		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 {
+		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 || s.Gap > 0 {
 			return false
 		}
 	}

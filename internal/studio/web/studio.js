@@ -95,23 +95,34 @@ const S = {
 const segDur = (s) => (s.out - s.in) / s.speed;
 function starts() {
   const st = []; let t = 0;
-  S.P.segments.forEach((s, i) => { if (i > 0 && s.trans) t -= s.trans.dur; st.push(t); t += segDur(s); });
+  S.P.segments.forEach((s, i) => { t += s.gap || 0; if (i > 0 && s.trans) t -= s.trans.dur; st.push(t); t += segDur(s); });
   return st;
 }
 function outDur() {
   const segs = S.P.segments; if (!segs.length) return 0;
   const st = starts(); return st[segs.length - 1] + segDur(segs[segs.length - 1]);
 }
-// where output time t is: the piece (and the next one during a transition)
+// where output time t is: the piece (and the next one during a transition);
+// gap = true in empty time between pieces (black, no sound)
 function locate(t) {
   const segs = S.P.segments, st = starts();
   for (let i = segs.length - 1; i >= 0; i--) {
     if (t >= st[i] - 1e-6) {
       const s = segs[i], local = Math.min(t - st[i], segDur(s) - 1e-3);
-      return { i, st: st[i], src: s.in + local * s.speed };
+      return { i, st: st[i], src: s.in + local * s.speed, gap: t > st[i] + segDur(s) + 1e-4 };
     }
   }
-  return { i: 0, st: 0, src: segs[0] ? segs[0].in : 0 };
+  return { i: 0, st: st[0] || 0, src: segs[0] ? segs[0].in : 0, gap: !!segs.length };
+}
+// the pieces in source order around piece s: how far its ends can be trimmed
+function srcRoom(s) {
+  let lo = 0, hi = S.clip.duration;
+  for (const o of S.P.segments) {
+    if (o === s) continue;
+    if (o.out <= s.in + 1e-6) lo = Math.max(lo, o.out);
+    else if (o.in >= s.out - 1e-6) hi = Math.min(hi, o.in);
+  }
+  return [lo, hi];
 }
 function toOutput(src) {
   const st = starts();
@@ -120,11 +131,15 @@ function toOutput(src) {
 }
 function normalize() {
   const P = S.P, d = S.clip.duration;
-  P.segments = P.segments.filter((s) => s.out - s.in >= 0.1).sort((a, b) => a.in - b.in);
+  // the list is the play order; each moment of the source is in one piece at most
+  P.segments.forEach((s) => { s.in = clamp(s.in, 0, d); s.out = clamp(s.out, 0, d); s.speed = clamp(s.speed || 1, 0.25, 4); });
+  const bySrc = [...P.segments].sort((a, b) => a.in - b.in);
+  bySrc.forEach((s, k) => { if (k > 0 && s.in < bySrc[k - 1].out) s.in = bySrc[k - 1].out; });
+  P.segments = P.segments.filter((s) => s.out - s.in >= 0.1);
   P.segments.forEach((s, i) => {
-    s.in = clamp(s.in, 0, d); s.out = clamp(s.out, 0, d); s.speed = clamp(s.speed || 1, 0.25, 4);
-    if (i > 0 && s.in < P.segments[i - 1].out) s.in = P.segments[i - 1].out;
-    if (i === 0 || !s.trans || s.trans.type === 'none') { delete s.trans; return; }
+    const g = Math.round(clamp(+s.gap || 0, 0, 3600) * 1000) / 1000;
+    if (g >= 0.01) s.gap = g; else delete s.gap;
+    if (i === 0 || !s.trans || s.trans.type === 'none' || s.gap) { delete s.trans; return; }
     let lim = Math.min(segDur(P.segments[i - 1]), segDur(s)) / 2;
     if (i >= 2 && P.segments[i - 1].trans) lim = Math.min(lim, (segDur(P.segments[i - 1]) - P.segments[i - 1].trans.dur) / 2);
     if (lim < 0.1) delete s.trans; else s.trans.dur = clamp(s.trans.dur, 0.1, lim);
@@ -143,11 +158,15 @@ function cutOut(cuts) {
   let n = 0;
   for (const c of cuts) {
     const out = [];
-    for (const s of S.P.segments) {
+    let carry = 0; // the gap before a piece removed whole stays before the next one
+    for (const s0 of S.P.segments) {
+      const s = carry ? { ...s0, gap: (s0.gap || 0) + carry } : s0; carry = 0;
       if (c.to <= s.in || c.from >= s.out) { out.push(s); continue; }
       n++;
-      if (c.from - s.in >= 0.1) out.push({ ...s, out: c.from });
-      if (s.out - c.to >= 0.1) { const b = { ...s, in: c.to, id: uid('s') }; delete b.trans; out.push(b); }
+      const keepA = c.from - s.in >= 0.1, keepB = s.out - c.to >= 0.1;
+      if (!keepA && !keepB) { carry = s.gap || 0; continue; }
+      if (keepA) out.push({ ...s, out: c.from });
+      if (keepB) { const b = { ...s, in: c.to, id: uid('s') }; if (keepA) { delete b.trans; delete b.gap; } out.push(b); }
     }
     S.P.segments = out;
   }
@@ -317,6 +336,7 @@ function draw() {
   const segs = S.P.segments; if (!segs.length) return;
   const st = starts(), t = S.t;
   const L = locate(t), i = L.i;
+  if (L.gap) { renderOverlaysAt(t); renderCaptionAt(t); return; } // empty time: black
   // a transition into the next piece?
   const nx = i + 1 < segs.length && segs[i + 1].trans && t >= st[i + 1] ? i + 1 : -1;
   const cur = nx >= 0 ? i : (i > 0 && segs[i].trans && t < st[i] + segs[i].trans.dur ? i : i);
@@ -374,12 +394,20 @@ function syncMedia(playing) {
   const segs = S.P.segments; if (!segs.length) return;
   const st = starts(), t = S.t;
   const active = new Set();
-  const L = locate(t); active.add(L.i);
+  const L = locate(t);
+  if (L.gap) { // empty time: pictures wait at the next piece, the recorded sound stops
+    const nx = st[L.i] > t ? L.i : L.i + 1;
+    V.vids.forEach((v, slot) => {
+      if (!v.paused) v.pause();
+      if (nx < segs.length && nx % 2 === slot && !v.seeking && Math.abs(v.currentTime - segs[nx].in) > 0.05) v.currentTime = segs[nx].in;
+    });
+    S.P.tracks.forEach((tr, k) => { const p = trackPlayer(k); if (p && !p.el.paused) p.el.pause(); });
+  } else active.add(L.i);
   if (L.i + 1 < segs.length && segs[L.i + 1].trans && t >= st[L.i + 1]) active.add(L.i + 1);
   if (L.i > 0 && segs[L.i].trans && t < st[L.i] + segs[L.i].trans.dur) active.add(L.i - 1);
   // preload the next piece in the free player
   const next = L.i + 1;
-  V.vids.forEach((v, slot) => {
+  if (!L.gap) V.vids.forEach((v, slot) => {
     let j = [...active].find((x) => x % 2 === slot);
     if (j === undefined) {
       if (next < segs.length && next % 2 === slot && !v.seeking && Math.abs(v.currentTime - segs[next].in) > 0.05) { v.pause(); v.currentTime = segs[next].in; }
@@ -400,7 +428,7 @@ function syncMedia(playing) {
   let main = L.i;
   if (L.i + 1 < segs.length && segs[L.i + 1].trans && t >= st[L.i + 1] + segs[L.i + 1].trans.dur / 2) main = L.i + 1;
   const ms = segs[main], msrc = srcAt(main, t, st);
-  S.P.tracks.forEach((tr, k) => {
+  if (!L.gap) S.P.tracks.forEach((tr, k) => {
     const p = trackPlayer(k); if (!p) return;
     let g = tr.mute || (ms.mute || []).includes(k) ? 0 : tr.volume / 100;
     if (S.solo.size && !S.solo.has('t' + k)) g = 0; // solo: only the chosen channels are heard (preview only)
@@ -745,7 +773,8 @@ function renderTimeline() {
         const sel = S.sel && S.sel.kind === 'seg' && S.sel.id === s.id ? ' sel' : '';
         const lbl = s.speed !== 1 ? `<span class="lbl">${s.speed}×</span>` : '';
         html += `<div class="blk seg${sel}" data-seg="${s.id}" style="left:${x}px;width:${w}px;${stripBg(s, w)}">${lbl}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
-        if (i > 0) html += `<div class="trans-pin${s.trans ? ' on' : ''}" data-trans="${s.id}" style="left:${(st[i] + (s.trans ? s.trans.dur / 2 : 0)) * S.px}px" title="${T('الانتقال بين القطعتين', 'Transition between the pieces')}"></div>`;
+        if (s.gap > 0) html += `<div class="blk gapb${S.sel && S.sel.kind === 'gap' && S.sel.id === s.id ? ' sel' : ''}" data-gap="${s.id}" style="left:${(st[i] - s.gap) * S.px}px;width:${s.gap * S.px}px" title="${T('فراغ: أسود بدون صوت. اختاره واضغط Delete تشيله.', 'Gap: black, no sound. Select it and press Delete to remove it.')}">${s.gap * S.px > 60 ? T('فراغ', 'Gap') : ''}</div>`;
+        else if (i > 0) html += `<div class="trans-pin${s.trans ? ' on' : ''}" data-trans="${s.id}" style="left:${(st[i] + (s.trans ? s.trans.dur / 2 : 0)) * S.px}px" title="${T('الانتقال بين القطعتين', 'Transition between the pieces')}"></div>`;
       });
       for (const p of S.zoomParts) for (const [a, b] of srcRangeToOut(p.from, p.to)) html += `<div class="zoomband" style="left:${a * S.px}px;width:${(b - a) * S.px}px"></div>`;
       for (const m of S.clip.markers || []) { const o = toOutput(m); if (o >= 0) html += `<div class="marker" style="left:${o * S.px}px"></div>`; }
@@ -872,13 +901,14 @@ $('tlScroll').addEventListener('pointerdown', (ev) => {
   const edge = ev.target.dataset.edge || '';
   const before = JSON.stringify(S.P);
   let changed = false;
+  if (blk.dataset.gap) { select('gap', blk.dataset.gap); seekIfIdle(t0); return; }
   if (blk.dataset.seg || blk.dataset.aseg) {
     const id = blk.dataset.seg || blk.dataset.aseg;
     select('seg', id);
-    if (!edge) { seekIfIdle(t0); return; }
+    if (!edge) { segMove(id, t0, before); return; }
     const segs = S.P.segments, i = segs.findIndex((s) => s.id === id), s = segs[i];
     const in0 = s.in, out0 = s.out;
-    const lo = i > 0 ? segs[i - 1].out : 0, hi = i + 1 < segs.length ? segs[i + 1].in : S.clip.duration;
+    const [lo, hi] = srcRoom(s);
     const mv = (e) => {
       const d = (tlTime(e) - t0) * s.speed;
       if (edge === 'l') s.in = clamp(in0 + d, lo, s.out - 0.2); else s.out = clamp(out0 + d, s.in + 0.2, hi);
@@ -922,6 +952,59 @@ $('tlScroll').addEventListener('pointerdown', (ev) => {
   dragLoop(mv, () => finishDrag(before, changed));
 });
 function seekIfIdle(t) { if (!S.playing) seek(t); }
+// segMove drags a video piece to another time, or between other pieces. The
+// other pieces keep their places and are pushed on only when it lands on them;
+// with "no gaps" on, the place it leaves closes up. Empty time is black.
+function segMove(id, t0, before) {
+  const segs0 = S.P.segments, i = segs0.findIndex((x) => x.id === id);
+  if (i < 0) return;
+  const st0 = starts(), snap = JSON.stringify(segs0), len = segDur(segs0[i]);
+  const others = [];
+  segs0.forEach((s, k) => {
+    if (k === i) return;
+    others.push({ id: s.id, a: st0[k] - (S.ripple && k > i ? len : 0), d: segDur(s), prev: k > 0 ? segs0[k - 1].id : '' });
+  });
+  const pts = [S.t, 0, ...others.flatMap((o) => [o.a, o.a + o.d]), ...(S.P.markers || [])];
+  for (const o of S.P.overlays) pts.push(o.start, o.end);
+  for (const a of S.P.audio) pts.push(a.start, a.start + a.len);
+  let moved = false;
+  const place = (a) => {
+    const copy = JSON.parse(snap), byId = Object.fromEntries(copy.map((s) => [s.id, s]));
+    const items = others.map((o) => ({ s: byId[o.id], a: o.a, d: o.d, prev: o.prev })).sort((x, y) => x.a - y.a);
+    // it goes after every piece whose middle its start has passed
+    const k = items.filter((o) => o.a + o.d / 2 <= a + 1e-6).length;
+    items.splice(k, 0, { s: byId[id], a, d: len, prev: null, me: true });
+    let end = 0, prevId = '';
+    const out = [];
+    for (const it of items) {
+      let at = it.a;
+      const tr = it.s.trans;
+      if (tr && !it.me && it.prev === prevId && out.length && at <= end - tr.dur + 0.02) { delete it.s.gap; at = end - tr.dur; }
+      else {
+        delete it.s.trans;
+        const g = Math.max(0, at - end);
+        if (g >= 0.01) it.s.gap = Math.round(g * 1000) / 1000; else delete it.s.gap;
+        at = end + (it.s.gap || 0);
+      }
+      end = at + it.d; prevId = it.s.id; out.push(it.s);
+    }
+    S.P.segments = out;
+  };
+  const mv = (e) => {
+    const d = tlTime(e) - t0;
+    if (!moved && Math.abs(d * S.px) < 4) return; // a click, not a drag
+    moved = true;
+    let a = Math.max(0, st0[i] + d);
+    if (S.magnet && !e.altKey) { // whichever end is nearer a point sticks
+      const sa = snapTo(a, pts), sb = snapTo(a + len, pts) - len;
+      const da = sa !== a ? Math.abs(sa - a) : Infinity, db = sb !== a ? Math.abs(sb - a) : Infinity;
+      if (da < Infinity || db < Infinity) a = Math.max(0, da <= db ? sa : sb);
+    }
+    place(a);
+    renderTimeline(); requestDraw();
+  };
+  dragLoop(mv, () => { if (moved) { finishDrag(before, true); seek(S.t); } else seekIfIdle(t0); });
+}
 // capRoom is where a caption line may sit: between the line before it and the line after it.
 function capRoom(i) {
   const L = S.P.captions.lines;
@@ -988,10 +1071,11 @@ function select(kind, id, idx) {
 function splitHere() {
   const segs = S.P.segments, st = starts(), L = locate(S.t), s = segs[L.i];
   if (!s) return;
+  if (L.gap) { toast(T('المؤشر على فراغ، ما فيه فيديو تقصه هني.', "The playhead is on a gap; there's no video to split here.")); return; }
   if (L.src - s.in < 0.1 || s.out - L.src < 0.1) { toast(T('قرّب المؤشر من نص القطعة عشان تقصها.', 'Move the playhead into the piece to split it.')); return; }
   if (L.i + 1 < segs.length && segs[L.i + 1].trans && S.t >= st[L.i + 1]) { toast(T('ما تقدر تقص وسط انتقال.', "You can't split inside a transition.")); return; }
   commit(() => {
-    const b = { ...s, id: uid('s'), in: L.src }; delete b.trans;
+    const b = { ...s, id: uid('s'), in: L.src }; delete b.trans; delete b.gap;
     s.out = L.src; segs.splice(L.i + 1, 0, b);
   });
   toast(T('انقصّت القطعة. اختار الجزء اللي ما تبيه واضغط «احذف».', 'Piece split. Select the part you don\'t want and press "Delete".'));
@@ -1000,8 +1084,19 @@ function deleteSel() {
   const s = S.sel; if (!s) { toast(T('اختار شي من الخط الزمني أول.', 'Select something on the timeline first.')); return; }
   if (s.kind === 'seg') {
     if (S.P.segments.length < 2) { toast(T('لازم تبقى قطعة وحدة على الأقل.', 'At least one piece has to stay.')); return; }
-    const i = S.P.segments.findIndex((x) => x.id === s.id), a = starts()[i], b = a + segDur(S.P.segments[i]);
-    commit(() => { S.P.segments = S.P.segments.filter((x) => x.id !== s.id); if (S.ripple) rippleOut(a, b); });
+    const segs = S.P.segments, i = segs.findIndex((x) => x.id === s.id), st = starts(), a = st[i], b = a + segDur(segs[i]);
+    commit(() => {
+      const nx = segs[i + 1];
+      if (nx) {
+        if (S.ripple) nx.gap = (nx.gap || 0) + (segs[i].gap || 0); // the gap before it stays; its own time closes
+        else { // the pieces after it stay where they are: a gap fills its place
+          const prevEnd = i > 0 ? st[i - 1] + segDur(segs[i - 1]) : 0;
+          nx.gap = Math.max(0, st[i + 1] - prevEnd); delete nx.trans;
+        }
+      }
+      S.P.segments = segs.filter((x) => x.id !== s.id);
+      if (S.ripple) rippleOut(a, b);
+    });
   } else if (s.kind === 'ov') commit(() => { S.P.overlays = S.P.overlays.filter((x) => x.id !== s.id); });
   else if (s.kind === 'au') commit(() => {
     const del = S.P.audio.find((x) => x.id === s.id);
@@ -1011,6 +1106,10 @@ function deleteSel() {
   });
   else if (s.kind === 'cap') commit(() => { S.P.captions.lines.splice(s.idx, 1); });
   else if (s.kind === 'trans') commit(() => { const g = S.P.segments.find((x) => x.id === s.id); if (g) delete g.trans; });
+  else if (s.kind === 'gap') { // remove a gap: what comes after moves back
+    const segs = S.P.segments, i = segs.findIndex((x) => x.id === s.id);
+    if (i >= 0 && segs[i].gap) { const b = starts()[i], a = b - segs[i].gap; commit(() => { delete segs[i].gap; rippleOut(a, b); }); }
+  }
   S.sel = null; renderAll();
 }
 
@@ -1375,6 +1474,17 @@ function renderInspector(light) {
   if (light && s && s.kind === 'ov' && document.activeElement && box.contains(document.activeElement)) return; // don't disturb typing
   if (!s) { box.innerHTML = inspProject(); bindProject(box); return; }
   if (s.kind === 'seg') { const g = S.P.segments.find((x) => x.id === s.id); if (g) { box.innerHTML = inspSeg(g); bindSeg(box, g); return; } }
+  if (s.kind === 'gap') {
+    const g = S.P.segments.find((x) => x.id === s.id);
+    if (g && g.gap) {
+      box.innerHTML = `<h3>${T('فراغ', 'Gap')}</h3><div class="sub" translate="no" dir="ltr">${fmt(g.gap)}</div>
+        <p class="foot">${T('وقت فاضي بين قطع الفيديو: يطلع أسود وبدون صوت بالفيديو المحفوظ.', 'Empty time between video pieces: it comes out black with no sound in the saved video.')}</p>
+        <button class="btn small" id="gapDel">${T('شيل الفراغ', 'Remove the gap')}</button>
+        <p class="foot">${T('اللي بعده يرجع لورا ويلصق بالقطعة اللي قبله.', 'What comes after it moves back to meet the piece before.')}</p>`;
+      $('gapDel').onclick = () => deleteSel();
+      return;
+    }
+  }
   if (s.kind === 'ov') { const o = S.P.overlays.find((x) => x.id === s.id); if (o) { box.innerHTML = inspOv(o); bindOv(box, o); return; } }
   if (s.kind === 'au') { const a = S.P.audio.find((x) => x.id === s.id); if (a) { box.innerHTML = inspAu(a); bindAu(box, a); return; } }
   if (s.kind === 'trk') { box.innerHTML = inspTrack(s.idx); bindTrack(box, s.idx); return; }

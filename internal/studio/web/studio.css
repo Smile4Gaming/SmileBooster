@@ -199,6 +199,8 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .blk { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; overflow: hidden; cursor: pointer; border: 1px solid rgba(255, 255, 255, .08); }
 .blk.sel { border-color: #fff; box-shadow: 0 0 0 1px var(--accent-hover), 0 0 12px rgba(255, 43, 63, .5); z-index: 2; }
 .blk.seg { background: var(--track-v); background-repeat: repeat-x; background-size: auto 100%; }
+.blk.gapb { background: repeating-linear-gradient(135deg, #0b0b0d 0 6px, #141418 6px 12px); border: 1px dashed #3a3a44; color: #8a8a96; font-size: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.blk.gapb.sel { border-color: var(--accent); color: #fff; }
 .blk.seg .lbl { position: absolute; left: 6px; top: 3px; font-size: 11px; background: rgba(0, 0, 0, .65); padding: 0 5px; border-radius: 4px; }
 .blk.seg canvas, .blk.aud canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .blk.aud { background: var(--track-a); }

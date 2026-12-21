@@ -105,11 +105,21 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		}
 	}
 	g = append(g, src)
-	for i, s := range p.Segments {
-		g = append(g, fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d,format=yuv420p[v%d]",
-			vIn[i], f3(s.In), f3(s.Out), f3(s.Speed), fps, i))
+	pcs := p.pieces()
+	sar := ""
+	if len(pcs) > n { // gaps are made as black pictures: every piece gets the same pixel shape so they join
+		sar = ",setsar=1"
 	}
-	vj := joinPieces(&g, p, "v", "", false)
+	for k, pc := range pcs {
+		if pc.seg < 0 {
+			g = append(g, fmt.Sprintf("color=c=black:s=%dx%d:r=%d:d=%s,format=yuv420p,setsar=1[v%d]", p.Width, p.Height, fps, f3(pc.dur), k))
+			continue
+		}
+		s := p.Segments[pc.seg]
+		g = append(g, fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d,format=yuv420p%s[v%d]",
+			vIn[pc.seg], f3(s.In), f3(s.Out), f3(s.Speed), fps, sar, k))
+	}
+	vj := joinPieces(&g, pcs, "v", false)
 
 	// ---- picture size / 9:16
 	vb := "[vb]"
@@ -206,7 +216,12 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			head += fmt.Sprintf("[t%dr0]", k)
 		}
 		g = append(g, head)
-		for i, s := range p.Segments {
+		for pk, pc := range pcs {
+			if pc.seg < 0 { // a gap: silence
+				g = append(g, fmt.Sprintf("anullsrc=r=48000:cl=stereo,atrim=duration=%s[t%da%d]", f3(pc.dur), k, pk))
+				continue
+			}
+			i, s := pc.seg, p.Segments[pc.seg]
 			vol := float64(t.Volume) / 100
 			for _, m := range s.Mute {
 				if m == k {
@@ -217,10 +232,10 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			if a := atempo(s.Speed); a != "" {
 				chain += "," + a
 			}
-			chain += fmt.Sprintf(",volume=%s[t%da%d]", f3(vol), k, i)
+			chain += fmt.Sprintf(",volume=%s[t%da%d]", f3(vol), k, pk)
 			g = append(g, chain)
 		}
-		out := joinPieces(&g, p, fmt.Sprintf("t%da", k), "", true)
+		out := joinPieces(&g, pcs, fmt.Sprintf("t%da", k), true)
 		if fx := FxChain(t.Fx); fx != "" { // the track's own filters (before the mic ducks the music); an echo's tail is cut
 			g = append(g, fmt.Sprintf("%s%s,atrim=end=%s[t%dfx]", out, fx, f3(p.OutDuration()), k))
 			out = fmt.Sprintf("[t%dfx]", k)
@@ -366,11 +381,31 @@ func slideExpr(o Overlay, x, y string, ow, oh, d float64) (string, string) {
 	return x, y
 }
 
+// piece is one stretch of the final video: a part of the source, or a gap
+// (black, no sound) before a part.
+type piece struct {
+	seg   int // index in Segments; -1 for a gap
+	dur   float64
+	trans *Transition
+}
+
+// pieces lists the final video's stretches in order, gaps included.
+func (p *Project) pieces() []piece {
+	var out []piece
+	for i, s := range p.Segments {
+		if s.Gap > 0 {
+			out = append(out, piece{seg: -1, dur: s.Gap})
+		}
+		out = append(out, piece{seg: i, dur: s.Dur(), trans: s.Trans})
+	}
+	return out
+}
+
 // joinPieces joins the labelled pieces [<pfx>0], [<pfx>1] ... in order: runs
 // without a transition are concatenated, transitions cross-fade. Returns the
 // label of the result.
-func joinPieces(g *[]string, p *Project, pfx, _ string, audio bool) string {
-	n := len(p.Segments)
+func joinPieces(g *[]string, pcs []piece, pfx string, audio bool) string {
+	n := len(pcs)
 	lbl := func(i int) string { return fmt.Sprintf("[%s%d]", pfx, i) }
 	// xfade wants both sides in the same time base: concat changes it, so
 	// every block is put back on the frame grid
@@ -389,7 +424,7 @@ func joinPieces(g *[]string, p *Project, pfx, _ string, audio bool) string {
 	// blocks of pieces joined by plain cuts
 	var blocks [][]int
 	for i := 0; i < n; i++ {
-		if i == 0 || p.Segments[i].Trans != nil {
+		if i == 0 || pcs[i].trans != nil {
 			blocks = append(blocks, []int{i})
 		} else {
 			blocks[len(blocks)-1] = append(blocks[len(blocks)-1], i)
@@ -401,17 +436,23 @@ func joinPieces(g *[]string, p *Project, pfx, _ string, audio bool) string {
 		var ins []string
 		for _, i := range ids {
 			ins = append(ins, lbl(i))
-			durs[b] += p.Segments[i].Dur()
+			durs[b] += pcs[i].dur
 		}
 		outs[b] = fmt.Sprintf("[%sb%d]", pfx, b)
 		cat(ins, outs[b])
 	}
 	cur, curDur := outs[0], durs[0]
 	for b := 1; b < len(blocks); b++ {
-		t := p.Segments[blocks[b][0]].Trans
+		t := pcs[blocks[b][0]].trans
 		next := fmt.Sprintf("[%sx%d]", pfx, b)
 		if audio {
-			*g = append(*g, fmt.Sprintf("%s%sacrossfade=d=%s:c1=tri:c2=tri%s", cur, outs[b], f3(t.Dur), next))
+			// fade out, fade in, mixed over each other. (acrossfade drops the
+			// sound when the next piece comes from earlier in the source: it
+			// takes that piece's early end for its own.)
+			fa, fb := fmt.Sprintf("[%sfo%d]", pfx, b), fmt.Sprintf("[%sfi%d]", pfx, b)
+			*g = append(*g, fmt.Sprintf("%safade=t=out:st=%s:d=%s%s", cur, f3(curDur-t.Dur), f3(t.Dur), fa),
+				fmt.Sprintf("%safade=t=in:st=0:d=%s,adelay=delays=%dS:all=1%s", outs[b], f3(t.Dur), int(math.Round((curDur-t.Dur)*48000)), fb),
+				fmt.Sprintf("%s%samix=inputs=2:normalize=0:duration=longest:dropout_transition=0%s", fa, fb, next))
 		} else {
 			*g = append(*g, fmt.Sprintf("%s%sxfade=transition=%s:duration=%s:offset=%s%s",
 				cur, outs[b], xfadeName[t.Type], f3(t.Dur), f3(curDur-t.Dur), next))
