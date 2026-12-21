@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -252,8 +253,12 @@ func replayLen(sec int) string {
 		return i18n.T("دقيقة")
 	case sec == 120:
 		return i18n.T("دقيقتين")
+	case sec%60 == 0 && sec/60 > 10: // Arabic: 11 and up take the singular
+		return fmt.Sprintf(i18n.T("%d دقيقة"), sec/60)
 	case sec%60 == 0:
 		return fmt.Sprintf(i18n.T("%d دقايق"), sec/60)
+	case sec > 60:
+		return fmt.Sprintf(i18n.T("%s دقايق"), strconv.FormatFloat(float64(sec)/60, 'f', 1, 64))
 	}
 	return fmt.Sprintf(i18n.T("%d ثانية"), sec)
 }

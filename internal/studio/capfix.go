@@ -11,8 +11,8 @@ import (
 
 // CapOpts are the choices for writing captions.
 type CapOpts struct {
-	Model string `json:"model"` // Arabic: "gulf" (dialect model) | "normal"
-	Words string `json:"words"` // names and words to spell right, comma separated
+	Model string      `json:"model"` // Arabic: "gulf" (dialect model) | "normal"
+	Words string      `json:"words"` // names and words to spell right, comma separated
 	Fixes [][2]string `json:"fixes"` // wrong word → right word, applied after writing
 }
 
@@ -89,7 +89,7 @@ func normCap(s string) string {
 // subtitled videos). The first list is never real talk; the second can be,
 // so those lines go only when the voice track is quiet there.
 var (
-	capJunk = []string{"نانسي قنقر", "amaraorg", "subtitles by", "ترجمه نانسي", "سبتايتل", "مترجم من قبل"}
+	capJunk  = []string{"نانسي قنقر", "amaraorg", "subtitles by", "ترجمه نانسي", "سبتايتل", "مترجم من قبل"}
 	capOutro = []string{"اشتركوا في القناه", "اشترك في القناه", "لا تنسوا الاشتراك", "لا تنسوا الاشتراك في القناه",
 		"شكرا للمشاهده", "شكرا علي المشاهده", "شكرا لكم علي المشاهده", "شكرا لمشاهدتكم", "thanks for watching",
 		"thank you for watching", "please subscribe", "موسيقي", "music"}

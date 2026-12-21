@@ -15,6 +15,7 @@ type AudioFx struct {
 	HighPass int     `json:"highpass,omitempty"` // Hz below which sound is cut, 0 or 40..400
 	Gate     int     `json:"gate,omitempty"`     // noise gate: silence between words
 	Denoise  int     `json:"denoise,omitempty"`  // steady noise (fan, AC) taken out
+	AI       int     `json:"ai,omitempty"`       // AI noise removal (RNNoise): fan, AC, hiss, keyboard
 	Comp     int     `json:"comp,omitempty"`     // compressor: loud and quiet brought closer
 	Limit    bool    `json:"limit,omitempty"`    // limiter: never clips
 	Bass     float64 `json:"bass,omitempty"`     // dB, -12..12 (low shelf, 100 Hz)
@@ -88,6 +89,7 @@ func (fx *AudioFx) normalize() *AudioFx {
 		fx.HighPass = 0
 	}
 	fx.Gate, fx.Denoise, fx.Comp = clampI(fx.Gate, 0, 100), clampI(fx.Denoise, 0, 100), clampI(fx.Comp, 0, 100)
+	fx.AI = clampI(fx.AI, 0, 100)
 	fx.DeEss, fx.Echo = clampI(fx.DeEss, 0, 100), clampI(fx.Echo, 0, 100)
 	fx.Bass, fx.Mid, fx.Treble = clampF(fx.Bass, -12, 12), clampF(fx.Mid, -12, 12), clampF(fx.Treble, -12, 12)
 	fx.Pitch = clampI(fx.Pitch, -12, 12)
@@ -120,6 +122,11 @@ func FxChain(fx *AudioFx) string {
 	var c []string
 	if fx.HighPass > 0 {
 		c = append(c, fmt.Sprintf("highpass=f=%d:poles=2", fx.HighPass))
+	}
+	if s := float64(fx.AI); s > 0 && RNNModel != "" {
+		// a small neural network trained on voice with fans, AC and computers
+		// behind it; the strength mixes the cleaned sound with the original
+		c = append(c, fmt.Sprintf("aresample=48000,arnndn=m=%s:mix=%s", FilterPath(RNNModel), f3(s/100)))
 	}
 	if s := float64(fx.Denoise); s > 0 {
 		// noise reduction in dB, following the noise as it changes

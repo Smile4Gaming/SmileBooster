@@ -408,7 +408,7 @@ type MaintSettings struct {
 // is saved when the owner says his word, presses a shortcut or a Stream Deck key.
 type ReplaySettings struct {
 	On          bool   `json:"on"`
-	Seconds     int    `json:"seconds"`      // 30 | 60 | 120 | 300
+	Seconds     int    `json:"seconds"`      // 30 | 60 | 120 | 300, or any length the owner types (10 s .. 60 min)
 	OutsideGame bool   `json:"outside_game"` // keep it running outside games too
 	UseHotkey   bool   `json:"use_hotkey"`
 	Hotkey      string `json:"hotkey"`
@@ -417,10 +417,13 @@ type ReplaySettings struct {
 }
 
 func (r *ReplaySettings) normalize() {
-	switch r.Seconds {
-	case 30, 60, 120, 300:
-	default:
+	switch {
+	case r.Seconds <= 0:
 		r.Seconds = 60
+	case r.Seconds < 10:
+		r.Seconds = 10
+	case r.Seconds > 3600:
+		r.Seconds = 3600
 	}
 	if r.Sensitivity < 1 || r.Sensitivity > 3 {
 		r.Sensitivity = 2

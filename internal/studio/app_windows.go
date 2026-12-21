@@ -99,6 +99,9 @@ func OpenProject(path string) {
 func runStudio(file string, trim bool, projectPath string) {
 	a := &app{dataDir: config.Dir(), trimMode: trim, jobs: map[string]string{}}
 	a.store = config.Open(filepath.Join(a.dataDir, "settings.json"), config.Defaults(false))
+	if err := SetupRNNModel(filepath.Join(a.dataDir, "models")); err != nil { // the AI noise removal's model
+		config.Logf("%s %v", i18n.T("ما قدرنا نجهز نموذج تنظيف الصوت الذكي:"), err)
+	}
 	i18n.SetLang(studioLang(a.store.Get()))
 	a.lib = recorder.NewLibrary(a.dataDir)
 	if c, ok := a.lib.Get(file); ok {
@@ -992,7 +995,7 @@ func (a *app) bind() {
 			"cursor": a.trail != nil, "folder": a.outFolder(), "whisper": whisperState(a.dataDir),
 			"capOpt": CapOpts{Model: a.store.Get().CapModel, Words: a.store.Get().CapWords, Fixes: a.store.Get().CapFixes},
 			"panels": a.store.Get().StudioPanels,
-			"cpus": runtime.NumCPU(), "projectPath": a.projPath,
+			"cpus":   runtime.NumCPU(), "projectPath": a.projPath,
 		}
 	})
 	b("stSave", func(p Project) bool {

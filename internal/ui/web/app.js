@@ -2415,14 +2415,30 @@ document.addEventListener('click', (e) => {
 /* ------------------------------------------------------------ instant replay */
 function rpSettings() { return (S.rp && S.rp.settings) || {}; }
 function rpLen(sec) {
-  return { 30: T('30 ثانية', '30 seconds'), 60: T('دقيقة', 'minute'), 120: T('دقيقتين', '2 minutes'), 300: T('5 دقايق', '5 minutes') }[sec] || T(`${sec} ثانية`, `${sec} seconds`);
+  const fixed = { 30: T('30 ثانية', '30 seconds'), 60: T('دقيقة', 'minute'), 120: T('دقيقتين', '2 minutes'), 300: T('5 دقايق', '5 minutes') }[sec];
+  if (fixed) return fixed;
+  if (sec > 60) { const m = +(sec / 60).toFixed(1); return T(`${m} ${Number.isInteger(m) && m > 10 ? 'دقيقة' : 'دقايق'}`, `${m} minutes`); }
+  return T(`${sec} ثانية`, `${sec} seconds`);
+}
+const RP_FIXED = [30, 60, 120, 300];
+// how much disk the buffer can take at most: the recording's top bitrate for its height
+function rpDiskText(sec) {
+  const h = recCfg().height || (S.rec && S.rec.screenH) || 1080;
+  const mbps = h >= 2000 ? 120 : h >= 1400 ? 70 : h >= 1000 ? 45 : 25;
+  const gb = mbps * sec / 8 / 1024;
+  const n = gb >= 10 ? Math.round(gb) : +gb.toFixed(1);
+  return T(`ياخذ من قرص C لين ${n} غيغا تقريباً (عادةً أقل). المكان يرجع فاضي لما تطفيها.`, `Takes up to about ${n} GB on drive C (usually less). The space is freed when you turn it off.`);
 }
 function renderReplay(d) {
   if (!d || !$('rpCard')) return;
   S.rp = d;
   const s = d.settings || {};
   $('rpOn').checked = !!s.on;
-  segSet('rpSecs', s.seconds || 60);
+  const secs = s.seconds || 60, custom = !RP_FIXED.includes(secs) || S.rpCustom;
+  segSet('rpSecs', custom ? 'custom' : secs);
+  $('rpCustom').hidden = !custom;
+  if (custom && document.activeElement !== $('rpMins')) $('rpMins').value = +(secs / 60).toFixed(1);
+  $('rpDisk').textContent = custom ? rpDiskText(secs) : '';
   segSet('rpSens', s.sensitivity || 2);
   $('rpOutside').checked = !!s.outside_game;
   $('rpKey').checked = !!s.use_hotkey;
@@ -2447,7 +2463,7 @@ function renderReplay(d) {
 function rpMsg(text, cls) { const m = $('rpMsg'); m.className = 'foot hk-msg' + (cls ? ' ' + cls : ''); m.textContent = text; }
 function rpCollect(patch) {
   return Object.assign({}, rpSettings(), {
-    on: $('rpOn').checked, seconds: Number(segGet('rpSecs')) || 60, outside_game: $('rpOutside').checked,
+    on: $('rpOn').checked, seconds: rpSecsPicked(), outside_game: $('rpOutside').checked,
     use_hotkey: $('rpKey').checked, voice: $('rpVoice').checked, sensitivity: Number(segGet('rpSens')) || 2,
   }, patch || {});
 }
@@ -2457,6 +2473,14 @@ function rpReason(r, combo) {
     same: T(`${combo} هو نفس اختصار التسجيل أو العلامة. اختار أزرار ثانية.`, `${combo} is already the shortcut for recording or the marker. Pick other keys.`),
     taken: T(`الأزرار ${combo} ماخذها برنامج ثاني. جرّب غيرها.`, `${combo} is taken by another program. Try other keys.`),
   }[r.reason] || T('ما قدرنا نحفظ التغيير.', "Couldn't save the change.");
+}
+function rpSecsPicked() {
+  const v = segGet('rpSecs');
+  S.rpCustom = v === 'custom';
+  if (v !== 'custom') return Number(v) || 60;
+  let m = Number($('rpMins').value);
+  if (!(m > 0)) { m = Math.max(10, Math.round((rpSettings().seconds || 600) / 60)); $('rpMins').value = m; }
+  return Math.round(Math.min(60, Math.max(0.5, m)) * 60);
 }
 function rpSet(patch) {
   return call('gbReplaySet', rpCollect(patch)).then((r) => {

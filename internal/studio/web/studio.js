@@ -2408,6 +2408,7 @@ window.stEvent = (name, d) => {
 const FX_PRESETS = [
   { id: 'none', name: () => T('بدون فلاتر', 'No filters'), fx: {} },
   { id: 'clear', name: () => T('صوت مايك واضح', 'Clear mic'), fx: { highpass: 80, gate: 25, denoise: 35, comp: 45, deess: 30, treble: 2, limit: true } },
+  { id: 'aiclean', name: () => T('تنظيف ذكي', 'AI clean'), fx: { highpass: 80, ai: 100, gate: 15, comp: 45, deess: 30, treble: 1, limit: true } },
   { id: 'podcast', name: () => T('بودكاست', 'Podcast'), fx: { highpass: 90, gate: 35, denoise: 45, comp: 70, bass: 2, mid: 1, deess: 40, gain: 2, limit: true } },
   { id: 'noisy', name: () => T('غرفة فيها ضجة', 'Noisy room'), fx: { highpass: 100, gate: 50, denoise: 80, comp: 40, limit: true } },
   { id: 'game', name: () => T('صوت اللعبة', 'Game sound'), fx: { comp: 35, bass: 2, limit: true } },
@@ -2420,6 +2421,7 @@ const FX_ROWS = [
   { k: 'gain', min: -20, max: 20, step: 0.1, unit: 'dB', name: () => T('علو الصوت', 'Loudness'), help: () => T('يرفع أو يوطّي القناة كلها.', 'Makes the whole channel louder or quieter.') },
   { k: 'highpass', min: 0, max: 400, step: 10, unit: 'Hz', name: () => T('قص الأصوات الثقيلة', 'Cut low rumble'), help: () => T('يشيل الهمهمة والزنّة وضربات المايك. 80 مناسب للصوت.', 'Takes out hum, rumble and mic bumps. 80 suits a voice.') },
   { k: 'gate', min: 0, max: 100, step: 1, unit: '%', name: () => T('بوابة الضوضاء', 'Noise gate'), help: () => T('تسكّت الخلفية لما ما تتكلم.', 'Silences the background while you are not talking.') },
+  { k: 'ai', min: 0, max: 100, step: 1, unit: '%', name: () => T('إزالة الضوضاء الذكية', 'AI noise removal'), help: () => T('ذكاء اصطناعي يشتغل على جهازك بدون إنترنت: يشيل المروحة والمكيف والوشيش، ويخفف صوت الكيبورد، ويخلي صوتك وضحكك.', 'AI that runs on your PC, no internet: takes out fans, AC and hiss, softens the keyboard, and keeps your voice and laughs.') },
   { k: 'denoise', min: 0, max: 100, step: 1, unit: '%', name: () => T('إزالة الضوضاء', 'Noise removal'), help: () => T('يشيل الصوت الثابت مثل المروحة والمكيف.', 'Takes out steady noise like a fan or the AC.') },
   { k: 'comp', min: 0, max: 100, step: 1, unit: '%', name: () => T('الضاغط', 'Compressor'), help: () => T('يقرّب الصوت العالي من الواطي، فيصير الكلام مسموع وثابت.', 'Brings loud and quiet closer, so speech is clear and even.') },
   { k: 'bass', min: -12, max: 12, step: 0.1, unit: 'dB', eq: true, name: () => T('الثقيل', 'Bass'), help: () => '' },
