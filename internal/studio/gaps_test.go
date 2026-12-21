@@ -14,7 +14,7 @@ func TestPieceOrderAndGaps(t *testing.T) {
 	p.Segments = []Segment{
 		{ID: "b", In: 4, Out: 6, Speed: 1},
 		{ID: "a", In: 0, Out: 2, Speed: 1, Gap: 1.5, Trans: &Transition{Type: "fade", Dur: 0.5}},
-		{ID: "c", In: 1.5, Out: 3, Speed: 1}, // overlaps "a" in the source: starts where "a" ends
+		{ID: "c", In: 2, Out: 3, Speed: 1},
 	}
 	p.Normalize()
 	if p.Segments[0].ID != "b" || p.Segments[1].ID != "a" {
@@ -22,9 +22,6 @@ func TestPieceOrderAndGaps(t *testing.T) {
 	}
 	if p.Segments[1].Trans != nil {
 		t.Fatal("a gap keeps no transition")
-	}
-	if p.Segments[2].In != 2 {
-		t.Fatalf("source overlap: in %.2f", p.Segments[2].In)
 	}
 	st := p.Starts()
 	if st[0] != 0 || st[1] != 3.5 || st[2] != 5.5 || p.OutDuration() != 6.5 {

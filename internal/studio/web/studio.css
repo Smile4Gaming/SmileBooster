@@ -480,3 +480,41 @@ kbd { font: 11px/1 Tektur, monospace; direction: ltr; padding: 3px 6px; border-r
 .sfx-q { width: 100%; height: 32px; margin: 4px 0 8px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(0, 0, 0, .35); color: var(--text); font: inherit; font-size: 13px; }
 .sfx-q:focus { outline: none; border-color: var(--accent); }
 .sfx-cats { margin-bottom: 8px; }
+
+/* edit history */
+#histBtn.on { color: var(--accent-text); background: var(--accent-soft); }
+.hist-pop { position: fixed; z-index: 70; width: 320px; max-height: min(70vh, 520px); display: flex; flex-direction: column; background: var(--surface2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.6); overflow: hidden; }
+.hist-pop[hidden] { display: none; }
+.hist-head { padding: 10px 12px 8px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; }
+.hist-head span { color: var(--faint); font-size: 12px; }
+.hist-list { overflow-y: auto; padding: 4px; }
+.hist-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 9px; border: 0; border-radius: 8px; background: none; text-align: start; cursor: pointer; }
+.hist-row:hover { background: var(--surface3); }
+.hist-row .hn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-row i { font-style: normal; color: var(--faint); font-size: 11.5px; }
+.hist-row b { font-size: 11px; font-weight: 600; color: var(--accent-text); }
+.hist-row.now { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+[dir="rtl"] .hist-row.now { box-shadow: inset -3px 0 0 var(--accent); }
+.hist-row.undone .hn { color: var(--faint); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.25); }
+.hist-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* movement over time */
+.blk .kd { position: absolute; bottom: 4px; width: 9px; height: 9px; margin-left: -4.5px; transform: rotate(45deg); background: #ffd84a; border: 1px solid #1a0a00; z-index: 4; cursor: pointer; box-shadow: 0 0 4px rgba(255, 216, 74, .6); }
+.blk.ovb .kd { bottom: 7px; width: 8px; height: 8px; margin-left: -4px; }
+.kstrip { position: relative; height: 22px; margin: 2px 6px 0; }
+.kstrip .kline { position: absolute; left: 0; right: 0; top: 10px; height: 2px; background: var(--line); border-radius: 2px; }
+.kstrip .kph { position: absolute; top: 2px; bottom: 2px; width: 2px; margin-left: -1px; background: var(--accent); border-radius: 2px; pointer-events: none; }
+.kstrip .kdot { position: absolute; top: 5px; width: 12px; height: 12px; margin-left: -6px; padding: 0; transform: rotate(45deg); background: #ffd84a; border: 1px solid #1a0a00; cursor: pointer; }
+.kstrip .kdot.on { box-shadow: 0 0 0 2px var(--accent), 0 0 8px rgba(255, 216, 74, .8); }
+.kstrip .kdot:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.kdia { display: inline-block; width: 9px; height: 9px; margin-inline-end: 7px; transform: rotate(45deg); background: #ffd84a; border: 1px solid #1a0a00; }
+.btn.on .kdia { box-shadow: 0 0 6px rgba(255, 216, 74, .9); }
+.btn.on { border-color: #ffd84a; color: #ffe27a; }
+/* saving several versions */
+.exp-multi { margin: 0 0 10px; }
+.presets.multi .preset { position: relative; padding-inline-start: 38px; }
+.presets.multi .preset .pick { position: absolute; inset-inline-start: 12px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border: 2px solid var(--faint); border-radius: 4px; }
+.presets.multi .preset.on .pick { border-color: var(--accent); background: var(--accent); }
+.presets.multi .preset.on .pick::after { content: ""; position: absolute; left: 4px; top: 0; width: 4px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.saved-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.saved-row b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

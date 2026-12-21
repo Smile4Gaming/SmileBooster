@@ -18,7 +18,7 @@ func TestMediaPiecesNormalize(t *testing.T) {
 		{ID: "b", In: 2, Out: 9, Speed: 1, Src: `c:\V\PHONE.mp4`, Look: &Look{Scale: 1, Rot: 720}}, // past the video's end; a look that changes nothing
 		{ID: "c", In: 0, Out: 1.5, Speed: 1, Src: `C:\v\phone.mp4`, Look: &Look{Fit: "fill", Scale: 9, X: 3, Rot: 450}},
 		{ID: "d", In: 1, Out: 2, Speed: 1, Src: `C:\v\gone.mp4`}, // not in the project's files any more
-		{ID: "e", In: 3, Out: 6, Speed: 1},                       // overlaps "a" in the opened clip only
+		{ID: "e", In: 3, Out: 6, Speed: 1},                       // the same moments as "a": a copy plays them again
 	}
 	p.Normalize()
 	ids := []string{}
@@ -38,7 +38,7 @@ func TestMediaPiecesNormalize(t *testing.T) {
 	if c.Look == nil || c.Look.Scale != 5 || c.Look.X != 1.5 || c.Look.Rot != 90 || c.Look.Fit != "fill" {
 		t.Fatalf("c look: %+v", c.Look)
 	}
-	if e.In != 4 {
+	if e.In != 3 || e.Out != 6 {
 		t.Fatalf("e: %+v", e)
 	}
 	// moments of the opened clip map only to its own pieces

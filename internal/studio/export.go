@@ -156,8 +156,16 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 				sw, sh = m.W, m.H
 			}
 		}
-		if s.Look.plain() && sw == p.Width && sh == p.Height {
+		if s.Look.plain() && len(s.Keys) == 0 && sw == p.Width && sh == p.Height {
 			g = append(g, fmt.Sprintf("%s,format=yuv420p%s%s[v%d]", cut, sar, pieceFades(s, false), k))
+			continue
+		}
+		if len(s.Keys) > 0 { // moving over time: turned, sized and placed on every frame
+			pl, x, y := keyedPiece(s, sw, sh, p.Width, p.Height)
+			g = append(g, fmt.Sprintf("%s%s[pl%d]", cut, pl, k),
+				fmt.Sprintf("color=c=black:s=%dx%d:r=%d:d=%s,format=yuv420p[bg%d]", p.Width, p.Height, fps, f3(pc.dur), k),
+				fmt.Sprintf("[bg%d][pl%d]overlay=x='%s':y='%s':eval=frame:shortest=1:eof_action=pass,format=yuv420p,setsar=1%s[v%d]",
+					k, k, x, y, pieceFades(s, false), k))
 			continue
 		}
 		// made to the frame's size: scaled, turned, placed on black
@@ -212,6 +220,15 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		cx, cy := ov.X*float64(o.OW), ov.Y*float64(o.OH)
 		x := fmt.Sprintf("%s-overlay_w/2", f3(cx))
 		y := fmt.Sprintf("%s-overlay_h/2", f3(cy))
+		if len(ov.Keys) > 0 { // moving over time (its size and turn are in the drawn frames)
+			ts, xs, ys := make([]float64, len(ov.Keys)), make([]float64, len(ov.Keys)), make([]float64, len(ov.Keys))
+			for i, kk := range ov.Keys {
+				ts[i], xs[i], ys[i] = kk.At, kk.X*float64(o.OW), kk.Y*float64(o.OH)
+			}
+			tv := fmt.Sprintf("(t-%s)", f3(ov.Start))
+			x = fmt.Sprintf("(%s)-overlay_w/2", keyExpr(ts, xs, ov.KeyLin, tv))
+			y = fmt.Sprintf("(%s)-overlay_h/2", keyExpr(ts, ys, ov.KeyLin, tv))
+		}
 		x, y = slideExpr(ov, x, y, float64(o.OW), float64(o.OH), d)
 		next := fmt.Sprintf("[vo%d]", j)
 		g = append(g, fmt.Sprintf("%s%soverlay=x='%s':y='%s':eval=frame:eof_action=pass:enable='between(t,%s,%s)'%s",
@@ -515,6 +532,59 @@ func lookFilter(l *Look, sw, sh, w, h int) string {
 		f += fmt.Sprintf(",rotate=a=%s:ow=rotw(%s):oh=roth(%s):c=black@0", a, a, a)
 	}
 	return f
+}
+
+// keyExpr is a value moving through points as an FFmpeg expression of tv: it
+// holds before the first point and after the last, and between two points it
+// changes gradually (smooth at both ends, or in a straight line).
+func keyExpr(ts, vs []float64, lin bool, tv string) string {
+	var b strings.Builder
+	b.WriteString(f3(vs[0]))
+	for i := 1; i < len(vs); i++ {
+		d := vs[i] - vs[i-1]
+		if math.Abs(d) < 1e-6 {
+			continue
+		}
+		span := ts[i] - ts[i-1]
+		var u string
+		if span < 1e-3 {
+			u = fmt.Sprintf("gte(%s,%s)", tv, f3(ts[i]))
+		} else {
+			u = fmt.Sprintf("clip((%s-%s)/%s,0,1)", tv, f3(ts[i-1]), f3(span))
+			if !lin {
+				u = fmt.Sprintf("%s*%s*(3-2*%s)", u, u, u)
+			}
+		}
+		fmt.Fprintf(&b, "+(%s)*%s", f3(d), u)
+	}
+	return b.String()
+}
+
+// keyedPiece is the picture steps of a piece that moves over time, and where
+// it sits (overlay x and y): turned first, then sized on every frame.
+func keyedPiece(s Segment, sw, sh, w, h int) (chain, x, y string) {
+	n := len(s.Keys)
+	ts, xs, ys, ss, rs := make([]float64, n), make([]float64, n), make([]float64, n), make([]float64, n), make([]float64, n)
+	turns := false
+	for i, k := range s.Keys {
+		ts[i] = (k.At - s.In) / s.Speed // the points are in source time; t runs in the piece's own time
+		xs[i], ys[i], ss[i], rs[i] = k.X*float64(w), k.Y*float64(h), k.Scale, k.Rot*math.Pi/180
+		turns = turns || k.Rot != 0
+	}
+	fit := math.Min(float64(w)/float64(sw), float64(h)/float64(sh))
+	if s.Look != nil && s.Look.Fit == "fill" {
+		fit = math.Max(float64(w)/float64(sw), float64(h)/float64(sh))
+	}
+	big := math.Max(float64(sw), float64(sh))
+	if turns {
+		chain = fmt.Sprintf(",format=yuva420p,rotate=a='%s':ow='hypot(iw,ih)':oh='hypot(iw,ih)':c=black@0", keyExpr(ts, rs, s.KeyLin, "t"))
+		big = math.Hypot(float64(sw), float64(sh))
+	}
+	k := fmt.Sprintf("min(%s*(%s),%s)", f3(fit), keyExpr(ts, ss, s.KeyLin, "t"), f3(8192/big)) // FFmpeg's limit for a picture
+	chain += fmt.Sprintf(",scale=w='max(2,trunc(iw*%s/2)*2)':h='max(2,trunc(ih*%s/2)*2)':eval=frame:flags=bicubic", k, k)
+	x = fmt.Sprintf("%s+(%s)-overlay_w/2", f3(float64(w)/2), keyExpr(ts, xs, s.KeyLin, "t"))
+	y = fmt.Sprintf("%s+(%s)-overlay_h/2", f3(float64(h)/2), keyExpr(ts, ys, s.KeyLin, "t"))
+	return chain, x, y
 }
 
 // lookPos is where a piece sits on the frame (an overlay x or y): centred,

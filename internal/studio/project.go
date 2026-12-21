@@ -138,6 +138,52 @@ type Segment struct {
 	// and going to black, its recorded sound rising and falling with it
 	FadeIn  float64 `json:"fade_in,omitempty"`
 	FadeOut float64 `json:"fade_out,omitempty"`
+	// Keys move the picture over time (size, place, turn); At is the time in
+	// the piece's source, so the points stay on the same moment when it is trimmed
+	Keys   []Key `json:"keys,omitempty"`
+	KeyLin bool  `json:"key_lin,omitempty"` // straight changes instead of smooth ones
+}
+
+// Key is one point of a movement over time: at that moment the piece (or the
+// overlay) has these values, and between two points they change gradually.
+// For an overlay At is seconds from its start and Scale multiplies its size.
+type Key struct {
+	At    float64 `json:"at"`
+	X     float64 `json:"x"`
+	Y     float64 `json:"y"`
+	Scale float64 `json:"scale"`
+	Rot   float64 `json:"rot"`
+}
+
+// normKeys sorts the points, keeps the values in range and drops repeats.
+func normKeys(keys []Key, lo, hi, smax float64) []Key {
+	var out []Key
+	for _, k := range keys {
+		if math.IsNaN(k.At+k.X+k.Y+k.Scale+k.Rot) || math.IsInf(k.At+k.X+k.Y+k.Scale+k.Rot, 0) {
+			continue
+		}
+		if k.Scale == 0 {
+			k.Scale = 1
+		}
+		k.At = math.Round(math.Max(0, k.At)*1000) / 1000
+		k.X, k.Y = math.Round(clamp(k.X, lo, hi)*1000)/1000, math.Round(clamp(k.Y, lo, hi)*1000)/1000
+		k.Scale = math.Round(clamp(k.Scale, 0.05, smax)*1000) / 1000
+		k.Rot = math.Round(clamp(k.Rot, -3600, 3600)*10) / 10
+		out = append(out, k)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
+	var keep []Key
+	for _, k := range out {
+		if n := len(keep); n > 0 && k.At-keep[n-1].At < 0.02 {
+			keep[n-1] = k
+			continue
+		}
+		keep = append(keep, k)
+	}
+	if len(keep) > 60 {
+		keep = keep[:60]
+	}
+	return keep
 }
 
 // Transition joins a piece to the one before it.
@@ -172,6 +218,9 @@ type Overlay struct {
 	Text  string         `json:"text,omitempty"`
 	Src   string         `json:"src,omitempty"`
 	Style map[string]any `json:"style,omitempty"`
+	// Keys move it over time: place, size (Scale times its own) and turn
+	Keys   []Key `json:"keys,omitempty"`
+	KeyLin bool  `json:"key_lin,omitempty"`
 }
 
 // AudioClip is music or a sound effect placed on the final video.
@@ -424,6 +473,7 @@ func (p *Project) Normalize() {
 				s.Look = nil
 			}
 		}
+		s.Keys = normKeys(s.Keys, -1.5, 1.5, 5)
 		if s.Speed <= 0 {
 			s.Speed = 1
 		}
@@ -440,23 +490,7 @@ func (p *Project) Normalize() {
 		s.Mute = mute
 		segs = append(segs, s)
 	}
-	// each moment of the source is in one piece at most (the list keeps its
-	// play order; the check goes in source order)
-	bySrc := make([]int, len(segs))
-	for i := range bySrc {
-		bySrc[i] = i
-	}
-	sort.SliceStable(bySrc, func(a, b int) bool {
-		if sa, sb := strings.ToLower(segs[bySrc[a]].Src), strings.ToLower(segs[bySrc[b]].Src); sa != sb {
-			return sa < sb
-		}
-		return segs[bySrc[a]].In < segs[bySrc[b]].In
-	})
-	for k := 1; k < len(bySrc); k++ {
-		if a, b := &segs[bySrc[k-1]], &segs[bySrc[k]]; strings.EqualFold(a.Src, b.Src) && b.In < a.Out {
-			b.In = a.Out
-		}
-	}
+	// the same moment may play in more than one piece (a copied piece repeats it)
 	kept := segs[:0]
 	for _, s := range segs {
 		if s.Out-s.In >= 0.1 {
@@ -512,6 +546,7 @@ func (p *Project) Normalize() {
 		o.Start = clamp(o.Start, 0, out)
 		o.End = clamp(o.End, o.Start, out)
 		o.W = clamp(o.W, 0.02, 1.5)
+		o.Keys = normKeys(o.Keys, -0.5, 1.5, 10)
 		if o.End-o.Start >= 0.1 {
 			ovs = append(ovs, o)
 		}
@@ -614,7 +649,7 @@ func (p *Project) OnlyCuts() bool {
 		return false
 	}
 	for _, s := range p.Segments {
-		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 || s.Gap > 0 || s.FadeIn > 0 || s.FadeOut > 0 || p.Fade.fades() || s.Src != "" || s.Look != nil {
+		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 || s.Gap > 0 || s.FadeIn > 0 || s.FadeOut > 0 || p.Fade.fades() || s.Src != "" || s.Look != nil || len(s.Keys) > 0 {
 			return false
 		}
 	}
