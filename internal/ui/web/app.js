@@ -2427,18 +2427,26 @@ function rpDiskText(sec) {
   const mbps = h >= 2000 ? 120 : h >= 1400 ? 70 : h >= 1000 ? 45 : 25;
   const gb = mbps * sec / 8 / 1024;
   const n = gb >= 10 ? Math.round(gb) : +gb.toFixed(1);
-  return T(`ياخذ من قرص C لين ${n} غيغا تقريباً (عادةً أقل). المكان يرجع فاضي لما تطفيها.`, `Takes up to about ${n} GB on drive C (usually less). The space is freed when you turn it off.`);
+  return T(`تاخذ من مساحة قرص C لين ${n} غيغا تقريباً (عادةً أقل)، والمساحة ترجع فاضية لما تطفي الإعادة الفورية.`, `Uses up to about ${n} GB on drive C (usually less); the space is freed when you turn instant replay off.`);
+}
+// one place that shows the length: the chosen button, the minutes box and the disk line
+function rpShowLen(secs, custom) {
+  segSet('rpSecs', custom ? 'custom' : secs);
+  $('rpCustom').hidden = !custom;
+  if (custom && document.activeElement !== $('rpMins')) $('rpMins').value = +(secs / 60).toFixed(1);
+  $('rpDisk').textContent = rpDiskText(secs);
+}
+function rpDiskLive() {
+  const m = Number($('rpMins').value);
+  if (m > 0) $('rpDisk').textContent = rpDiskText(Math.round(Math.min(60, Math.max(0.5, m)) * 60));
 }
 function renderReplay(d) {
   if (!d || !$('rpCard')) return;
   S.rp = d;
   const s = d.settings || {};
   $('rpOn').checked = !!s.on;
-  const secs = s.seconds || 60, custom = !RP_FIXED.includes(secs) || S.rpCustom;
-  segSet('rpSecs', custom ? 'custom' : secs);
-  $('rpCustom').hidden = !custom;
-  if (custom && document.activeElement !== $('rpMins')) $('rpMins').value = +(secs / 60).toFixed(1);
-  $('rpDisk').textContent = custom ? rpDiskText(secs) : '';
+  const secs = s.seconds || 60;
+  rpShowLen(secs, !RP_FIXED.includes(secs) || !!S.rpCustom);
   segSet('rpSens', s.sensitivity || 2);
   $('rpOutside').checked = !!s.outside_game;
   $('rpKey').checked = !!s.use_hotkey;
@@ -2477,10 +2485,15 @@ function rpReason(r, combo) {
 function rpSecsPicked() {
   const v = segGet('rpSecs');
   S.rpCustom = v === 'custom';
-  if (v !== 'custom') return Number(v) || 60;
-  let m = Number($('rpMins').value);
-  if (!(m > 0)) { m = Math.max(10, Math.round((rpSettings().seconds || 600) / 60)); $('rpMins').value = m; }
-  return Math.round(Math.min(60, Math.max(0.5, m)) * 60);
+  let secs;
+  if (v !== 'custom') secs = Number(v) || 60;
+  else {
+    let m = Number($('rpMins').value);
+    if (!(m > 0)) { m = Math.max(10, Math.round((rpSettings().seconds || 600) / 60)); $('rpMins').value = m; }
+    secs = Math.round(Math.min(60, Math.max(0.5, m)) * 60);
+  }
+  rpShowLen(secs, S.rpCustom); // shown right away, before the program answers
+  return secs;
 }
 function rpSet(patch) {
   return call('gbReplaySet', rpCollect(patch)).then((r) => {

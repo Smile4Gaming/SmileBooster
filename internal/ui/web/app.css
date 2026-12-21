@@ -835,7 +835,7 @@ html[dir=ltr] .cl-ver[open] summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .rp-light.on { animation: none; } }
 .rp-custom { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); }
 .rp-custom input { width: 80px; }
-.rp-custom .foot { flex-basis: 100%; margin: 0; }
+.rp-disk { margin: 6px 0 0; }
 .rp-status { margin: 10px 0 4px; color: var(--muted); font-size: 13px; min-height: 18px; }
 .rp-status.c-ok { color: var(--neon-core); }
 #rpBody.dim { opacity: .55; }

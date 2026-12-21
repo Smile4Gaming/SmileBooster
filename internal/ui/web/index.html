@@ -630,8 +630,8 @@
           <div class="rec-form">
             <label>يحفظ آخر</label>
             <div><div class="seg" id="rpSecs"><button data-v="30">30 ثانية</button><button data-v="60">دقيقة</button><button data-v="120">دقيقتين</button><button data-v="300">5 دقايق</button><button data-v="custom">مخصص</button></div>
-              <div class="rp-custom" id="rpCustom" hidden><input type="number" id="rpMins" min="0.5" max="60" step="0.5" onchange="rpSet()"> <span>دقيقة (لين 60)</span>
-                <div class="foot" id="rpDisk"></div></div></div>
+              <div class="rp-custom" id="rpCustom" hidden><input type="number" id="rpMins" min="0.5" max="60" step="0.5" onchange="rpSet()" oninput="rpDiskLive()"> <span>دقيقة (لين 60)</span></div>
+              <div class="foot rp-disk" id="rpDisk"></div></div>
             <label>يشتغل برا الألعاب بعد</label>
             <label class="switch" title="طافي: تشتغل بس وقت اللعب، فما تاخذ من كرت الشاشة وانت مب لاعب."><input type="checkbox" id="rpOutside" onchange="rpSet()"><span class="knob"></span></label>
           </div>
