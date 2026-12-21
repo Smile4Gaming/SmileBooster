@@ -111,6 +111,9 @@ func (p *Project) CutOut(cuts []Range) int {
 			if c.From-s.In >= 0.1 {
 				a := s
 				a.Out = c.From
+				if s.Out-c.To >= 0.1 { // the fade out belongs to the part after the cut
+					a.FadeOut = 0
+				}
 				segs = append(segs, a)
 				first = true
 			}
@@ -121,6 +124,7 @@ func (p *Project) CutOut(cuts []Range) int {
 				if first { // right after the first part; otherwise it keeps the gap before the piece
 					b.Gap = 0
 					b.Trans = nil
+					b.FadeIn = 0
 				}
 				segs = append(segs, b)
 			}

@@ -113,6 +113,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .ov .hd.scale { right: -9px; bottom: -9px; cursor: nwse-resize; }
 .ov .hd.rot { left: 50%; top: -26px; margin-left: -6px; cursor: grab; background: var(--accent); }
 .cap-layer { display: flex; justify-content: center; }
+.fade-veil { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
 .rect-layer { pointer-events: auto; }
 .rbox { position: absolute; border: 2px solid var(--accent-hover); background: rgba(255, 43, 63, .12); cursor: move; }
 .rbox span { position: absolute; top: -22px; inset-inline-start: 0; background: var(--accent); color: #fff; font-size: 11.5px; padding: 1px 7px; border-radius: 5px; white-space: nowrap; }
@@ -172,7 +173,10 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .trans-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .trans-card { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 10px; cursor: pointer; text-align: center; }
 .trans-card:hover, .trans-card.on { border-color: var(--accent); }
-.trans-card .demo { height: 34px; border-radius: 6px; margin-bottom: 6px; background: linear-gradient(90deg, #3d0b14 50%, #6a1824 50%); }
+.trans-card .demo { display: block; width: 100%; height: auto; aspect-ratio: 120 / 68; border-radius: 6px; margin-bottom: 6px; background: #000; }
+.trans-card { font-size: 12px; line-height: 1.3; }
+.trans-card[aria-disabled="true"] { opacity: .75; }
+#trCats { margin-bottom: 10px; }
 
 /* ---------------------------------------------------------------- timeline */
 .tl-wrap { grid-area: tl; border-top: 1px solid var(--border); display: flex; min-height: 0; background: #030001; }
@@ -199,6 +203,16 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .blk { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; overflow: hidden; cursor: pointer; border: 1px solid rgba(255, 255, 255, .08); }
 .blk.sel { border-color: #fff; box-shadow: 0 0 0 1px var(--accent-hover), 0 0 12px rgba(255, 43, 63, .5); z-index: 2; }
 .blk.seg { background: var(--track-v); background-repeat: repeat-x; background-size: auto 100%; }
+/* fades on a piece: a slanted line in the corner, and handles to drag them (like Sony Vegas) */
+.fcurve { position: absolute; top: 0; bottom: 0; pointer-events: none; z-index: 2; }
+.fcurve.in { left: 0; } .fcurve.out { right: 0; }
+.fcurve svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fcurve polygon { fill: rgba(0, 0, 0, .55); }
+.fcurve line { stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.fcurve i { position: absolute; top: 2px; font-size: 10px; font-style: normal; color: #fff; text-shadow: 0 0 3px #000; }
+.fcurve.in i { right: 3px; } .fcurve.out i { left: 3px; }
+.fh { position: absolute; top: 0; width: 10px; height: 10px; z-index: 5; cursor: ew-resize; background: #fff; opacity: .35; clip-path: polygon(0 0, 100% 0, 50% 100%); transition: opacity .12s; }
+.blk:hover .fh, .blk.sel .fh, .fh:hover { opacity: .95; }
 .blk.gapb { background: repeating-linear-gradient(135deg, #0b0b0d 0 6px, #141418 6px 12px); border: 1px dashed #3a3a44; color: #8a8a96; font-size: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .blk.gapb.sel { border-color: var(--accent); color: #fff; }
 .blk.seg .lbl { position: absolute; left: 6px; top: 3px; font-size: 11px; background: rgba(0, 0, 0, .65); padding: 0 5px; border-radius: 4px; }

@@ -139,12 +139,20 @@ function normalize() {
   P.segments.forEach((s, i) => {
     const g = Math.round(clamp(+s.gap || 0, 0, 3600) * 1000) / 1000;
     if (g >= 0.01) s.gap = g; else delete s.gap;
+    const d = segDur(s), fo = Math.round(clamp(+s.fade_out || 0, 0, d) * 100) / 100, fi = Math.round(clamp(+s.fade_in || 0, 0, d - fo) * 100) / 100;
+    if (fo > 0) s.fade_out = fo; else delete s.fade_out;
+    if (fi > 0) s.fade_in = fi; else delete s.fade_in;
     if (i === 0 || !s.trans || s.trans.type === 'none' || s.gap) { delete s.trans; return; }
     let lim = Math.min(segDur(P.segments[i - 1]), segDur(s)) / 2;
     if (i >= 2 && P.segments[i - 1].trans) lim = Math.min(lim, (segDur(P.segments[i - 1]) - P.segments[i - 1].trans.dur) / 2);
     if (lim < 0.1) delete s.trans; else s.trans.dur = clamp(s.trans.dur, 0.1, lim);
   });
   const od = outDur();
+  if (P.fade) {
+    const f = P.fade; f.in = clamp(+f.in || 0, 0, 10); f.out = clamp(+f.out || 0, 0, 10);
+    if (f.in + f.out > od && f.in + f.out > 0) { const k = od / (f.in + f.out); f.in *= k; f.out *= k; }
+    f.in = Math.round(f.in * 100) / 100; f.out = Math.round(f.out * 100) / 100;
+  }
   P.overlays.forEach((o) => { o.start = clamp(o.start, 0, od); o.end = clamp(o.end, o.start, od); });
   P.overlays = P.overlays.filter((o) => o.end - o.start >= 0.1);
   P.audio.forEach((a) => { a.start = Math.max(0, a.start); a.len = Math.min(a.len, od - a.start); });
@@ -165,8 +173,8 @@ function cutOut(cuts) {
       n++;
       const keepA = c.from - s.in >= 0.1, keepB = s.out - c.to >= 0.1;
       if (!keepA && !keepB) { carry = s.gap || 0; continue; }
-      if (keepA) out.push({ ...s, out: c.from });
-      if (keepB) { const b = { ...s, in: c.to, id: uid('s') }; if (keepA) { delete b.trans; delete b.gap; } out.push(b); }
+      if (keepA) { const a = { ...s, out: c.from }; if (keepB) delete a.fade_out; out.push(a); }
+      if (keepB) { const b = { ...s, in: c.to, id: uid('s') }; if (keepA) { delete b.trans; delete b.gap; delete b.fade_in; } out.push(b); }
     }
     S.P.segments = out;
   }
@@ -327,9 +335,18 @@ function drawSource(ctx, vid, src, cw, ch) {
   return true;
 }
 const tmpCanvas = document.createElement('canvas');
+// the whole video's own fade at output time t (1 = nothing faded)
+function edgeK(t, what) {
+  const f = S.P && S.P.fade; if (!f || (!f.in && !f.out) || f['no_' + what]) return 1;
+  let k = 1;
+  if (f.in > 0) k = Math.min(k, t / f.in);
+  if (f.out > 0) k = Math.min(k, (outDur() - t) / f.out);
+  return clamp(k, 0, 1);
+}
 function draw() {
   V.frameReq = 0;
   if (!S.view || !S.P) return;
+  const veil = $('fadeVeil'); if (veil) veil.style.opacity = S.trim ? 0 : 1 - edgeK(S.t, 'picture');
   const cv = $('view'), ctx = cv.getContext('2d');
   const cw = cv.width, ch = cv.height;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
@@ -344,7 +361,11 @@ function draw() {
   if (nx < 0) {
     // inside the start of piece i that came in with a transition: draw it blended with i-1
     if (i > 0 && segs[i].trans && t < st[i] + segs[i].trans.dur) drawTrans(ctx, cw, ch, i - 1, i, (t - st[i]) / segs[i].trans.dur, t, st);
-    else drawSource(ctx, A, L.src, cw, ch);
+    else {
+      drawSource(ctx, A, L.src, cw, ch);
+      const k = segFadeK(i, t, st);
+      if (k < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - k})`; ctx.fillRect(0, 0, cw, ch); }
+    }
   } else drawTrans(ctx, cw, ch, i, nx, (t - st[nx]) / segs[nx].trans.dur, t, st);
   void cur;
   renderOverlaysAt(t);
@@ -352,40 +373,136 @@ function draw() {
 }
 function srcAt(j, t, st) { const s = S.P.segments[j]; return s.in + clamp(t - st[j], 0, segDur(s) - 1e-3) * s.speed; }
 function drawTrans(ctx, cw, ch, a, b, p, t, st) {
-  p = clamp(p, 0, 1);
-  const type = S.P.segments[b].trans.type;
   const va = V.vids[a % 2], vb = V.vids[b % 2], sa = srcAt(a, t, st), sb = srcAt(b, t, st);
-  if (tmpCanvas.width !== cw || tmpCanvas.height !== ch) { tmpCanvas.width = cw; tmpCanvas.height = ch; }
-  const tc = tmpCanvas.getContext('2d');
-  tc.fillStyle = '#000'; tc.fillRect(0, 0, cw, ch);
-  drawSource(tc, vb, sb, cw, ch);
-  if (type === 'whip' || type === 'slide') {
-    ctx.save(); if (type === 'whip') ctx.filter = `blur(${Math.round(Math.sin(p * Math.PI) * cw / 60)}px)`;
-    const e = p * p * (3 - 2 * p);
-    ctx.translate(-e * cw, 0); drawSource(ctx, va, sa, cw, ch); ctx.translate(cw, 0); ctx.drawImage(tmpCanvas, 0, 0); ctx.restore();
-    return;
+  paintTrans(ctx, cw, ch, S.P.segments[b].trans.type, p,
+    (c) => drawSource(c, va, sa, cw, ch), (c) => drawSource(c, vb, sb, cw, ch));
+}
+/* transitions: drawn by the same rules as FFmpeg's xfade, so the preview looks
+   like the saved video. P is xfade's progress (1 at the start, 0 at the end);
+   A and B paint the outgoing and incoming picture over the whole canvas. */
+const ss = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+const fract = (v) => v - Math.floor(v);
+const frand = (x, y) => fract(Math.sin(x * 12.9898 + y * 78.233) * 43758.545);
+const trLayer = document.createElement('canvas'), trMask = document.createElement('canvas'), trSmall = document.createElement('canvas');
+function trFit(c, w, h) { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return c.getContext('2d'); }
+// paint into the spare canvas and give it back
+function trPaint(cw, ch, paint, filter) {
+  const c = trFit(trLayer, cw, ch);
+  c.save(); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.filter = 'none';
+  c.fillStyle = '#000'; c.fillRect(0, 0, cw, ch); paint(c); c.restore();
+  return trLayer;
+}
+// add a picture on top, scaled by k (light adds up, like xfade's sums)
+function trAdd(ctx, cw, ch, paint, k, filter) {
+  if (k <= 0.002) return;
+  const l = trPaint(cw, ch, paint);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, k); if (filter) ctx.filter = filter;
+  ctx.drawImage(l, 0, 0); ctx.restore();
+}
+function trAddColor(ctx, cw, ch, color, k) {
+  if (k <= 0.002) return;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, k); ctx.fillStyle = color; ctx.fillRect(0, 0, cw, ch); ctx.restore();
+}
+// B over A through a per-pixel weight (worked out on a smaller grid)
+function trMasked(ctx, cw, ch, P, fn, A, B) {
+  A(ctx);
+  const mw = Math.min(cw, 384), mh = Math.max(1, Math.round(mw * ch / cw));
+  const mc = trFit(trMask, mw, mh), img = mc.createImageData(mw, mh), d = img.data;
+  const kx = cw / mw, ky = ch / mh;
+  for (let y = 0, i = 0; y < mh; y++) {
+    const fy = (y + 0.5) * ky;
+    for (let x = 0; x < mw; x++, i += 4) { d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = 255 * clamp(fn((x + 0.5) * kx, fy, cw, ch, P), 0, 1); }
   }
-  if (type === 'fadeblack') {
-    if (p < 0.5) { drawSource(ctx, va, sa, cw, ch); ctx.fillStyle = `rgba(0,0,0,${p * 2})`; ctx.fillRect(0, 0, cw, ch); }
-    else { ctx.drawImage(tmpCanvas, 0, 0); ctx.fillStyle = `rgba(0,0,0,${2 - p * 2})`; ctx.fillRect(0, 0, cw, ch); }
-    return;
-  }
-  if (type === 'zoom') {
-    ctx.drawImage(tmpCanvas, 0, 0);
-    ctx.save(); ctx.globalAlpha = 1 - p; const k = 1 + p * 0.8;
-    ctx.translate(cw / 2, ch / 2); ctx.scale(k, k); ctx.translate(-cw / 2, -ch / 2); drawSource(ctx, va, sa, cw, ch); ctx.restore();
-    return;
-  }
-  drawSource(ctx, va, sa, cw, ch);
-  if (type === 'glitch') {
-    const n = Math.max(4, Math.round(Math.sin(p * Math.PI) * 48));
-    const sw = Math.max(1, Math.round(cw / n)), sh = Math.max(1, Math.round(ch / n));
-    const small = document.createElement('canvas'); small.width = sw; small.height = sh;
-    const sc = small.getContext('2d'); sc.drawImage(p < 0.5 ? ctx.canvas : tmpCanvas, 0, 0, sw, sh);
-    ctx.imageSmoothingEnabled = false; ctx.drawImage(small, 0, 0, cw, ch); ctx.imageSmoothingEnabled = true;
-    return;
-  }
-  ctx.save(); ctx.globalAlpha = p; ctx.drawImage(tmpCanvas, 0, 0); ctx.restore(); // fade, dissolve
+  mc.putImageData(img, 0, 0);
+  const l = trPaint(cw, ch, B), lc = trLayer.getContext('2d');
+  lc.save(); lc.globalCompositeOperation = 'destination-in'; lc.imageSmoothingEnabled = true; lc.drawImage(trMask, 0, 0, cw, ch); lc.restore();
+  ctx.drawImage(l, 0, 0);
+}
+function trShift(ctx, paint, dx, dy) { ctx.save(); ctx.translate(dx, dy); paint(ctx); ctx.restore(); }
+const geo = (f) => ({ d: f });
+const msk = (f) => ({ m: f });
+const smooth = (f) => msk((x, y, W, H, P) => ss(0, 1, f(x, y, W, H) - 2 * P + 1)); // B weight = smoothstep(1 + f - 2P)
+const slice = (f) => msk((x, y, W, H, P) => { const v = f(x, y, W, H); return ss(-0.5, 0, v - P * 1.5) <= fract(10 * v) ? 0 : 1; });
+const TR = {
+  fade: { d: (ctx, cw, ch, P, A, B) => { trAdd(ctx, cw, ch, A, P); trAdd(ctx, cw, ch, B, 1 - P); } },
+  dissolve: msk((x, y, W, H, P) => (frand(Math.floor(x), Math.floor(y)) * 2 + P * 2 - 1.5 >= 0.5 ? 0 : 1)),
+  fadeblack: { d: (ctx, cw, ch, P, A, B) => { const s1 = ss(0.8, 1, P), s2 = ss(0.2, 1, P); trAdd(ctx, cw, ch, A, P * s1); trAdd(ctx, cw, ch, B, (1 - P) * (1 - s2)); } },
+  fadewhite: { d: (ctx, cw, ch, P, A, B) => { const s1 = ss(0.8, 1, P), s2 = ss(0.2, 1, P); trAdd(ctx, cw, ch, A, P * s1); trAdd(ctx, cw, ch, B, (1 - P) * (1 - s2)); trAddColor(ctx, cw, ch, '#fff', P * (1 - s1) + (1 - P) * s2); } },
+  fadegrays: { d: (ctx, cw, ch, P, A, B) => { const s1 = ss(0.8, 1, P), s2 = ss(0.2, 1, P); trAdd(ctx, cw, ch, A, P * s1); trAdd(ctx, cw, ch, A, P * (1 - s1), 'grayscale(1)'); trAdd(ctx, cw, ch, B, (1 - P) * s2, 'grayscale(1)'); trAdd(ctx, cw, ch, B, (1 - P) * (1 - s2)); } },
+  hblur: { d: (ctx, cw, ch, P, A, B) => {
+    const mix = (c) => { trAdd(c, cw, ch, A, P); trAdd(c, cw, ch, B, 1 - P); };
+    const prog = P <= 0.5 ? P * 2 : (1 - P) * 2, size = 1 + (cw / 2) * prog;
+    const sw = Math.max(1, Math.round(cw / size)), sc = trFit(trSmall, sw, ch);
+    const tmp = document.createElement('canvas'); tmp.width = cw; tmp.height = ch; const tc = tmp.getContext('2d'); tc.fillStyle = '#000'; tc.fillRect(0, 0, cw, ch); mix(tc);
+    sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = 'high'; sc.drawImage(tmp, 0, 0, sw, ch);
+    ctx.imageSmoothingEnabled = true; ctx.drawImage(trSmall, 0, 0, cw, ch);
+  } },
+  wipeleft: msk((x, y, W, H, P) => (x > W * P ? 1 : 0)),
+  wiperight: msk((x, y, W, H, P) => (x > W * (1 - P) ? 0 : 1)),
+  wipeup: msk((x, y, W, H, P) => (y > H * P ? 1 : 0)),
+  wipedown: msk((x, y, W, H, P) => (y > H * (1 - P) ? 0 : 1)),
+  wipetl: msk((x, y, W, H, P) => (x <= W * P && y <= H * P ? 0 : 1)),
+  wipetr: msk((x, y, W, H, P) => (x > W * (1 - P) && y <= H * P ? 0 : 1)),
+  wipebl: msk((x, y, W, H, P) => (x <= W * P && y > H * (1 - P) ? 0 : 1)),
+  wipebr: msk((x, y, W, H, P) => (x > W * (1 - P) && y > H * (1 - P) ? 0 : 1)),
+  diagtl: smooth((x, y, W, H) => (x / W) * (y / H)),
+  diagtr: smooth((x, y, W, H) => ((W - 1 - x) / W) * (y / H)),
+  diagbl: smooth((x, y, W, H) => (x / W) * ((H - 1 - y) / H)),
+  diagbr: smooth((x, y, W, H) => ((W - 1 - x) / W) * ((H - 1 - y) / H)),
+  radial: msk((x, y, W, H, P) => ss(0, 1, Math.atan2(x - W / 2, y - H / 2) - (P - 0.5) * (Math.PI * 2.5))),
+  slide: geo((ctx, cw, ch, P, A, B) => { trShift(ctx, A, -cw * (1 - P), 0); trShift(ctx, B, cw * P, 0); }),
+  slideright: geo((ctx, cw, ch, P, A, B) => { trShift(ctx, A, cw * (1 - P), 0); trShift(ctx, B, -cw * P, 0); }),
+  slideup: geo((ctx, cw, ch, P, A, B) => { trShift(ctx, A, 0, -ch * (1 - P)); trShift(ctx, B, 0, ch * P); }),
+  slidedown: geo((ctx, cw, ch, P, A, B) => { trShift(ctx, A, 0, ch * (1 - P)); trShift(ctx, B, 0, -ch * P); }),
+  whip: smooth((x, y, W) => x / W), // FFmpeg's smoothleft
+  smoothright: smooth((x, y, W) => (W - 1 - x) / W),
+  smoothup: smooth((x, y, W, H) => y / H),
+  smoothdown: smooth((x, y, W, H) => (H - 1 - y) / H),
+  coverleft: geo((ctx, cw, ch, P, A, B) => { A(ctx); trShift(ctx, B, cw * P, 0); }),
+  coverright: geo((ctx, cw, ch, P, A, B) => { A(ctx); trShift(ctx, B, -cw * P, 0); }),
+  coverup: geo((ctx, cw, ch, P, A, B) => { A(ctx); trShift(ctx, B, 0, ch * P); }),
+  coverdown: geo((ctx, cw, ch, P, A, B) => { A(ctx); trShift(ctx, B, 0, -ch * P); }),
+  revealleft: geo((ctx, cw, ch, P, A, B) => { B(ctx); trShift(ctx, A, -cw * (1 - P), 0); }),
+  revealright: geo((ctx, cw, ch, P, A, B) => { B(ctx); trShift(ctx, A, cw * (1 - P), 0); }),
+  revealup: geo((ctx, cw, ch, P, A, B) => { B(ctx); trShift(ctx, A, 0, -ch * (1 - P)); }),
+  revealdown: geo((ctx, cw, ch, P, A, B) => { B(ctx); trShift(ctx, A, 0, ch * (1 - P)); }),
+  zoom: { d: (ctx, cw, ch, P, A, B) => { // FFmpeg's zoomin: dive into the middle of A, then fade to B
+    B(ctx);
+    const k = 1 / Math.max(ss(0.5, 1, P), 1 / 60), a = ss(0, 0.5, P);
+    if (a <= 0.002) return;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(cw / 2, ch / 2); ctx.scale(k, k); ctx.translate(-cw / 2, -ch / 2); A(ctx); ctx.restore();
+  } },
+  circleopen: msk((x, y, W, H, P) => 1 - ss(0, 1, Math.hypot(x - W / 2, y - H / 2) / Math.hypot(W / 2, H / 2) + (P - 0.5) * 3)),
+  circleclose: msk((x, y, W, H, P) => 1 - ss(0, 1, 1 - Math.hypot(x - W / 2, y - H / 2) / Math.hypot(W / 2, H / 2) + (P - 0.5) * 3)),
+  circlecrop: { d: (ctx, cw, ch, P, A, B) => {
+    const z = Math.pow(2 * Math.abs(P - 0.5), 3) * Math.hypot(cw / 2, ch / 2);
+    ctx.save(); ctx.beginPath(); ctx.arc(cw / 2, ch / 2, Math.max(0, z), 0, Math.PI * 2); ctx.clip(); (P < 0.5 ? B : A)(ctx); ctx.restore();
+  } },
+  vertopen: smooth((x, y, W) => 1 - Math.abs(x - W / 2) / (W / 2)),
+  vertclose: smooth((x, y, W) => Math.abs(x - W / 2) / (W / 2)),
+  horzopen: smooth((x, y, W, H) => 1 - Math.abs(y - H / 2) / (H / 2)),
+  horzclose: smooth((x, y, W, H) => Math.abs(y - H / 2) / (H / 2)),
+  squeezeh: geo((ctx, cw, ch, P, A, B) => { B(ctx); if (P <= 0.001) return; ctx.save(); ctx.translate(0, ch * (0.5 - P / 2)); ctx.scale(1, P); A(ctx); ctx.restore(); }),
+  squeezev: geo((ctx, cw, ch, P, A, B) => { B(ctx); if (P <= 0.001) return; ctx.save(); ctx.translate(cw * (0.5 - P / 2), 0); ctx.scale(P, 1); A(ctx); ctx.restore(); }),
+  glitch: { d: (ctx, cw, ch, P, A, B) => { // FFmpeg's pixelize: bigger blocks to the middle, cross-fading
+    const dist = Math.ceil(Math.min(P, 1 - P) * 50) / 50, sq = 2 * dist * Math.min(cw, ch) / 20;
+    const tmp = document.createElement('canvas'); tmp.width = cw; tmp.height = ch; const tc = tmp.getContext('2d');
+    tc.fillStyle = '#000'; tc.fillRect(0, 0, cw, ch); trAdd(tc, cw, ch, A, P); trAdd(tc, cw, ch, B, 1 - P);
+    if (sq < 1) { ctx.drawImage(tmp, 0, 0); return; }
+    const sw = Math.max(1, Math.round(cw / sq)), sh = Math.max(1, Math.round(ch / sq)), sc = trFit(trSmall, sw, sh);
+    sc.imageSmoothingEnabled = true; sc.drawImage(tmp, 0, 0, sw, sh);
+    ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(trSmall, 0, 0, cw, ch); ctx.restore();
+  } },
+  hlslice: slice((x, y, W) => x / W),
+  hrslice: slice((x, y, W) => (W - 1 - x) / W),
+  vuslice: slice((x, y, W, H) => y / H),
+  vdslice: slice((x, y, W, H) => (H - 1 - y) / H),
+};
+function paintTrans(ctx, cw, ch, type, p, A, B) {
+  const P = 1 - clamp(p, 0, 1), d = TR[type] || TR.fade;
+  ctx.save(); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
+  if (d.m) trMasked(ctx, cw, ch, P, d.m, A, B); else d.d(ctx, cw, ch, P, A, B);
+  ctx.restore();
 }
 function requestDraw() { if (!V.frameReq) V.frameReq = requestAnimationFrame(draw); }
 
@@ -430,7 +547,7 @@ function syncMedia(playing) {
   const ms = segs[main], msrc = srcAt(main, t, st);
   if (!L.gap) S.P.tracks.forEach((tr, k) => {
     const p = trackPlayer(k); if (!p) return;
-    let g = tr.mute || (ms.mute || []).includes(k) ? 0 : tr.volume / 100;
+    let g = tr.mute || (ms.mute || []).includes(k) ? 0 : tr.volume / 100 * segFadeK(main, t, st) * edgeK(t, 'sound');
     if (S.solo.size && !S.solo.has('t' + k)) g = 0; // solo: only the chosen channels are heard (preview only)
     setGain(p, g);
     p.el.playbackRate = ms.speed;
@@ -454,6 +571,7 @@ function syncMedia(playing) {
       if (a.fade_in > 0) g *= clamp(local / a.fade_in, 0, 1);
       if (a.fade_out > 0) g *= clamp((a.len - local) / a.fade_out, 0, 1);
       if (a.kind === 'music') g *= V.duckGain;
+      g *= edgeK(t, 'sound');
       const row = rowOf(a);
       g *= row.mute ? 0 : row.volume / 100;
       if (S.solo.size && !S.solo.has('r' + (a.track || 0))) g = 0;
@@ -759,7 +877,7 @@ function renderTimeline() {
   if (S.trim) return;
   const od = outDur(), sc = $('tlScroll');
   const minPx = (sc.clientWidth - 40) / Math.max(od, 1);
-  S.px = Math.max(S.px, Math.min(minPx, 400));
+  if (!S.dragging) S.px = Math.max(S.px, Math.min(minPx, 400)); // not mid-drag: the scale would move under the mouse
   const W = Math.max(sc.clientWidth, od * S.px + 120);
   $('tlInner').style.width = W + 'px';
   const st = starts(), segs = S.P.segments;
@@ -772,7 +890,7 @@ function renderTimeline() {
         const x = st[i] * S.px, w = segDur(s) * S.px;
         const sel = S.sel && S.sel.kind === 'seg' && S.sel.id === s.id ? ' sel' : '';
         const lbl = s.speed !== 1 ? `<span class="lbl">${s.speed}×</span>` : '';
-        html += `<div class="blk seg${sel}" data-seg="${s.id}" style="left:${x}px;width:${w}px;${stripBg(s, w)}">${lbl}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
+        html += `<div class="blk seg${sel}" data-seg="${s.id}" style="left:${x}px;width:${w}px;${stripBg(s, w)}">${lbl}${fadeMarks(s.fade_in, s.fade_out, true)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
         if (s.gap > 0) html += `<div class="blk gapb${S.sel && S.sel.kind === 'gap' && S.sel.id === s.id ? ' sel' : ''}" data-gap="${s.id}" style="left:${(st[i] - s.gap) * S.px}px;width:${s.gap * S.px}px" title="${T('فراغ: أسود بدون صوت. اختاره واضغط Delete تشيله.', 'Gap: black, no sound. Select it and press Delete to remove it.')}">${s.gap * S.px > 60 ? T('فراغ', 'Gap') : ''}</div>`;
         else if (i > 0) html += `<div class="trans-pin${s.trans ? ' on' : ''}" data-trans="${s.id}" style="left:${(st[i] + (s.trans ? s.trans.dur / 2 : 0)) * S.px}px" title="${T('الانتقال بين القطعتين', 'Transition between the pieces')}"></div>`;
       });
@@ -784,7 +902,7 @@ function renderTimeline() {
       hh = `<div class="tl-head" data-track="${r.k}"><button class="ibtn${t.mute ? ' off' : ''}" data-mute="${r.k}" title="${t.mute ? T('شغّل الصوت', 'Unmute') : T('اكتم', 'Mute')}"><svg><use href="#i-${t.mute ? 'mute' : 'vol'}"/></svg></button><span class="nm" title="${esc(t.title)}">${esc(t.title)}</span><span class="dim" translate="no">${t.volume}%</span></div>`;
       segs.forEach((s, i) => {
         const muted = t.mute || (s.mute || []).includes(r.k);
-        html += `<div class="blk aud${muted ? ' muted' : ''}" data-aseg="${s.id}" data-k="${r.k}" style="left:${st[i] * S.px}px;width:${segDur(s) * S.px}px"><canvas data-wave="${r.k}" data-in="${s.in}" data-out="${s.out}"></canvas></div>`;
+        html += `<div class="blk aud${muted ? ' muted' : ''}" data-aseg="${s.id}" data-k="${r.k}" style="left:${st[i] * S.px}px;width:${segDur(s) * S.px}px"><canvas data-wave="${r.k}" data-in="${s.in}" data-out="${s.out}"></canvas>${fadeMarks(s.fade_in, s.fade_out, false)}</div>`;
       });
     } else if (r.kind === 'ov') {
       const L = lanes(S.P.overlays, (o) => o.start, (o) => o.end);
@@ -809,7 +927,7 @@ function renderTimeline() {
       if (!mine.length) html += `<span class="tl-empty">${T('اسحب صوت من «ملفات المشروع» لهني', 'Drag a sound here from “Project files”')}</span>`;
       for (const a of mine) {
         const sel = S.sel && S.sel.kind === 'au' && S.sel.id === a.id ? ' sel' : '';
-        html += `<div class="blk mus${a.kind === 'sfx' ? ' sfx' : ''}${sel}" data-au="${a.id}" style="left:${a.start * S.px}px;width:${a.len * S.px}px;top:${4 + L.lane[a.id] * 26}px;height:24px;bottom:auto">${esc(a.name)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
+        html += `<div class="blk mus${a.kind === 'sfx' ? ' sfx' : ''}${sel}" data-au="${a.id}" style="left:${a.start * S.px}px;width:${a.len * S.px}px;top:${4 + L.lane[a.id] * 26}px;height:24px;bottom:auto">${esc(a.name)}${fadeMarks(a.fade_in, a.fade_out, true)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
       }
     }
     heads.push(hh);
@@ -901,6 +1019,7 @@ $('tlScroll').addEventListener('pointerdown', (ev) => {
   const edge = ev.target.dataset.edge || '';
   const before = JSON.stringify(S.P);
   let changed = false;
+  if (ev.target.dataset.fade) { fadeDrag(blk, ev.target.dataset.fade, before, t0); return; }
   if (blk.dataset.gap) { select('gap', blk.dataset.gap); seekIfIdle(t0); return; }
   if (blk.dataset.seg || blk.dataset.aseg) {
     const id = blk.dataset.seg || blk.dataset.aseg;
@@ -952,6 +1071,55 @@ $('tlScroll').addEventListener('pointerdown', (ev) => {
   dragLoop(mv, () => finishDrag(before, changed));
 });
 function seekIfIdle(t) { if (!S.playing) seek(t); }
+/* fades on the timeline, like Sony Vegas: a handle in each top corner, dragged
+   inwards; a slanted line shows how long the piece takes to come in or go */
+function fadeMarks(fi, fo, handles) {
+  const px = S.px, a = (fi || 0) * px, b = (fo || 0) * px;
+  const curve = (cls, w, pts, v) => w > 0 ? `<span class="fcurve ${cls}" style="width:${w}px"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="${pts}"/><line ${cls === 'in' ? 'x1="0" y1="100" x2="100" y2="0"' : 'x1="0" y1="0" x2="100" y2="100"'}/></svg>${w > 44 ? `<i translate="no">${v.toFixed(1)}s</i>` : ''}</span>` : '';
+  return curve('in', a, '0,0 100,0 0,100', fi || 0) + curve('out', b, '0,0 100,0 100,100', fo || 0) +
+    (handles ? `<i class="fh in" data-fade="in" style="left:${Math.max(0, a - 5)}px" title="${T('اسحب: ظهور بالتدريج. ضغطتين تشيله.', 'Drag: fade in. Double-click removes it.')}"></i><i class="fh out" data-fade="out" style="right:${Math.max(0, b - 5)}px" title="${T('اسحب: اختفاء بالتدريج. ضغطتين تشيله.', 'Drag: fade out. Double-click removes it.')}"></i>` : '');
+}
+// the fade a piece of video gives at output time t (1 = full picture and sound)
+function segFadeK(i, t, st) {
+  const s = S.P.segments[i]; if (!s || (!s.fade_in && !s.fade_out)) return 1;
+  const local = t - st[i], d = segDur(s);
+  let k = 1;
+  if (s.fade_in > 0) k = Math.min(k, local / s.fade_in);
+  if (s.fade_out > 0) k = Math.min(k, (d - local) / s.fade_out);
+  return clamp(k, 0, 1);
+}
+function fadeTarget(blk) {
+  if (blk.dataset.seg) { const i = S.P.segments.findIndex((x) => x.id === blk.dataset.seg); return i < 0 ? null : { it: S.P.segments[i], start: starts()[i], len: segDur(S.P.segments[i]), half: false, kind: 'seg' }; }
+  if (blk.dataset.au) { const a = S.P.audio.find((x) => x.id === blk.dataset.au); return a ? { it: a, start: a.start, len: a.len, half: true, kind: 'au' } : null; }
+  return null;
+}
+function fadeDrag(blk, which, before, t0) {
+  const f = fadeTarget(blk); if (!f) return;
+  const key = which === 'in' ? 'fade_in' : 'fade_out', other = which === 'in' ? 'fade_out' : 'fade_in';
+  // a second press on the same handle right away removes the fade (the timeline
+  // redraws on the first press, so the browser's own double-click never comes)
+  const now = performance.now(), me = f.it.id + which;
+  if (S.fadeTap && S.fadeTap.me === me && now - S.fadeTap.at < 450) {
+    S.fadeTap = null;
+    commit(() => { if (f.kind === 'seg') delete f.it[key]; else f.it[key] = 0; });
+    return;
+  }
+  S.fadeTap = { me, at: now };
+  select(f.kind, f.it.id);
+  const v0 = f.it[key] || 0;
+  let changed = false;
+  const mv = (e) => {
+    const d = tlTime(e) - t0;
+    if (!changed && Math.abs(d * S.px) < 2) return;
+    const max = f.half ? f.len / 2 : f.len - (f.it[other] || 0);
+    let v = which === 'in' ? v0 + d : v0 - d;
+    v = Math.round(clamp(v, 0, Math.max(0, max)) * 100) / 100;
+    if (v < 0.03) v = 0;
+    if (f.kind === 'seg' && !v) delete f.it[key]; else f.it[key] = v;
+    changed = true; renderTimeline(); requestDraw();
+  };
+  dragLoop(mv, () => finishDrag(before, changed));
+}
 // segMove drags a video piece to another time, or between other pieces. The
 // other pieces keep their places and are pushed on only when it lands on them;
 // with "no gaps" on, the place it leaves closes up. Empty time is black.
@@ -1046,7 +1214,8 @@ function parseTime(v) {
   return p.reduce((acc, x) => acc * 60 + x, 0);
 }
 function dragLoop(mv, done) {
-  const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); done(); };
+  S.dragging = true;
+  const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); S.dragging = false; done(); renderTimeline(); };
   window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
 }
 function finishDrag(before, changed) {
@@ -1075,7 +1244,7 @@ function splitHere() {
   if (L.src - s.in < 0.1 || s.out - L.src < 0.1) { toast(T('قرّب المؤشر من نص القطعة عشان تقصها.', 'Move the playhead into the piece to split it.')); return; }
   if (L.i + 1 < segs.length && segs[L.i + 1].trans && S.t >= st[L.i + 1]) { toast(T('ما تقدر تقص وسط انتقال.', "You can't split inside a transition.")); return; }
   commit(() => {
-    const b = { ...s, id: uid('s'), in: L.src }; delete b.trans; delete b.gap;
+    const b = { ...s, id: uid('s'), in: L.src }; delete b.trans; delete b.gap; delete b.fade_in; delete s.fade_out;
     s.out = L.src; segs.splice(L.i + 1, 0, b);
   });
   toast(T('انقصّت القطعة. اختار الجزء اللي ما تبيه واضغط «احذف».', 'Piece split. Select the part you don\'t want and press "Delete".'));
@@ -1252,22 +1421,93 @@ $('railBody').addEventListener('click', (e) => {
 });
 
 /* transitions */
-const TRANS = [['fade', 'تلاشي ناعم', 'Crossfade'], ['fadeblack', 'تلاشي للأسود', 'Fade to black'], ['whip', 'سحب سريع', 'Whip pan'], ['zoom', 'تكبير', 'Zoom'], ['glitch', 'تشويش', 'Glitch'], ['slide', 'انزلاق', 'Slide'], ['dissolve', 'ذوبان', 'Dissolve']];
+// [id, Arabic, English, section]
+const TRANS = [
+  ['fade', 'تلاشي ناعم', 'Crossfade', 'soft'], ['dissolve', 'ذوبان', 'Dissolve', 'soft'], ['fadeblack', 'تلاشي للأسود', 'Fade to black', 'soft'],
+  ['fadewhite', 'وميض أبيض', 'Flash to white', 'soft'], ['fadegrays', 'عبر الأبيض والأسود', 'Through grey', 'soft'], ['hblur', 'ضبابي', 'Blur', 'soft'],
+  ['wipeleft', 'مسح لليسار', 'Wipe left', 'wipe'], ['wiperight', 'مسح لليمين', 'Wipe right', 'wipe'], ['wipeup', 'مسح لفوق', 'Wipe up', 'wipe'], ['wipedown', 'مسح لتحت', 'Wipe down', 'wipe'],
+  ['wipetl', 'زاوية لفوق يسار', 'Corner to top left', 'wipe'], ['wipetr', 'زاوية لفوق يمين', 'Corner to top right', 'wipe'], ['wipebl', 'زاوية لتحت يسار', 'Corner to bottom left', 'wipe'], ['wipebr', 'زاوية لتحت يمين', 'Corner to bottom right', 'wipe'],
+  ['diagtl', 'مايل لفوق يسار', 'Diagonal to top left', 'wipe'], ['diagtr', 'مايل لفوق يمين', 'Diagonal to top right', 'wipe'], ['diagbl', 'مايل لتحت يسار', 'Diagonal to bottom left', 'wipe'], ['diagbr', 'مايل لتحت يمين', 'Diagonal to bottom right', 'wipe'],
+  ['radial', 'عقارب الساعة', 'Clock wipe', 'wipe'],
+  ['slide', 'انزلاق لليسار', 'Slide left', 'push'], ['slideright', 'انزلاق لليمين', 'Slide right', 'push'], ['slideup', 'انزلاق لفوق', 'Slide up', 'push'], ['slidedown', 'انزلاق لتحت', 'Slide down', 'push'],
+  ['whip', 'مسح ناعم لليسار', 'Soft wipe left', 'push'], ['smoothright', 'مسح ناعم لليمين', 'Soft wipe right', 'push'], ['smoothup', 'مسح ناعم لفوق', 'Soft wipe up', 'push'], ['smoothdown', 'مسح ناعم لتحت', 'Soft wipe down', 'push'],
+  ['coverleft', 'تغطية لليسار', 'Cover left', 'push'], ['coverright', 'تغطية لليمين', 'Cover right', 'push'], ['coverup', 'تغطية لفوق', 'Cover up', 'push'], ['coverdown', 'تغطية لتحت', 'Cover down', 'push'],
+  ['revealleft', 'كشف لليسار', 'Reveal left', 'push'], ['revealright', 'كشف لليمين', 'Reveal right', 'push'], ['revealup', 'كشف لفوق', 'Reveal up', 'push'], ['revealdown', 'كشف لتحت', 'Reveal down', 'push'],
+  ['zoom', 'تكبير', 'Zoom in', 'shape'], ['circleopen', 'دائرة تنفتح', 'Circle open', 'shape'], ['circleclose', 'دائرة تتسكر', 'Circle close', 'shape'], ['circlecrop', 'دائرة سودة', 'Iris', 'shape'],
+  ['vertopen', 'باب ينفتح', 'Doors open', 'shape'], ['vertclose', 'باب يتسكر', 'Doors close', 'shape'], ['horzopen', 'ستارة تنفتح', 'Blinds open', 'shape'], ['horzclose', 'ستارة تتسكر', 'Blinds close', 'shape'],
+  ['squeezeh', 'ضغط من فوق وتحت', 'Squeeze flat', 'shape'], ['squeezev', 'ضغط من الجنبين', 'Squeeze thin', 'shape'],
+  ['glitch', 'تشويش مربعات', 'Pixelate', 'fx'], ['hlslice', 'شرائح لليسار', 'Slices left', 'fx'], ['hrslice', 'شرائح لليمين', 'Slices right', 'fx'], ['vuslice', 'شرائح لفوق', 'Slices up', 'fx'], ['vdslice', 'شرائح لتحت', 'Slices down', 'fx'],
+];
+const TRANS_CATS = [['all', 'الكل', 'All'], ['soft', 'ناعمة', 'Soft'], ['wipe', 'مسح', 'Wipes'], ['push', 'انزلاق وتغطية', 'Slide & cover'], ['shape', 'أشكال', 'Shapes'], ['fx', 'شرائح وتشويش', 'Slices & pixels']];
+// the little moving examples: two made-up pictures
+function demoFrame(c, w, h, b) {
+  const g = c.createLinearGradient(0, 0, w, h);
+  if (b) { g.addColorStop(0, '#1d3f73'); g.addColorStop(1, '#3d8fb8'); } else { g.addColorStop(0, '#5a0f1a'); g.addColorStop(1, '#d9472e'); }
+  c.fillStyle = g; c.fillRect(0, 0, w, h);
+  c.fillStyle = b ? 'rgba(255,255,255,.85)' : 'rgba(255,230,200,.9)'; c.font = `800 ${Math.round(h * 0.5)}px Segoe UI, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(b ? 'B' : 'A', w / 2, h / 2 + 1);
+}
+function demoDraw(cv, id, p) {
+  const c = cv.getContext('2d'), w = cv.width, h = cv.height;
+  paintTrans(c, w, h, id, p, (x) => demoFrame(x, w, h, false), (x) => demoFrame(x, w, h, true));
+}
+let demoRun = null;
+function demoPlay(cv) {
+  if (demoRun) cancelAnimationFrame(demoRun.raf);
+  const t0 = performance.now(), id = cv.dataset.demo;
+  const step = () => {
+    const k = ((performance.now() - t0) / 1600) % 1, p = clamp((k - 0.15) / 0.7, 0, 1); // hold A, play, hold B
+    demoDraw(cv, id, p);
+    demoRun = { cv, raf: requestAnimationFrame(step) };
+  };
+  step();
+}
+function demoStop(cv) { if (demoRun && demoRun.cv === cv) { cancelAnimationFrame(demoRun.raf); demoRun = null; } demoDraw(cv, cv.dataset.demo, 0.5); }
+function edgeFadeBox() {
+  const f = S.P.fade || { in: 0, out: 0 };
+  return `<div class="tool"><h5>${T('بداية ونهاية الفيديو', 'Start and end of the video')}</h5>
+    <div class="foot">${T('الفيديو كامل يطلع من الأسود ويختفي له، مع النصوص والملصقات والترجمة والموسيقى.', 'The whole video comes in from black and goes out to black, with the texts, stickers, captions and music.')}</div>
+    <div class="grid2">${fld(T('يطلع من الأسود', 'Fade in'), (f.in || 0).toFixed(1) + 's', `<input type="range" id="pfIn" data-unit="s" min="0" max="5" step="0.1" value="${f.in || 0}">`)}${fld(T('يختفي للأسود', 'Fade out'), (f.out || 0).toFixed(1) + 's', `<input type="range" id="pfOut" data-unit="s" min="0" max="5" step="0.1" value="${f.out || 0}">`)}</div>
+    <div class="row" style="gap:14px"><label class="chk"><input type="checkbox" id="pfPic" ${f.no_picture ? '' : 'checked'}> ${T('الصورة', 'Picture')}</label><label class="chk"><input type="checkbox" id="pfSnd" ${f.no_sound ? '' : 'checked'}> ${T('الصوت', 'Sound')}</label></div>
+    <div class="foot">${T('صفر يعني بدون.', 'Zero means none.')}</div></div>`;
+}
+function bindEdgeFade(body) {
+  const lblOf = (el, v) => { const b = el.closest('.fld') && el.closest('.fld').querySelector('label b'); if (b) b.textContent = v; };
+  for (const [id, key] of [['pfIn', 'in'], ['pfOut', 'out']]) {
+    const r = body.querySelector('#' + id); if (!r) continue;
+    r.oninput = () => lblOf(r, (+r.value).toFixed(1) + 's');
+    r.onchange = () => { commit(() => { S.P.fade = S.P.fade || { in: 0, out: 0 }; S.P.fade[key] = +r.value; }); seek(key === 'in' ? 0 : Math.max(0, outDur() - S.P.fade.out - 0.5)); };
+  }
+  for (const [id, key] of [['pfPic', 'no_picture'], ['pfSnd', 'no_sound']]) {
+    const c = body.querySelector('#' + id); if (!c) continue;
+    c.onchange = () => commit(() => { S.P.fade = S.P.fade || { in: 0, out: 0 }; if (c.checked) delete S.P.fade[key]; else S.P.fade[key] = true; });
+  }
+}
 function renderTransRail(body) {
   const s = S.sel && S.sel.kind === 'trans' ? S.P.segments.find((x) => x.id === S.sel.id) : null;
   const n = S.P.segments.length;
-  body.innerHTML = (n < 2 ? `<div class="foot">${T('الانتقالات تنحط بين قطعتين. قص الفيديو أول («قص هني» تحت)، بعدين اضغط على المعيّن بين القطعتين.', 'Transitions go between two pieces. Split the video first ("Split here" below), then click the diamond between the pieces.')}</div>`
+  body.innerHTML = edgeFadeBox() + (n < 2 ? `<div class="foot">${T('الانتقالات تنحط بين قطعتين. قص الفيديو أول («قص هني» تحت)، بعدين اضغط على المعيّن بين القطعتين.', 'Transitions go between two pieces. Split the video first ("Split here" below), then click the diamond between the pieces.')}</div>`
     : !s ? `<div class="foot">${T('اضغط على المعيّن ◆ بين قطعتين بالخط الزمني، واختار الانتقال هني.', 'Click the ◆ diamond between two pieces on the timeline, then pick the transition here.')}</div>`
       : `<h4>${T('الانتقال لهالقطعة', 'Transition into this piece')}</h4>`) +
-    `<div class="trans-grid">${TRANS.map(([id, ar, en]) => `<button class="trans-card${s && s.trans && s.trans.type === id ? ' on' : ''}" data-tr="${id}" ${s ? '' : 'disabled'}><div class="demo tr-${id}"></div>${T(ar, en)}</button>`).join('')}</div>` +
+    `<div class="chips" id="trCats">${TRANS_CATS.map(([k, ar, en]) => `<button class="chip${(S.trCat || 'all') === k ? ' on' : ''}" data-trcat="${k}">${T(ar, en)}${k === 'all' ? ` <b translate="no">${TRANS.length}</b>` : ''}</button>`).join('')}</div>` +
+    `<div class="trans-grid">${TRANS.filter((x) => (S.trCat || 'all') === 'all' || x[3] === S.trCat).map(([id, ar, en]) => `<button class="trans-card${s && s.trans && s.trans.type === id ? ' on' : ''}" data-tr="${id}" ${s ? '' : 'aria-disabled="true"'}><canvas class="demo" data-demo="${id}" width="120" height="68"></canvas>${T(ar, en)}</button>`).join('')}</div>` +
     (s ? `<div class="fld" style="margin-top:12px"><label>${T('المدة', 'Length')}<b translate="no">${s.trans ? s.trans.dur.toFixed(2) : '0.50'}s</b></label><input type="range" id="trDur" data-unit="s" min="0.2" max="2" step="0.05" value="${s.trans ? s.trans.dur : 0.5}"></div>
       <button class="btn small ghost" data-tr="none">${T('بدون انتقال (قص مباشر)', 'No transition (straight cut)')}</button>
       <div class="row" style="margin-top:10px"><button class="btn small" onclick="applyTransAll()">${T('نفس الانتقال لكل القطع', 'Same transition everywhere')}</button></div>` : '');
   const dur = $('trDur');
   if (dur) dur.oninput = () => commit(() => { if (s.trans) s.trans.dur = +dur.value; });
+  body.querySelectorAll('canvas[data-demo]').forEach((cv) => {
+    demoDraw(cv, cv.dataset.demo, 0.5);
+    const card = cv.closest('.trans-card');
+    card.onmouseenter = () => demoPlay(cv); card.onmouseleave = () => demoStop(cv);
+    card.onfocus = () => demoPlay(cv); card.onblur = () => demoStop(cv);
+  });
+  body.querySelectorAll('[data-trcat]').forEach((b) => { b.onclick = () => { S.trCat = b.dataset.trcat; renderRail(); }; });
+  bindEdgeFade(body);
 }
 $('railBody').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-tr]'); if (!b || !S.sel || S.sel.kind !== 'trans') return;
+  const b = e.target.closest('[data-tr]'); if (!b) return;
+  if (!S.sel || S.sel.kind !== 'trans') { toast(T('اختار مكان الانتقال أول: اضغط على المعيّن ◆ بين قطعتين بالخط الزمني.', 'Pick where the transition goes first: click the ◆ diamond between two pieces on the timeline.')); return; }
   const id = S.sel.id, type = b.dataset.tr;
   commit(() => { const s = S.P.segments.find((x) => x.id === id); if (!s) return; if (type === 'none') delete s.trans; else s.trans = { type, dur: s.trans ? s.trans.dur : 0.5 }; });
   renderRail();
@@ -1523,6 +1763,8 @@ function inspSeg(g) {
   const i = S.P.segments.indexOf(g);
   return `<h3>${T('قطعة فيديو', 'Video piece')} ${i + 1}</h3><div class="sub" translate="no" dir="ltr">${fmt(g.in)} → ${fmt(g.out)}</div>
   ${fld(T('السرعة', 'Speed'), g.speed + '×', `<div class="seg wrap" id="segSpeed">${SPEEDS.map((v) => `<button data-v="${v}" class="${g.speed === v ? 'on' : ''}">${v}×</button>`).join('')}</div>`)}
+  <div class="grid2">${fld(T('يطلع من الأسود', 'Fade in from black'), (g.fade_in || 0).toFixed(1) + 's', `<input type="range" id="segFi" data-unit="s" min="0" max="${Math.min(10, segDur(g)).toFixed(1)}" step="0.1" value="${g.fade_in || 0}">`)}${fld(T('يختفي للأسود', 'Fade out to black'), (g.fade_out || 0).toFixed(1) + 's', `<input type="range" id="segFo" data-unit="s" min="0" max="${Math.min(10, segDur(g)).toFixed(1)}" step="0.1" value="${g.fade_out || 0}">`)}</div>
+  <div class="foot">${T('والصوت يعلى وينزل معاه. تقدر تسحبها بعد من زوايا القطعة فوق بالخط الزمني.', 'The sound rises and falls with it. You can also drag them from the top corners of the piece on the timeline.')}</div>
   <div class="foot" style="margin:-4px 0 12px">${T('أسرع للمشي واللوت، وأبطأ للحظة الحلوة.', 'Faster for walking and looting, slower for the big moment.')}</div>
   <div class="lbl" style="color:var(--muted);font-size:12.5px;margin-bottom:4px">${T('اكتم بهالقطعة', 'Mute in this piece')}</div>
   ${S.P.tracks.map((t, k) => `<label class="chk"><input type="checkbox" data-smute="${k}" ${(g.mute || []).includes(k) ? 'checked' : ''}> ${esc(t.title)}</label>`).join('')}
@@ -1530,6 +1772,12 @@ function inspSeg(g) {
   <div class="row wrap"><button class="btn small" onclick="splitHere()"><svg><use href="#i-cut"/></svg>${T('قص عند المؤشر', 'Split at the playhead')}</button><button class="btn small danger" onclick="deleteSel()"><svg><use href="#i-del"/></svg>${T('احذف القطعة', 'Delete the piece')}</button></div>`;
 }
 function bindSeg(box, g) {
+  const lbl = (el, v) => { const b = el.closest('.fld') && el.closest('.fld').querySelector('label b'); if (b) b.textContent = v; };
+  for (const [id, key] of [['segFi', 'fade_in'], ['segFo', 'fade_out']]) {
+    const r = box.querySelector('#' + id);
+    r.oninput = () => lbl(r, (+r.value).toFixed(1) + 's');
+    r.onchange = () => commit(() => { g[key] = +r.value; });
+  }
   box.querySelector('#segSpeed').onclick = (e) => { const b = e.target.closest('button'); if (b) commit(() => { g.speed = +b.dataset.v; }); };
   box.querySelectorAll('[data-smute]').forEach((c) => { c.onchange = () => commit(() => { const k = +c.dataset.smute; g.mute = (g.mute || []).filter((x) => x !== k); if (c.checked) g.mute.push(k); }); });
 }
@@ -2545,6 +2793,7 @@ function projDefaults() {
   P.captions = P.captions || { on: false, lines: [] }; P.captions.lines = P.captions.lines || [];
   P.zoom = P.zoom || { level: 1.8, regions: [] }; P.zoom.regions = P.zoom.regions || [];
   P.vertical = P.vertical || { on: false, layout: 'blur' };
+  P.fade = P.fade || { in: 0, out: 0 };
   P.markers = P.markers || [];
   P.media = P.media || [];
   P.audio_tracks = P.audio_tracks || 1;

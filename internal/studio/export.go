@@ -15,6 +15,17 @@ var xfadeName = map[string]string{
 	"glitch": "pixelize", "dissolve": "dissolve", "slide": "slideleft",
 }
 
+// the other transitions are called by FFmpeg's own names
+func init() {
+	for _, n := range strings.Fields(`fadewhite fadegrays hblur wipeleft wiperight wipeup wipedown wipetl wipetr wipebl wipebr
+		diagtl diagtr diagbl diagbr radial slideright slideup slidedown smoothright smoothup smoothdown
+		coverleft coverright coverup coverdown revealleft revealright revealup revealdown
+		circleopen circleclose circlecrop vertopen vertclose horzopen horzclose squeezeh squeezev
+		hlslice hrslice vuslice vdslice`) {
+		xfadeName[n] = n
+	}
+}
+
 // OverlayMedia is what the page drew for one overlay.
 type OverlayMedia struct {
 	ID   string
@@ -116,8 +127,8 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			continue
 		}
 		s := p.Segments[pc.seg]
-		g = append(g, fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d,format=yuv420p%s[v%d]",
-			vIn[pc.seg], f3(s.In), f3(s.Out), f3(s.Speed), fps, sar, k))
+		g = append(g, fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d,format=yuv420p%s%s[v%d]",
+			vIn[pc.seg], f3(s.In), f3(s.Out), f3(s.Speed), fps, sar, pieceFades(s, false), k))
 	}
 	vj := joinPieces(&g, pcs, "v", false)
 
@@ -179,7 +190,7 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		g = append(g, fmt.Sprintf("%s[capv]overlay=x=0:y=%d:eof_action=pass[vcap]", cur, o.CaptionY))
 		cur = "[vcap]"
 	}
-	g = append(g, cur+"format=yuv420p[vout]")
+	g = append(g, cur+p.edgeFade(false)+"format=yuv420p[vout]")
 
 	// ---- sound: every source through the pieces
 	// audio tracks with music go down while the mic talks
@@ -232,7 +243,7 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			if a := atempo(s.Speed); a != "" {
 				chain += "," + a
 			}
-			chain += fmt.Sprintf(",volume=%s[t%da%d]", f3(vol), k, pk)
+			chain += fmt.Sprintf(",volume=%s%s[t%da%d]", f3(vol), pieceFades(s, true), k, pk)
 			g = append(g, chain)
 		}
 		out := joinPieces(&g, pcs, fmt.Sprintf("t%da", k), true)
@@ -309,7 +320,7 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		}
 		mixIn = append(mixIn, bus)
 	}
-	loud := loudChain(p.Loud) // the whole sound evened to the platform's loudness
+	loud := loudChain(p.Loud) + p.edgeFade(true) // the whole sound evened to the platform's loudness, then the video's own fade
 	if len(mixIn) == 1 {
 		g = append(g, "[voice]alimiter=limit=0.97:level=0"+loud+"[aout]")
 	} else {
@@ -379,6 +390,44 @@ func slideExpr(o Overlay, x, y string, ow, oh, d float64) (string, string) {
 		y += fmt.Sprintf("+%s*%s+%s*%s", f3(iy), pin, f3(oy), pout)
 	}
 	return x, y
+}
+
+// edgeFade is the whole video's fade from black at the start and to black at
+// the end: "fade=...," before the last picture step, or ",afade=..." for the sound.
+func (p *Project) edgeFade(audio bool) string {
+	f := p.Fade
+	if !f.fades() || (audio && f.NoSound) || (!audio && f.NoPicture) {
+		return ""
+	}
+	name, parts := "fade", []string{}
+	if audio {
+		name = "afade"
+	}
+	if f.In > 0 {
+		parts = append(parts, fmt.Sprintf("%s=t=in:st=0:d=%s", name, f3(f.In)))
+	}
+	if f.Out > 0 {
+		parts = append(parts, fmt.Sprintf("%s=t=out:st=%s:d=%s", name, f3(math.Max(0, p.OutDuration()-f.Out)), f3(f.Out)))
+	}
+	if audio {
+		return "," + strings.Join(parts, ",")
+	}
+	return strings.Join(parts, ",") + ","
+}
+
+// pieceFades is a piece's own fade from/to black (or its sound's rise and fall).
+func pieceFades(s Segment, audio bool) string {
+	f, out := "fade", ""
+	if audio {
+		f = "afade"
+	}
+	if s.FadeIn > 0 {
+		out += fmt.Sprintf(",%s=t=in:st=0:d=%s", f, f3(s.FadeIn))
+	}
+	if s.FadeOut > 0 {
+		out += fmt.Sprintf(",%s=t=out:st=%s:d=%s", f, f3(math.Max(0, s.Dur()-s.FadeOut)), f3(s.FadeOut))
+	}
+	return out
 }
 
 // piece is one stretch of the final video: a part of the source, or a gap

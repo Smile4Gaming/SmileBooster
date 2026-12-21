@@ -46,7 +46,21 @@ type Project struct {
 	// Loud evens the whole sound to a platform's loudness when saving:
 	// youtube | tiktok | twitch ("" or "off" = left as it is)
 	Loud string `json:"loud,omitempty"`
+	// Fade brings the whole finished video (everything on it) in from black
+	// at the start and out to black at the end
+	Fade EdgeFade `json:"fade"`
 }
+
+// EdgeFade is the whole video's fade at its start and end (seconds; 0 = none).
+type EdgeFade struct {
+	In        float64 `json:"in"`
+	Out       float64 `json:"out"`
+	NoPicture bool    `json:"no_picture,omitempty"` // only the sound fades
+	NoSound   bool    `json:"no_sound,omitempty"`   // only the picture fades
+}
+
+// fades says the whole video fades at all.
+func (f EdgeFade) fades() bool { return (f.In > 0 || f.Out > 0) && !(f.NoPicture && f.NoSound) }
 
 // Bus is one mixer channel for a kind of placed sound.
 type Bus struct {
@@ -116,6 +130,10 @@ type Segment struct {
 	// Gap is empty time (black, no sound) before this piece. The pieces play in
 	// their order in the list, which can differ from their order in the source.
 	Gap float64 `json:"gap,omitempty"`
+	// FadeIn/FadeOut: seconds at the start/end of the piece coming from black
+	// and going to black, its recorded sound rising and falling with it
+	FadeIn  float64 `json:"fade_in,omitempty"`
+	FadeOut float64 `json:"fade_out,omitempty"`
 }
 
 // Transition joins a piece to the one before it.
@@ -384,6 +402,9 @@ func (p *Project) Normalize() {
 	segs = kept
 	for i := range segs {
 		segs[i].Gap = math.Round(clamp(segs[i].Gap, 0, 3600)*1000) / 1000
+		d := segs[i].Dur()
+		segs[i].FadeOut = math.Round(clamp(segs[i].FadeOut, 0, d)*100) / 100
+		segs[i].FadeIn = math.Round(clamp(segs[i].FadeIn, 0, d-segs[i].FadeOut)*100) / 100
 		if segs[i].Gap < 0.01 {
 			segs[i].Gap = 0
 		}
@@ -405,6 +426,14 @@ func (p *Project) Normalize() {
 		}
 	}
 	p.Segments = segs
+	// the whole video's fades fit in it
+	f := &p.Fade
+	f.In, f.Out = clamp(f.In, 0, 10), clamp(f.Out, 0, 10)
+	if od := p.OutDuration(); f.In+f.Out > od && f.In+f.Out > 0 {
+		k := od / (f.In + f.Out)
+		f.In, f.Out = f.In*k, f.Out*k
+	}
+	f.In, f.Out = math.Round(f.In*100)/100, math.Round(f.Out*100)/100
 	for i := range p.Tracks {
 		p.Tracks[i].Volume = int(clamp(float64(p.Tracks[i].Volume), 0, 200))
 	}
@@ -521,7 +550,7 @@ func (p *Project) OnlyCuts() bool {
 		return false
 	}
 	for _, s := range p.Segments {
-		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 || s.Gap > 0 {
+		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 || s.Gap > 0 || s.FadeIn > 0 || s.FadeOut > 0 || p.Fade.fades() {
 			return false
 		}
 	}
