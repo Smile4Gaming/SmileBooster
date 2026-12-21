@@ -98,7 +98,7 @@ func (p *Project) CutOut(cuts []Range) int {
 		for _, s := range p.Segments {
 			s.Gap += carry
 			carry = 0
-			if c.To <= s.In || c.From >= s.Out {
+			if s.Src != "" || c.To <= s.In || c.From >= s.Out { // cuts are times in the opened clip only
 				segs = append(segs, s)
 				continue
 			}

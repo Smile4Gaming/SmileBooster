@@ -116,9 +116,10 @@ function locate(t) {
 }
 // the pieces in source order around piece s: how far its ends can be trimmed
 function srcRoom(s) {
-  let lo = 0, hi = S.clip.duration;
+  let lo = 0, hi = s.src ? ((mediaOf(s.src) || {}).len || 0) : S.clip.duration;
+  const key = (s.src || '').toLowerCase();
   for (const o of S.P.segments) {
-    if (o === s) continue;
+    if (o === s || (o.src || '').toLowerCase() !== key) continue;
     if (o.out <= s.in + 1e-6) lo = Math.max(lo, o.out);
     else if (o.in >= s.out - 1e-6) hi = Math.min(hi, o.in);
   }
@@ -126,15 +127,30 @@ function srcRoom(s) {
 }
 function toOutput(src) {
   const st = starts();
-  for (let i = 0; i < S.P.segments.length; i++) { const s = S.P.segments[i]; if (src >= s.in && src < s.out) return st[i] + (src - s.in) / s.speed; }
+  for (let i = 0; i < S.P.segments.length; i++) { const s = S.P.segments[i]; if (!s.src && src >= s.in && src < s.out) return st[i] + (src - s.in) / s.speed; }
   return -1;
 }
 function normalize() {
   const P = S.P, d = S.clip.duration;
-  // the list is the play order; each moment of the source is in one piece at most
-  P.segments.forEach((s) => { s.in = clamp(s.in, 0, d); s.out = clamp(s.out, 0, d); s.speed = clamp(s.speed || 1, 0.25, 4); });
-  const bySrc = [...P.segments].sort((a, b) => a.in - b.in);
-  bySrc.forEach((s, k) => { if (k > 0 && s.in < bySrc[k - 1].out) s.in = bySrc[k - 1].out; });
+  // the list is the play order; each moment of a video is in one piece at most.
+  // A piece of another video stays only while that video is in the project's files.
+  P.segments = P.segments.filter((s) => !s.src || mediaOf(s.src));
+  P.segments.forEach((s) => {
+    const dd = s.src ? (mediaOf(s.src).len || 0) : d;
+    s.in = clamp(s.in, 0, dd); s.out = clamp(s.out, 0, dd); s.speed = clamp(s.speed || 1, 0.25, 4);
+    if (s.look) {
+      const L = s.look;
+      if (L.fit !== 'fill') delete L.fit;
+      L.scale = Math.round(clamp(+L.scale || 1, 0.05, 5) * 1000) / 1000;
+      L.x = Math.round(clamp(+L.x || 0, -1.5, 1.5) * 1000) / 1000; L.y = Math.round(clamp(+L.y || 0, -1.5, 1.5) * 1000) / 1000;
+      L.rot = Math.round(((+L.rot || 0) % 360) * 10) / 10;
+      if (!L.fit && L.scale === 1 && !L.x && !L.y && !L.rot) delete s.look;
+    }
+    if (!s.src) delete s.src;
+  });
+  const key = (s) => (s.src || '').toLowerCase();
+  const bySrc = [...P.segments].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : a.in - b.in));
+  bySrc.forEach((s, k) => { if (k > 0 && key(s) === key(bySrc[k - 1]) && s.in < bySrc[k - 1].out) s.in = bySrc[k - 1].out; });
   P.segments = P.segments.filter((s) => s.out - s.in >= 0.1);
   P.segments.forEach((s, i) => {
     const g = Math.round(clamp(+s.gap || 0, 0, 3600) * 1000) / 1000;
@@ -169,7 +185,7 @@ function cutOut(cuts) {
     let carry = 0; // the gap before a piece removed whole stays before the next one
     for (const s0 of S.P.segments) {
       const s = carry ? { ...s0, gap: (s0.gap || 0) + carry } : s0; carry = 0;
-      if (c.to <= s.in || c.from >= s.out) { out.push(s); continue; }
+      if (s.src || c.to <= s.in || c.from >= s.out) { out.push(s); continue; } // cuts are times in the opened clip only
       n++;
       const keepA = c.from - s.in >= 0.1, keepB = s.out - c.to >= 0.1;
       if (!keepA && !keepB) { carry = s.gap || 0; continue; }
@@ -208,14 +224,16 @@ function makeVideo(src) {
   const v = document.createElement('video');
   v.muted = true; v.preload = 'auto'; v.playsInline = true; v.crossOrigin = 'anonymous';
   v.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0';
-  v.src = src;
+  v.src = src; v.dataset.url = src;
   v.addEventListener('seeked', () => requestDraw());
+  v.addEventListener('error', () => { const f = v.dataset.file; if (f) askMediaProxy(f); });
   v.addEventListener('loadeddata', () => requestDraw());
   document.body.appendChild(v);
   return v;
 }
 function setVideoSource(src) {
   V.vids.forEach((v) => v.remove());
+  V.mainSrc = src;
   V.vids = [makeVideo(src), makeVideo(src)];
   V.vids[0].addEventListener('error', onVideoError, { once: true });
 }
@@ -226,6 +244,45 @@ function onVideoError() {
   call('stProxy').catch(() => {});
 }
 function stageMsg(t) { const m = $('stageMsg'); m.hidden = !t; m.textContent = t || ''; }
+/* other videos from the project's files: which file a piece plays, and a light
+   preview copy when the window can't play its format */
+const mediaOf = (file) => (S.P.media || []).find((m) => m.kind === 'video' && file && m.file.toLowerCase() === String(file).toLowerCase());
+const mediaURL = (file) => S.urls['vp:' + file] || S.urls[file] || '';
+function pieceURL(s) { return s && s.src ? mediaURL(s.src) : V.mainSrc; }
+// the player plays the file of piece s (switching files only when it has to)
+function playerFor(v, s) {
+  const url = pieceURL(s); if (!url || v.dataset.url === url) return;
+  v.src = url; v.dataset.url = url; v.dataset.file = s && s.src ? s.src : '';
+}
+function askMediaProxy(file) {
+  S.mproxy = S.mproxy || {};
+  if (S.mproxy[file] || S.urls['vp:' + file]) return;
+  S.mproxy[file] = true;
+  stageMsg(T('نجهّز نسخة معاينة خفيفة للفيديو...', 'Making a light preview copy of the video...'));
+  call('stMediaProxy', file).catch(() => {});
+}
+// the sound of another video in the preview (its first sound track)
+function mediaAudio(file) {
+  const url = mediaURL(file); if (!url) return null;
+  V.mvids = V.mvids || {};
+  let p = V.mvids[file];
+  if (p && p.url === url) return p;
+  if (p) { try { p.el.pause(); } catch {} }
+  const el = new Audio(); el.preload = 'auto'; el.src = url; el.crossOrigin = 'anonymous';
+  p = { el, url, gain: null };
+  const ac = audioCtx();
+  if (ac) { try { const src = ac.createMediaElementSource(el); p.gain = ac.createGain(); src.connect(p.gain).connect(ac.destination); } catch (e) { p.gain = null; } }
+  V.mvids[file] = p;
+  return p;
+}
+// which sound of another video plays on a track (same rule as the saving):
+// the same stream as the opened clip when it has it, else its only sound on the first heard track
+function mediaStreamOf(m, k) {
+  const t = S.P.tracks[k]; if (!m || !t) return -1;
+  if ((m.audio || 0) > t.stream && (m.audio || 0) > 1) return t.stream;
+  const first = S.P.tracks.findIndex((x) => !x.mute && x.volume > 0);
+  return k === first && (m.audio || 0) > 0 ? 0 : -1;
+}
 
 function audioCtx() {
   if (!V.actx) { try { V.actx = new AudioContext(); } catch (e) { V.actx = null; } }
@@ -299,10 +356,38 @@ function zoomWin(src) {
   }
   return { x0: 0, y0: 0, x1: W, y1: H };
 }
+// a piece from another video, or with its own look (size, place, turn), is
+// first made into a frame-shaped picture; the rest (9:16) works on that
+const pieceCvs = [document.createElement('canvas'), document.createElement('canvas')];
+function pieceImg(s, vid, src, slot) {
+  if (!s || (!s.src && !s.look)) return [vid, src];
+  if (!vid || vid.readyState < 2 || !vid.videoWidth) return [null, -1];
+  const PW = Math.min(1280, S.clip.w), PH = Math.max(2, Math.round(PW * S.clip.h / S.clip.w));
+  const cv = pieceCvs[slot || 0];
+  if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
+  const c = cv.getContext('2d');
+  c.fillStyle = '#000'; c.fillRect(0, 0, PW, PH);
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  let sx = 0, sy = 0, sw = vw, sh = vh, nw, nh;
+  if (!s.src) { // the opened clip: its zoom first, then the look
+    const z = zoomWin(src), kx = vw / S.clip.w, ky = vh / S.clip.h;
+    sx = z.x0 * kx; sy = z.y0 * ky; sw = (z.x1 - z.x0) * kx; sh = (z.y1 - z.y0) * ky; nw = S.clip.w; nh = S.clip.h;
+  } else { const m = mediaOf(s.src) || {}; nw = m.w || vw; nh = m.h || vh; }
+  const L = s.look || {}, f = (L.fit === 'fill' ? Math.max : Math.min)(S.clip.w / nw, S.clip.h / nh) * (L.scale || 1), k = PW / S.clip.w;
+  const w = nw * f * k, h = nh * f * k;
+  c.save(); c.translate(PW / 2 + (L.x || 0) * PW, PH / 2 + (L.y || 0) * PH); c.rotate((L.rot || 0) * Math.PI / 180);
+  c.drawImage(vid, sx, sy, sw, sh, -w / 2, -h / 2, w, h); c.restore();
+  return [cv, -1];
+}
+function drawPiece(ctx, j, vid, src, cw, ch) {
+  const [im, zs] = pieceImg(S.P.segments[j], vid, src, j % 2);
+  return drawSource(ctx, im, zs, cw, ch);
+}
 // draws one source frame (with zoom and the 9:16 layout) into ctx
 function drawSource(ctx, vid, src, cw, ch) {
-  if (!vid || vid.readyState < 2) return false;
-  const vw = vid.videoWidth || S.clip.w, vh = vid.videoHeight || S.clip.h;
+  const isCv = vid instanceof HTMLCanvasElement;
+  if (!vid || (!isCv && vid.readyState < 2)) return false;
+  const vw = isCv ? vid.width : (vid.videoWidth || S.clip.w), vh = isCv ? vid.height : (vid.videoHeight || S.clip.h);
   const kx = vw / S.clip.w, ky = vh / S.clip.h; // a proxy may be smaller
   const z = zoomWin(src);
   // rect in the zoomed frame -> rect in the video element
@@ -362,7 +447,7 @@ function draw() {
     // inside the start of piece i that came in with a transition: draw it blended with i-1
     if (i > 0 && segs[i].trans && t < st[i] + segs[i].trans.dur) drawTrans(ctx, cw, ch, i - 1, i, (t - st[i]) / segs[i].trans.dur, t, st);
     else {
-      drawSource(ctx, A, L.src, cw, ch);
+      drawPiece(ctx, i, A, L.src, cw, ch);
       const k = segFadeK(i, t, st);
       if (k < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - k})`; ctx.fillRect(0, 0, cw, ch); }
     }
@@ -375,7 +460,7 @@ function srcAt(j, t, st) { const s = S.P.segments[j]; return s.in + clamp(t - st
 function drawTrans(ctx, cw, ch, a, b, p, t, st) {
   const va = V.vids[a % 2], vb = V.vids[b % 2], sa = srcAt(a, t, st), sb = srcAt(b, t, st);
   paintTrans(ctx, cw, ch, S.P.segments[b].trans.type, p,
-    (c) => drawSource(c, va, sa, cw, ch), (c) => drawSource(c, vb, sb, cw, ch));
+    (c) => drawPiece(c, a, va, sa, cw, ch), (c) => drawPiece(c, b, vb, sb, cw, ch));
 }
 /* transitions: drawn by the same rules as FFmpeg's xfade, so the preview looks
    like the saved video. P is xfade's progress (1 at the start, 0 at the end);
@@ -516,8 +601,9 @@ function syncMedia(playing) {
     const nx = st[L.i] > t ? L.i : L.i + 1;
     V.vids.forEach((v, slot) => {
       if (!v.paused) v.pause();
-      if (nx < segs.length && nx % 2 === slot && !v.seeking && Math.abs(v.currentTime - segs[nx].in) > 0.05) v.currentTime = segs[nx].in;
+      if (nx < segs.length && nx % 2 === slot) { playerFor(v, segs[nx]); if (!v.seeking && Math.abs(v.currentTime - segs[nx].in) > 0.05) v.currentTime = segs[nx].in; }
     });
+    for (const f in V.mvids || {}) { const p = V.mvids[f]; if (!p.el.paused) p.el.pause(); }
     S.P.tracks.forEach((tr, k) => { const p = trackPlayer(k); if (p && !p.el.paused) p.el.pause(); });
   } else active.add(L.i);
   if (L.i + 1 < segs.length && segs[L.i + 1].trans && t >= st[L.i + 1]) active.add(L.i + 1);
@@ -527,11 +613,12 @@ function syncMedia(playing) {
   if (!L.gap) V.vids.forEach((v, slot) => {
     let j = [...active].find((x) => x % 2 === slot);
     if (j === undefined) {
-      if (next < segs.length && next % 2 === slot && !v.seeking && Math.abs(v.currentTime - segs[next].in) > 0.05) { v.pause(); v.currentTime = segs[next].in; }
+      if (next < segs.length && next % 2 === slot) { playerFor(v, segs[next]); if (!v.seeking && Math.abs(v.currentTime - segs[next].in) > 0.05) { v.pause(); v.currentTime = segs[next].in; } }
       else if (!v.paused) v.pause();
       return;
     }
     const s = segs[j], want = srcAt(j, t, st);
+    playerFor(v, s);
     v.playbackRate = s.speed;
     if (playing) {
       if (Math.abs(v.currentTime - want) > 0.3) v.currentTime = want;
@@ -545,7 +632,22 @@ function syncMedia(playing) {
   let main = L.i;
   if (L.i + 1 < segs.length && segs[L.i + 1].trans && t >= st[L.i + 1] + segs[L.i + 1].trans.dur / 2) main = L.i + 1;
   const ms = segs[main], msrc = srcAt(main, t, st);
-  if (!L.gap) S.P.tracks.forEach((tr, k) => {
+  // another video's piece: its own sound instead of the opened clip's tracks
+  const mfile = !L.gap && ms.src ? ms.src : '';
+  for (const f in V.mvids || {}) { const p = V.mvids[f]; if (f !== mfile && !p.el.paused) p.el.pause(); }
+  if (mfile) {
+    S.P.tracks.forEach((tr, k) => { const p = trackPlayer(k); if (p && !p.el.paused) p.el.pause(); });
+    const m = mediaOf(mfile), k0 = S.P.tracks.findIndex((x) => !x.mute && x.volume > 0), p = m && m.audio ? mediaAudio(mfile) : null;
+    if (p && k0 >= 0) {
+      const tr = S.P.tracks[k0];
+      let g = (ms.mute || []).includes(k0) ? 0 : tr.volume / 100 * segFadeK(main, t, st) * edgeK(t, 'sound');
+      if (S.solo.size && !S.solo.has('t' + k0)) g = 0;
+      setGain(p, g); p.el.playbackRate = ms.speed;
+      if (playing) { if (Math.abs(p.el.currentTime - msrc) > 0.25) p.el.currentTime = msrc; if (p.el.paused) p.el.play().catch(() => {}); }
+      else if (!p.el.paused) p.el.pause();
+    }
+  }
+  if (!L.gap && !mfile) S.P.tracks.forEach((tr, k) => {
     const p = trackPlayer(k); if (!p) return;
     let g = tr.mute || (ms.mute || []).includes(k) ? 0 : tr.volume / 100 * segFadeK(main, t, st) * edgeK(t, 'sound');
     if (S.solo.size && !S.solo.has('t' + k)) g = 0; // solo: only the chosen channels are heard (preview only)
@@ -626,7 +728,8 @@ function updateTime() {
   $('tcNow').textContent = fmt(S.t);
   $('tcTotal').textContent = '/ ' + fmt(outDur(), false);
   const L = locate(S.t);
-  $('tcSrc').textContent = T('بالمقطع الأصلي: ', 'In the original: ') + fmt(L.src);
+  const ls = S.P.segments[L.i];
+  $('tcSrc').textContent = L.gap ? T('فراغ', 'Gap') : ls && ls.src ? `${(mediaOf(ls.src) || {}).name || T('فيديو', 'Video')}: ${fmt(L.src)}` : T('بالمقطع الأصلي: ', 'In the original: ') + fmt(L.src);
   const ph = $('playhead'); if (ph) ph.style.left = S.t * S.px + 'px';
   if (S.playing) { const sc = $('tlScroll'), x = S.t * S.px; if (x > sc.scrollLeft + sc.clientWidth - 60 || x < sc.scrollLeft) sc.scrollLeft = x - 80; }
 }
@@ -890,7 +993,8 @@ function renderTimeline() {
         const x = st[i] * S.px, w = segDur(s) * S.px;
         const sel = S.sel && S.sel.kind === 'seg' && S.sel.id === s.id ? ' sel' : '';
         const lbl = s.speed !== 1 ? `<span class="lbl">${s.speed}×</span>` : '';
-        html += `<div class="blk seg${sel}" data-seg="${s.id}" style="left:${x}px;width:${w}px;${stripBg(s, w)}">${lbl}${fadeMarks(s.fade_in, s.fade_out, true)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
+        const mname = s.src ? `<span class="mname"><svg><use href="#i-film"/></svg>${esc((mediaOf(s.src) || {}).name || '')}</span>` : '';
+        html += `<div class="blk seg${s.src ? ' media' : ''}${sel}" data-seg="${s.id}" style="left:${x}px;width:${w}px;${stripBg(s, w)}">${mname}${lbl}${fadeMarks(s.fade_in, s.fade_out, true)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
         if (s.gap > 0) html += `<div class="blk gapb${S.sel && S.sel.kind === 'gap' && S.sel.id === s.id ? ' sel' : ''}" data-gap="${s.id}" style="left:${(st[i] - s.gap) * S.px}px;width:${s.gap * S.px}px" title="${T('فراغ: أسود بدون صوت. اختاره واضغط Delete تشيله.', 'Gap: black, no sound. Select it and press Delete to remove it.')}">${s.gap * S.px > 60 ? T('فراغ', 'Gap') : ''}</div>`;
         else if (i > 0) html += `<div class="trans-pin${s.trans ? ' on' : ''}" data-trans="${s.id}" style="left:${(st[i] + (s.trans ? s.trans.dur / 2 : 0)) * S.px}px" title="${T('الانتقال بين القطعتين', 'Transition between the pieces')}"></div>`;
       });
@@ -901,8 +1005,10 @@ function renderTimeline() {
       const t = S.P.tracks[r.k];
       hh = `<div class="tl-head" data-track="${r.k}"><button class="ibtn${t.mute ? ' off' : ''}" data-mute="${r.k}" title="${t.mute ? T('شغّل الصوت', 'Unmute') : T('اكتم', 'Mute')}"><svg><use href="#i-${t.mute ? 'mute' : 'vol'}"/></svg></button><span class="nm" title="${esc(t.title)}">${esc(t.title)}</span><span class="dim" translate="no">${t.volume}%</span></div>`;
       segs.forEach((s, i) => {
-        const muted = t.mute || (s.mute || []).includes(r.k);
-        html += `<div class="blk aud${muted ? ' muted' : ''}" data-aseg="${s.id}" data-k="${r.k}" style="left:${st[i] * S.px}px;width:${segDur(s) * S.px}px"><canvas data-wave="${r.k}" data-in="${s.in}" data-out="${s.out}"></canvas>${fadeMarks(s.fade_in, s.fade_out, false)}</div>`;
+        const silent = s.src && mediaStreamOf(mediaOf(s.src), r.k) < 0; // another video with no sound for this track
+        const muted = t.mute || (s.mute || []).includes(r.k) || silent;
+        const body = s.src ? '' : `<canvas data-wave="${r.k}" data-in="${s.in}" data-out="${s.out}"></canvas>`;
+        html += `<div class="blk aud${muted ? ' muted' : ''}${s.src ? ' media' : ''}" data-aseg="${s.id}" data-k="${r.k}" style="left:${st[i] * S.px}px;width:${segDur(s) * S.px}px">${body}${fadeMarks(s.fade_in, s.fade_out, false)}</div>`;
       });
     } else if (r.kind === 'ov') {
       const L = lanes(S.P.overlays, (o) => o.start, (o) => o.end);
@@ -941,6 +1047,7 @@ function renderTimeline() {
   $('undoBtn').disabled = !S.undo.length; $('redoBtn').disabled = !S.redo.length;
 }
 function stripBg(s, w) {
+  if (s.src) return '';
   if (!S.media.strip) return '';
   // the strip has one picture per (duration / count) seconds of the source
   const n = S.media.stripCount, per = S.clip.duration / n, tileW = 85;
@@ -952,6 +1059,7 @@ function stripBg(s, w) {
 function srcRangeToOut(a, b) {
   const st = starts(), out = [];
   S.P.segments.forEach((s, i) => {
+    if (s.src) return; // times in the opened clip only
     const lo = Math.max(a, s.in), hi = Math.min(b, s.out);
     if (hi > lo) out.push([st[i] + (lo - s.in) / s.speed, st[i] + (hi - s.in) / s.speed]);
   });
@@ -1138,25 +1246,7 @@ function segMove(id, t0, before) {
   let moved = false;
   const place = (a) => {
     const copy = JSON.parse(snap), byId = Object.fromEntries(copy.map((s) => [s.id, s]));
-    const items = others.map((o) => ({ s: byId[o.id], a: o.a, d: o.d, prev: o.prev })).sort((x, y) => x.a - y.a);
-    // it goes after every piece whose middle its start has passed
-    const k = items.filter((o) => o.a + o.d / 2 <= a + 1e-6).length;
-    items.splice(k, 0, { s: byId[id], a, d: len, prev: null, me: true });
-    let end = 0, prevId = '';
-    const out = [];
-    for (const it of items) {
-      let at = it.a;
-      const tr = it.s.trans;
-      if (tr && !it.me && it.prev === prevId && out.length && at <= end - tr.dur + 0.02) { delete it.s.gap; at = end - tr.dur; }
-      else {
-        delete it.s.trans;
-        const g = Math.max(0, at - end);
-        if (g >= 0.01) it.s.gap = Math.round(g * 1000) / 1000; else delete it.s.gap;
-        at = end + (it.s.gap || 0);
-      }
-      end = at + it.d; prevId = it.s.id; out.push(it.s);
-    }
-    S.P.segments = out;
+    S.P.segments = arrangePieces(others.map((o) => ({ s: byId[o.id], a: o.a, d: o.d, prev: o.prev })), byId[id], len, a);
   };
   const mv = (e) => {
     const d = tlTime(e) - t0;
@@ -1172,6 +1262,42 @@ function segMove(id, t0, before) {
     renderTimeline(); requestDraw();
   };
   dragLoop(mv, () => { if (moved) { finishDrag(before, true); seek(S.t); } else seekIfIdle(t0); });
+}
+// arrangePieces puts piece `me` (length len) at time a among the others, which
+// keep their places (each {s, a, d, prev}); one landing on another goes before
+// or after it by where its start is, and what it lands on is pushed on.
+function arrangePieces(others, me, len, a) {
+    const items = others.slice().sort((x, y) => x.a - y.a);
+    const k = items.filter((o) => o.a + o.d / 2 <= a + 1e-6).length;
+    items.splice(k, 0, { s: me, a, d: len, prev: null, me: true });
+    let end = 0, prevId = '';
+    const out = [];
+    for (const it of items) {
+      let at = it.a;
+      const tr = it.s.trans;
+      if (tr && !it.me && it.prev === prevId && out.length && at <= end - tr.dur + 0.02) { delete it.s.gap; at = end - tr.dur; }
+      else {
+        delete it.s.trans;
+        const g = Math.max(0, at - end);
+        if (g >= 0.01) it.s.gap = Math.round(g * 1000) / 1000; else delete it.s.gap;
+        at = end + (it.s.gap || 0);
+      }
+      end = at + it.d; prevId = it.s.id; out.push(it.s);
+    }
+    return out;
+}
+// insertVideo puts a whole video from the project's files on the video track at time t
+function insertVideo(m, t) {
+  const st = starts(), segs = S.P.segments;
+  const others = segs.map((s, k) => ({ s, a: st[k], d: segDur(s), prev: k > 0 ? segs[k - 1].id : '' }));
+  const seg = { id: uid('s'), in: 0, out: m.len, speed: 1, src: m.file };
+  // inside a piece: it goes at that piece's nearer end, not through it
+  const on = others.find((o) => t > o.a + 0.01 && t < o.a + o.d - 0.01);
+  if (on) t = t - on.a < on.d / 2 ? on.a : on.a + on.d;
+  commit(() => { S.P.segments = arrangePieces(others, seg, m.len, Math.max(0, t)); });
+  select('seg', seg.id);
+  if (m.codec && !canPlay(m.codec)) askMediaProxy(m.file);
+  toast(T('انضاف الفيديو بتراك الفيديو ✓ تقدر تقصه وتحركه وتغيّر حجمه من اللوحة.', 'Video added to the video track ✓ You can cut it, move it and change its size from the panel.'));
 }
 // capRoom is where a caption line may sit: between the line before it and the line after it.
 function capRoom(i) {
@@ -1760,18 +1886,52 @@ async function resetProject() {
   S.undo.push(JSON.stringify(S.P)); S.P = p; S.P.media = keep; afterHistory();
 }
 function inspSeg(g) {
-  const i = S.P.segments.indexOf(g);
-  return `<h3>${T('قطعة فيديو', 'Video piece')} ${i + 1}</h3><div class="sub" translate="no" dir="ltr">${fmt(g.in)} → ${fmt(g.out)}</div>
+  const i = S.P.segments.indexOf(g), m = g.src ? mediaOf(g.src) : null, L = g.look || {};
+  return `<h3>${m ? T('فيديو: ', 'Video: ') + esc(m.name) : T('قطعة فيديو', 'Video piece') + ' ' + (i + 1)}</h3><div class="sub" translate="no" dir="ltr">${fmt(g.in)} → ${fmt(g.out)}</div>
   ${fld(T('السرعة', 'Speed'), g.speed + '×', `<div class="seg wrap" id="segSpeed">${SPEEDS.map((v) => `<button data-v="${v}" class="${g.speed === v ? 'on' : ''}">${v}×</button>`).join('')}</div>`)}
   <div class="grid2">${fld(T('يطلع من الأسود', 'Fade in from black'), (g.fade_in || 0).toFixed(1) + 's', `<input type="range" id="segFi" data-unit="s" min="0" max="${Math.min(10, segDur(g)).toFixed(1)}" step="0.1" value="${g.fade_in || 0}">`)}${fld(T('يختفي للأسود', 'Fade out to black'), (g.fade_out || 0).toFixed(1) + 's', `<input type="range" id="segFo" data-unit="s" min="0" max="${Math.min(10, segDur(g)).toFixed(1)}" step="0.1" value="${g.fade_out || 0}">`)}</div>
   <div class="foot">${T('والصوت يعلى وينزل معاه. تقدر تسحبها بعد من زوايا القطعة فوق بالخط الزمني.', 'The sound rises and falls with it. You can also drag them from the top corners of the piece on the timeline.')}</div>
   <div class="foot" style="margin:-4px 0 12px">${T('أسرع للمشي واللوت، وأبطأ للحظة الحلوة.', 'Faster for walking and looting, slower for the big moment.')}</div>
+  <div class="hr"></div>
+  <div class="lbl" style="color:var(--muted);font-size:12.5px;margin-bottom:6px">${T('شكل الصورة', 'How the picture sits')}</div>
+  ${fld(T('الصورة', 'Picture'), '', `<div class="seg wrap" id="lkFit"><button data-v="" class="${L.fit === 'fill' ? '' : 'on'}">${T('كاملة بحواف سوداء', 'Whole, black bars')}</button><button data-v="fill" class="${L.fit === 'fill' ? 'on' : ''}">${T('تعبّي الشاشة', 'Fill the screen')}</button></div>`)}
+  ${fld(T('الحجم', 'Size'), Math.round((L.scale || 1) * 100) + '%', `<input type="range" id="lkScale" data-unit="%" min="5" max="500" step="1" value="${Math.round((L.scale || 1) * 100)}">`)}
+  ${fld(T('اللف', 'Turn'), (L.rot || 0) + '°', `<input type="range" id="lkRot" data-unit="°" min="-180" max="180" step="1" value="${L.rot || 0}">`)}
+  <div class="row wrap" style="margin:-4px 0 10px"><button class="btn small ghost" data-lkturn="-90">↺ 90°</button><button class="btn small ghost" data-lkturn="90">↻ 90°</button></div>
+  <div class="grid2">${fld(T('يمين ويسار', 'Left / right'), Math.round((L.x || 0) * 100) + '%', `<input type="range" id="lkX" data-unit="%" min="-100" max="100" step="1" value="${Math.round((L.x || 0) * 100)}">`)}${fld(T('فوق وتحت', 'Up / down'), Math.round((L.y || 0) * 100) + '%', `<input type="range" id="lkY" data-unit="%" min="-100" max="100" step="1" value="${Math.round((L.y || 0) * 100)}">`)}</div>
+  <div class="row wrap" style="margin-bottom:6px"><button class="btn small ghost" id="lkCenter">${T('رجّعه للنص', 'Back to the middle')}</button><button class="btn small ghost" id="lkReset">${T('رجّع الشكل الأصلي', 'Original look')}</button></div>
+  <div class="foot">${T('تقدر بعد تسحب الصورة بالمعاينة عشان تحركها.', 'You can also drag the picture in the preview to move it.')}</div>
+  <div class="hr"></div>
   <div class="lbl" style="color:var(--muted);font-size:12.5px;margin-bottom:4px">${T('اكتم بهالقطعة', 'Mute in this piece')}</div>
   ${S.P.tracks.map((t, k) => `<label class="chk"><input type="checkbox" data-smute="${k}" ${(g.mute || []).includes(k) ? 'checked' : ''}> ${esc(t.title)}</label>`).join('')}
   <div class="hr"></div>
   <div class="row wrap"><button class="btn small" onclick="splitHere()"><svg><use href="#i-cut"/></svg>${T('قص عند المؤشر', 'Split at the playhead')}</button><button class="btn small danger" onclick="deleteSel()"><svg><use href="#i-del"/></svg>${T('احذف القطعة', 'Delete the piece')}</button></div>`;
 }
+// a piece's look changes live while a slider moves, and becomes one undo step when it's let go
+function lookEdit(g, fn) {
+  if (!S.lookBefore) S.lookBefore = JSON.stringify(S.P);
+  g.look = g.look || {};
+  fn(g.look);
+  requestDraw();
+}
+function lookDone() {
+  const before = S.lookBefore; S.lookBefore = null;
+  if (!before) return;
+  normalize();
+  if (JSON.stringify(S.P) !== before) { S.undo.push(before); S.redo = []; saveSoon(); }
+  renderAll();
+}
 function bindSeg(box, g) {
+  const lab = (el, v) => { const b = el.closest('.fld') && el.closest('.fld').querySelector('label b'); if (b) b.textContent = v; };
+  box.querySelector('#lkFit').onclick = (e) => { const b = e.target.closest('button'); if (b) commit(() => { g.look = g.look || {}; if (b.dataset.v) g.look.fit = 'fill'; else delete g.look.fit; }); };
+  for (const [id, key, k, unit] of [['lkScale', 'scale', 100, '%'], ['lkRot', 'rot', 1, '°'], ['lkX', 'x', 100, '%'], ['lkY', 'y', 100, '%']]) {
+    const r = box.querySelector('#' + id);
+    r.oninput = () => { lookEdit(g, (L) => { L[key] = +r.value / k; }); lab(r, r.value + unit); };
+    r.onchange = lookDone;
+  }
+  box.querySelectorAll('[data-lkturn]').forEach((b) => { b.onclick = () => commit(() => { g.look = g.look || {}; let a = (g.look.rot || 0) + +b.dataset.lkturn; if (a > 180) a -= 360; if (a < -180) a += 360; g.look.rot = a; }); });
+  box.querySelector('#lkCenter').onclick = () => commit(() => { if (g.look) { g.look.x = 0; g.look.y = 0; } });
+  box.querySelector('#lkReset').onclick = () => commit(() => { delete g.look; });
   const lbl = (el, v) => { const b = el.closest('.fld') && el.closest('.fld').querySelector('label b'); if (b) b.textContent = v; };
   for (const [id, key] of [['segFi', 'fade_in'], ['segFo', 'fade_out']]) {
     const r = box.querySelector('#' + id);
@@ -2359,6 +2519,11 @@ window.stEvent = (name, d) => {
       const bin = atob(d.data || ''); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
       S.waves[d.track] = a; drawWaves(); break;
     }
+    case 'st_mproxy':
+      if (d.url) { S.urls['vp:' + d.file] = d.url; stageMsg(''); seek(S.t); }
+      else if (d.error) { stageMsg(''); toast(T('ما قدرنا نجهّز معاينة هالفيديو. الحفظ بيشتغل عادي.', "Couldn't make a preview of this video. Saving still works."), 'err'); }
+      else if (d.pct != null) stageMsg(T('نجهّز نسخة معاينة خفيفة للفيديو... ', 'Making a light preview copy of the video... ') + Math.round(d.pct * 100) + '%');
+      break;
     case 'st_proxy':
       if (d.url) { setVideoSource(d.url); stageMsg(''); seek(S.t); }
       else if (d.error) stageMsg(T('ما قدرنا نجهّز المعاينة. الحفظ بيشتغل عادي.', "Couldn't make the preview. Saving still works."));
@@ -2890,19 +3055,19 @@ const binOf = (id) => (S.P.media || []).find((m) => m.id === id);
 function renderBin(body) {
   const all = S.P.media || [];
   const list = all.filter((m) => S.binKind === 'all' || m.kind === S.binKind);
-  const chips = [['all', T('الكل', 'All')], ['image', T('صور', 'Pictures')], ['audio', T('أصوات', 'Sounds')]];
+  const chips = [['all', T('الكل', 'All')], ['video', T('فيديو', 'Videos')], ['image', T('صور', 'Pictures')], ['audio', T('أصوات', 'Sounds')]];
   body.innerHTML = `<div class="bin-add"><button class="btn small primary" data-bin-add="1" title="Ctrl+I"><svg><use href="#i-plus"/></svg>${T('أضف ملفات من جهازك', 'Add files from your PC')}</button></div>` +
     (all.length ? `<div class="chips">${chips.map(([id, nm]) => `<button class="chip${S.binKind === id ? ' on' : ''}" data-bin-kind="${id}">${nm}</button>`).join('')}</div>
       <div class="bin-grid">${list.map(binItem).join('')}</div>
       <div class="foot" style="margin-top:10px">${T('اسحب الملف للخط الزمني وافلته بالمكان والتراك اللي تبيه، أو اضغط عليه مرتين عشان ينضاف عند المؤشر.', 'Drag a file to the timeline and drop it at the time and track you want, or double-click it to add it at the playhead.')}</div>`
       : `<div class="bin-drop" data-bin-add="1"><svg><use href="#i-bin"/></svg><b>${T('ما فيه ملفات للحين', 'No files yet')}</b>${T('اضغط هني، أو اسحب صور وأصوات من جهازك وافلتها على الاستوديو.', 'Click here, or drag pictures and sounds from your PC and drop them on the studio.')}</div>`) +
-    `<div class="foot bin-empty">${T('الفيديوات تنضاف هني بتحديث 3.0 مع تراكات الفيديو.', 'Videos come here in update 3.0, with video tracks.')}</div>`;
+    `<div class="foot bin-empty">${T('الفيديوهات تنضاف من زر «أضف ملفات»، وتنستخدم من مكانها بجهازك بدون ما تنسخ.', 'Videos come in with "Add files" and are used from where they are on your PC, without copying.')}</div>`;
 }
 function binItem(m) {
   const url = S.urls[m.file] || '';
-  const thumb = m.kind === 'image' ? `<div class="bin-thumb" style="background-image:url('${esc(url)}')"></div>` : '<div class="bin-thumb au"><svg><use href="#i-music"/></svg></div>';
+  const thumb = m.kind === 'image' ? `<div class="bin-thumb" style="background-image:url('${esc(url)}')"></div>` : m.kind === 'video' ? '<div class="bin-thumb vd"><svg><use href="#i-film"/></svg></div>' : '<div class="bin-thumb au"><svg><use href="#i-music"/></svg></div>';
   return `<div class="bin-item" draggable="true" tabindex="0" data-media="${m.id}" title="${esc(m.name)}">${thumb}
-    <div class="bin-txt"><div class="bin-name">${esc(m.name)}</div><div class="bin-meta">${m.kind === 'image' ? T('صورة', 'Picture') : T('صوت', 'Sound')}${m.len ? ` · <span translate="no">${fmt(m.len, m.len < 10)}</span>` : ''}</div></div>
+    <div class="bin-txt"><div class="bin-name">${esc(m.name)}</div><div class="bin-meta">${m.kind === 'image' ? T('صورة', 'Picture') : m.kind === 'video' ? T('فيديو', 'Video') : T('صوت', 'Sound')}${m.len ? ` · <span translate="no">${fmt(m.len, m.len < 10)}</span>` : ''}${m.kind === 'video' && m.w ? ` · <span translate="no">${m.w}×${m.h}</span>` : ''}</div></div>
     <div class="bin-acts">${m.kind === 'audio' ? `<button class="ibtn" data-bin-play="${m.id}" title="${T('اسمع', 'Listen')}" aria-label="${T('اسمع', 'Listen')}"><svg><use href="#i-play"/></svg></button>` : ''}<button class="ibtn" data-bin-put="${m.id}" title="${T('أضف عند المؤشر', 'Add at the playhead')}" aria-label="${T('أضف عند المؤشر', 'Add at the playhead')}"><svg><use href="#i-plus"/></svg></button><button class="ibtn" data-bin-del="${m.id}" title="${T('شيله من ملفات المشروع', 'Remove from the project files')}" aria-label="${T('شيله من ملفات المشروع', 'Remove from the project files')}"><svg><use href="#i-x"/></svg></button></div></div>`;
 }
 // keep files in the project's list (the same file is kept once); says which items they are
@@ -2915,6 +3080,7 @@ async function binKeep(list) {
     if (old) { out.push(old); continue; }
     const m = { id: uid('m'), kind: r.kind, file: r.file, name: r.name || r.file.split(/[\\/]/).pop() };
     if (m.kind === 'audio') m.len = Math.round((await audioLen(r.url)) * 100) / 100;
+    if (m.kind === 'video') { Object.assign(m, { len: r.len, w: r.w, h: r.h, fps: r.fps, audio: r.audio || 0, codec: r.codec || '' }); if (m.codec && !canPlay(m.codec)) askMediaProxy(m.file); }
     fresh.push(m); out.push(m);
   }
   if (fresh.length) commit(() => { S.P.media = [...(S.P.media || []), ...fresh]; });
@@ -2932,6 +3098,7 @@ function binAdd() {
 async function binPut(id, at, track) {
   const m = binOf(id); if (!m) return;
   const od = outDur(), t = at != null ? at : S.t;
+  if (m.kind === 'video') { insertVideo(m, t); return; }
   if (m.kind === 'image') {
     const a = clamp(t, 0, Math.max(0, od - 0.5));
     const o = { id: uid('o'), kind: 'image', src: m.file, start: a, end: Math.min(od, a + 3), x: 0.5, y: 0.5, w: 0.3, rot: 0, in: 'fade', out: 'fade' };
@@ -2978,7 +3145,7 @@ async function dropFiles(files) {
       got.push(await res.json());
     } catch { other++; }
   }
-  if (video) toast(T('الفيديوات تنضاف بتحديث 3.0. الحين تقدر تضيف صور وأصوات.', 'Videos can be added in update 3.0. For now you can add pictures and sounds.'));
+  if (video) toast(T('الفيديوهات تنضاف من زر «أضف ملفات» بتبويب «ملفات المشروع»، عشان تنستخدم من مكانها بدون ما تنسخ.', 'Add videos with "Add files" in "Project files": they are used from where they are, without copying.'));
   else if (other) toast(T('بعض الملفات ما انضافت. نقبل الصور (PNG وJPG وGIF وWEBP) والأصوات (MP3 وWAV وM4A وOGG وFLAC).', 'Some files were not added. Pictures (PNG, JPG, GIF, WEBP) and sounds (MP3, WAV, M4A, OGG, FLAC) work.'), 'err');
   return binKeep(got);
 }
@@ -3368,7 +3535,22 @@ window.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   if (!S.trim && e.target.closest('#tlScroll, #tlHeads')) tlMenu(e);
 });
-$('stage').addEventListener('pointerdown', (e) => { if (e.target.id === 'view' || e.target.id === 'stage') select(null); });
+$('stage').addEventListener('pointerdown', (e) => {
+  if (e.target.id !== 'view' && e.target.id !== 'stage') return;
+  const g = S.sel && S.sel.kind === 'seg' ? S.P.segments.find((x) => x.id === S.sel.id) : null;
+  if (!g || e.target.id !== 'view' || S.P.vertical.on) { select(null); return; }
+  // the selected piece: drag its picture to move it (a click without moving still lets go)
+  const r = $('view').getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, L0 = { ...(g.look || {}) };
+  let moved = false;
+  const mv = (ev) => {
+    const dx = ev.clientX - x0, dy = ev.clientY - y0;
+    if (!moved && Math.hypot(dx, dy) < 4) return;
+    moved = true;
+    lookEdit(g, (L) => { L.x = clamp((L0.x || 0) + dx / r.width, -1.5, 1.5); L.y = clamp((L0.y || 0) + dy / r.height, -1.5, 1.5); });
+  };
+  const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); if (moved) lookDone(); else select(null); };
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+});
 
 function renderAll() {
   if (S.trim) { renderTrim(); requestDraw(); return; }

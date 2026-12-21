@@ -946,7 +946,9 @@ func (a *app) silence(p *Project, needStill bool, minLen float64) {
 	}
 	var kept []Range
 	for _, s := range p.Segments {
-		kept = append(kept, Range{From: s.In, To: s.Out})
+		if s.Src == "" { // dead time is found in the opened clip only
+			kept = append(kept, Range{From: s.In, To: s.Out})
+		}
 	}
 	cuts := intersect(DeadTime(quiet, still, needStill, minLen, 0.25, a.info.Duration), kept)
 	total := 0.0

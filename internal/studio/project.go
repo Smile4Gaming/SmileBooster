@@ -130,6 +130,10 @@ type Segment struct {
 	// Gap is empty time (black, no sound) before this piece. The pieces play in
 	// their order in the list, which can differ from their order in the source.
 	Gap float64 `json:"gap,omitempty"`
+	// Src is another video from the project's files this piece comes from
+	// ("" = the clip the studio opened); Look is how it sits in the frame
+	Src  string `json:"src,omitempty"`
+	Look *Look  `json:"look,omitempty"`
 	// FadeIn/FadeOut: seconds at the start/end of the piece coming from black
 	// and going to black, its recorded sound rising and falling with it
 	FadeIn  float64 `json:"fade_in,omitempty"`
@@ -189,10 +193,41 @@ type AudioClip struct {
 // be put on the timeline.
 type MediaItem struct {
 	ID   string  `json:"id"`
-	Kind string  `json:"kind"` // image | audio
+	Kind string  `json:"kind"` // image | audio | video
 	File string  `json:"file"`
 	Name string  `json:"name"`
-	Len  float64 `json:"len,omitempty"` // seconds, for sounds
+	Len  float64 `json:"len,omitempty"` // seconds, for sounds and videos
+	// videos: picture size, frame rate, how many sound tracks, picture format
+	W     int    `json:"w,omitempty"`
+	H     int    `json:"h,omitempty"`
+	FPS   int    `json:"fps,omitempty"`
+	Audio int    `json:"audio,omitempty"`
+	Codec string `json:"codec,omitempty"`
+}
+
+// Look is how a video piece sits in the frame: fitted with black bars or
+// filling it, made bigger or smaller, moved, turned. Nil = as recorded.
+type Look struct {
+	Fit   string  `json:"fit,omitempty"`   // "" = whole picture with black bars | "fill" = fills the frame
+	Scale float64 `json:"scale,omitempty"` // 1 = as fitted (0.05 .. 5)
+	X     float64 `json:"x,omitempty"`     // the centre moved by this part of the frame's width
+	Y     float64 `json:"y,omitempty"`     // ... and height
+	Rot   float64 `json:"rot,omitempty"`   // degrees, clockwise
+}
+
+// plain says the look changes nothing.
+func (l *Look) plain() bool {
+	return l == nil || (l.Fit == "" && (l.Scale == 0 || l.Scale == 1) && l.X == 0 && l.Y == 0 && math.Mod(l.Rot, 360) == 0)
+}
+
+// video finds a video in the project's files by its path.
+func (p *Project) video(file string) (MediaItem, bool) {
+	for _, m := range p.Media {
+		if m.Kind == "video" && strings.EqualFold(m.File, file) {
+			return m, true
+		}
+	}
+	return MediaItem{}, false
 }
 
 // MediaKind tells a file's kind by its extension: image, audio, video or "".
@@ -363,8 +398,32 @@ func (p *Project) Normalize() {
 	}
 	var segs []Segment
 	for _, s := range p.Segments {
-		s.In = clamp(s.In, 0, p.Duration)
-		s.Out = clamp(s.Out, 0, p.Duration)
+		dur := p.Duration
+		if s.Src != "" { // a piece of another video: only while that video is in the project's files
+			m, ok := p.video(s.Src)
+			if !ok || m.Len <= 0 {
+				continue
+			}
+			dur = m.Len
+		}
+		s.In = clamp(s.In, 0, dur)
+		s.Out = clamp(s.Out, 0, dur)
+		if s.Look != nil {
+			l := *s.Look
+			if l.Fit != "fill" {
+				l.Fit = ""
+			}
+			if l.Scale == 0 {
+				l.Scale = 1
+			}
+			l.Scale = math.Round(clamp(l.Scale, 0.05, 5)*1000) / 1000
+			l.X, l.Y = math.Round(clamp(l.X, -1.5, 1.5)*1000)/1000, math.Round(clamp(l.Y, -1.5, 1.5)*1000)/1000
+			l.Rot = math.Round(math.Mod(l.Rot, 360)*10) / 10
+			s.Look = &l
+			if l.plain() {
+				s.Look = nil
+			}
+		}
 		if s.Speed <= 0 {
 			s.Speed = 1
 		}
@@ -387,9 +446,14 @@ func (p *Project) Normalize() {
 	for i := range bySrc {
 		bySrc[i] = i
 	}
-	sort.SliceStable(bySrc, func(a, b int) bool { return segs[bySrc[a]].In < segs[bySrc[b]].In })
+	sort.SliceStable(bySrc, func(a, b int) bool {
+		if sa, sb := strings.ToLower(segs[bySrc[a]].Src), strings.ToLower(segs[bySrc[b]].Src); sa != sb {
+			return sa < sb
+		}
+		return segs[bySrc[a]].In < segs[bySrc[b]].In
+	})
 	for k := 1; k < len(bySrc); k++ {
-		if a, b := &segs[bySrc[k-1]], &segs[bySrc[k]]; b.In < a.Out {
+		if a, b := &segs[bySrc[k-1]], &segs[bySrc[k]]; strings.EqualFold(a.Src, b.Src) && b.In < a.Out {
 			b.In = a.Out
 		}
 	}
@@ -474,7 +538,7 @@ func (p *Project) Normalize() {
 	seenMedia := map[string]bool{}
 	for _, m := range p.Media {
 		key := strings.ToLower(m.File)
-		if m.File == "" || seenMedia[key] || (m.Kind != "image" && m.Kind != "audio") || len(media) >= 200 {
+		if m.File == "" || seenMedia[key] || (m.Kind != "image" && m.Kind != "audio" && m.Kind != "video") || len(media) >= 200 {
 			continue
 		}
 		seenMedia[key] = true
@@ -536,7 +600,7 @@ func (p *Project) OutDuration() float64 {
 func (p *Project) ToOutput(src float64) (float64, bool) {
 	st := p.Starts()
 	for i, s := range p.Segments {
-		if src >= s.In && src < s.Out {
+		if s.Src == "" && src >= s.In && src < s.Out {
 			return st[i] + (src-s.In)/s.Speed, true
 		}
 	}
@@ -550,7 +614,7 @@ func (p *Project) OnlyCuts() bool {
 		return false
 	}
 	for _, s := range p.Segments {
-		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 || s.Gap > 0 || s.FadeIn > 0 || s.FadeOut > 0 || p.Fade.fades() {
+		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 || s.Gap > 0 || s.FadeIn > 0 || s.FadeOut > 0 || p.Fade.fades() || s.Src != "" || s.Look != nil {
 			return false
 		}
 	}

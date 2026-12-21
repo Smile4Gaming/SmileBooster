@@ -97,28 +97,50 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		args = append(args, "-hwaccel", "auto")
 	}
 	args = append(args, "-i", p.Source)
-	nextIn := 1
-
-	// ---- video: zoom, then the pieces
-	src := fmt.Sprintf("[0:v]setpts=PTS-STARTPTS,fps=%d", p.FPS)
-	if z := PerspectiveFilter(zoom, p.FPS); z != "" {
-		src += "," + z
-	}
-	vIn := []string{}
-	if n == 1 {
-		src += "[sv0]"
-		vIn = append(vIn, "[sv0]")
-	} else {
-		src += fmt.Sprintf(",split=%d", n)
-		for i := 0; i < n; i++ {
-			src += fmt.Sprintf("[sv%d]", i)
-			vIn = append(vIn, fmt.Sprintf("[sv%d]", i))
+	// the other videos the pieces come from: an input each, in the order they first appear
+	srcIn, srcOrder, count := map[string]int{"": 0}, []string{}, map[string]int{}
+	for _, s := range p.Segments {
+		k := strings.ToLower(s.Src)
+		count[k]++
+		if _, ok := srcIn[k]; !ok {
+			srcIn[k] = len(srcIn)
+			srcOrder = append(srcOrder, s.Src)
+			if o.HWDecode {
+				args = append(args, "-hwaccel", "auto")
+			}
+			args = append(args, "-i", s.Src)
 		}
 	}
-	g = append(g, src)
+	nextIn := len(srcIn)
+
+	// ---- video: zoom (the opened clip), then the pieces
+	vIn := make([]string, n) // each piece's label, split off its video
+	splitOff := func(head, key string, c int) {
+		var outs []string
+		for i, sg := range p.Segments {
+			if strings.EqualFold(sg.Src, key) {
+				outs = append(outs, fmt.Sprintf("[sv%d]", i))
+				vIn[i] = fmt.Sprintf("[sv%d]", i)
+			}
+		}
+		if c > 1 {
+			head += fmt.Sprintf(",split=%d", c)
+		}
+		g = append(g, head+strings.Join(outs, ""))
+	}
+	if c := count[""]; c > 0 {
+		src := fmt.Sprintf("[0:v]setpts=PTS-STARTPTS,fps=%d", p.FPS)
+		if z := PerspectiveFilter(zoom, p.FPS); z != "" {
+			src += "," + z
+		}
+		splitOff(src, "", c)
+	}
+	for _, f := range srcOrder {
+		splitOff(fmt.Sprintf("[%d:v]setpts=PTS-STARTPTS", srcIn[strings.ToLower(f)]), f, count[strings.ToLower(f)])
+	}
 	pcs := p.pieces()
 	sar := ""
-	if len(pcs) > n { // gaps are made as black pictures: every piece gets the same pixel shape so they join
+	if len(pcs) > n || len(srcOrder) > 0 { // gaps and other videos: every piece gets the same pixel shape so they join
 		sar = ",setsar=1"
 	}
 	for k, pc := range pcs {
@@ -127,8 +149,22 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			continue
 		}
 		s := p.Segments[pc.seg]
-		g = append(g, fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d,format=yuv420p%s%s[v%d]",
-			vIn[pc.seg], f3(s.In), f3(s.Out), f3(s.Speed), fps, sar, pieceFades(s, false), k))
+		cut := fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d", vIn[pc.seg], f3(s.In), f3(s.Out), f3(s.Speed), fps)
+		sw, sh := p.Width, p.Height
+		if s.Src != "" {
+			if m, ok := p.video(s.Src); ok && m.W > 0 && m.H > 0 {
+				sw, sh = m.W, m.H
+			}
+		}
+		if s.Look.plain() && sw == p.Width && sh == p.Height {
+			g = append(g, fmt.Sprintf("%s,format=yuv420p%s%s[v%d]", cut, sar, pieceFades(s, false), k))
+			continue
+		}
+		// made to the frame's size: scaled, turned, placed on black
+		g = append(g, fmt.Sprintf("%s,%s[pl%d]", cut, lookFilter(s.Look, sw, sh, p.Width, p.Height), k),
+			fmt.Sprintf("color=c=black:s=%dx%d:r=%d:d=%s,format=yuv420p[bg%d]", p.Width, p.Height, fps, f3(pc.dur), k),
+			fmt.Sprintf("[bg%d][pl%d]overlay=x=%s:y=%s:shortest=1:eof_action=pass,format=yuv420p,setsar=1%s[v%d]",
+				k, k, lookPos(s.Look, p.Width, true), lookPos(s.Look, p.Height, false), pieceFades(s, false), k))
 	}
 	vj := joinPieces(&g, pcs, "v", false)
 
@@ -210,6 +246,13 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 	var voice []string
 	mic := p.MicTrack()
 	micOut := ""
+	firstTrack := -1 // the first track that is heard: a video's only sound goes there
+	for k, t := range p.Tracks {
+		if !t.Mute && t.Volume > 0 {
+			firstTrack = k
+			break
+		}
+	}
 	for k, t := range p.Tracks {
 		if t.Mute || t.Volume == 0 {
 			if k == mic {
@@ -217,29 +260,47 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			}
 			continue
 		}
-		head := fmt.Sprintf("[0:a:%d]asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo", t.Stream)
-		if n > 1 {
-			head += fmt.Sprintf(",asplit=%d", n)
-			for i := 0; i < n; i++ {
-				head += fmt.Sprintf("[t%dr%d]", k, i)
+		// this track's sound from each video: the opened clip's own stream, and
+		// from another video the stream that matches (an OBS recording with the
+		// same tracks), or its only sound on the first track
+		aIn := map[int]string{}
+		splitA := func(head, key string) {
+			var outs []string
+			for i, sg := range p.Segments {
+				if strings.EqualFold(sg.Src, key) {
+					outs = append(outs, fmt.Sprintf("[t%dr%d]", k, i))
+					aIn[i] = fmt.Sprintf("[t%dr%d]", k, i)
+				}
 			}
-		} else {
-			head += fmt.Sprintf("[t%dr0]", k)
+			if len(outs) > 1 {
+				head += fmt.Sprintf(",asplit=%d", len(outs))
+			}
+			g = append(g, head+strings.Join(outs, ""))
 		}
-		g = append(g, head)
+		const af = "asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo"
+		if count[""] > 0 {
+			splitA(fmt.Sprintf("[0:a:%d]%s", t.Stream, af), "")
+		}
+		for _, f := range srcOrder {
+			m, _ := p.video(f)
+			if ms := mediaStream(m, t, k == firstTrack); ms >= 0 {
+				splitA(fmt.Sprintf("[%d:a:%d]%s", srcIn[strings.ToLower(f)], ms, af), f)
+			}
+		}
 		for pk, pc := range pcs {
-			if pc.seg < 0 { // a gap: silence
+			from, ok := aIn[pc.seg]
+			if pc.seg < 0 || !ok { // a gap, or a video with no sound for this track: silence
 				g = append(g, fmt.Sprintf("anullsrc=r=48000:cl=stereo,atrim=duration=%s[t%da%d]", f3(pc.dur), k, pk))
 				continue
 			}
-			i, s := pc.seg, p.Segments[pc.seg]
+			s := p.Segments[pc.seg]
 			vol := float64(t.Volume) / 100
 			for _, m := range s.Mute {
 				if m == k {
 					vol = 0
 				}
 			}
-			chain := fmt.Sprintf("[t%dr%d]atrim=start=%s:end=%s,asetpts=PTS-STARTPTS", k, i, f3(s.In), f3(s.Out))
+			chain := fmt.Sprintf("%satrim=start=%s:end=%s,asetpts=PTS-STARTPTS", from, f3(s.In), f3(s.Out))
 			if a := atempo(s.Speed); a != "" {
 				chain += "," + a
 			}
@@ -413,6 +474,64 @@ func (p *Project) edgeFade(audio bool) string {
 		return "," + strings.Join(parts, ",")
 	}
 	return strings.Join(parts, ",") + ","
+}
+
+// mediaStream is which sound stream of another video plays on a track: the
+// same one as in the opened clip when the video has it (an OBS recording with
+// the same tracks), else its first sound on the first heard track; -1 = none.
+func mediaStream(m MediaItem, t Track, first bool) int {
+	switch {
+	case m.Audio > t.Stream && m.Audio > 1:
+		return t.Stream
+	case first && m.Audio > 0:
+		return 0
+	}
+	return -1
+}
+
+// lookFilter scales and turns a piece (sw x sh) for a frame of w x h: the
+// whole picture fitted (or filling the frame), times its own size, turned
+// around its middle with see-through corners.
+func lookFilter(l *Look, sw, sh, w, h int) string {
+	fit := math.Min(float64(w)/float64(sw), float64(h)/float64(sh))
+	scale, rot := 1.0, 0.0
+	if l != nil {
+		if l.Fit == "fill" {
+			fit = math.Max(float64(w)/float64(sw), float64(h)/float64(sh))
+		}
+		if l.Scale > 0 {
+			scale = l.Scale
+		}
+		rot = l.Rot
+	}
+	k := fit * scale
+	if big := math.Max(float64(sw), float64(sh)) * k; big > 8192 { // FFmpeg's limit for a picture
+		k *= 8192 / big
+	}
+	even := func(v float64) int { return max(2, int(math.Round(v/2))*2) }
+	f := fmt.Sprintf("scale=%d:%d:flags=bicubic,format=yuva420p", even(float64(sw)*k), even(float64(sh)*k))
+	if r := math.Mod(rot, 360); r != 0 {
+		a := f3(r * math.Pi / 180)
+		f += fmt.Sprintf(",rotate=a=%s:ow=rotw(%s):oh=roth(%s):c=black@0", a, a, a)
+	}
+	return f
+}
+
+// lookPos is where a piece sits on the frame (an overlay x or y): centred,
+// moved by the look's offset.
+func lookPos(l *Look, size int, x bool) string {
+	off := 0.0
+	if l != nil {
+		if x {
+			off = l.X
+		} else {
+			off = l.Y
+		}
+	}
+	if x {
+		return fmt.Sprintf("(main_w-overlay_w)/2+%s", f3(off*float64(size)))
+	}
+	return fmt.Sprintf("(main_h-overlay_h)/2+%s", f3(off*float64(size)))
 }
 
 // pieceFades is a piece's own fade from/to black (or its sound's rise and fall).

@@ -27,14 +27,14 @@ func TestAudioTracksAndMedia(t *testing.T) {
 	p.Media = []MediaItem{
 		{ID: "m1", Kind: "image", File: `C:\a\p.png`, Name: "p"},
 		{ID: "m2", Kind: "image", File: `c:\A\P.png`, Name: "same file"},
-		{ID: "m3", Kind: "video", File: `C:\a\v.mp4`, Name: "not yet"},
+		{ID: "m3", Kind: "video", File: `C:\a\v.mp4`, Name: "a video", Len: 5, W: 1280, H: 720},
 		{ID: "m4", Kind: "audio", File: `C:\a\s.mp3`, Name: "s", Len: 3},
 	}
 	p.Normalize()
 	if p.Audio[0].Track != 2 || p.Audio[1].Track != 2 {
 		t.Fatalf("tracks: %d %d", p.Audio[0].Track, p.Audio[1].Track)
 	}
-	if len(p.Media) != 2 || p.Media[0].ID != "m1" || p.Media[1].ID != "m4" {
+	if len(p.Media) != 3 || p.Media[0].ID != "m1" || p.Media[1].ID != "m3" || p.Media[2].ID != "m4" {
 		t.Fatalf("media: %+v", p.Media)
 	}
 	p.AudioTracks = 50
