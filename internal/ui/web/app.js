@@ -848,6 +848,7 @@ function readTracks() {
 
 function recSave() {
   if (!S.rec) return;
+  rpRefreshDisk();
   const c = {
     folder: recCfg().folder || '',
     monitor: $('recMonitor').value,
@@ -2421,14 +2422,33 @@ function rpLen(sec) {
   return T(`${sec} ثانية`, `${sec} seconds`);
 }
 const RP_FIXED = [30, 60, 120, 300];
-// how much disk the buffer can take at most: the recording's top bitrate for its height
-function rpDiskText(sec) {
-  const h = recCfg().height || (S.rec && S.rec.screenH) || 1080;
-  const mbps = h >= 2000 ? 120 : h >= 1400 ? 70 : h >= 1000 ? 45 : 25;
-  const gb = mbps * sec / 8 / 1024;
-  const n = gb >= 10 ? Math.round(gb) : +gb.toFixed(1);
-  return T(`تاخذ من مساحة قرص C لين ${n} غيغا تقريباً (عادةً أقل)، والمساحة ترجع فاضية لما تطفي الإعادة الفورية.`, `Uses up to about ${n} GB on drive C (usually less); the space is freed when you turn instant replay off.`);
+// about how much disk the buffer takes, from the picture settings as they are
+// on the page now (size, frames, quality, compression), capped like the encoder
+function rpMbps() {
+  let h = Number($('recHeight') && $('recHeight').value) || 0;
+  if (!h) { // same as the screen
+    const mons = (S.rec && S.rec.monitors) || [], dev = $('recMonitor') && $('recMonitor').value;
+    const m = mons.find((x) => x.device === dev) || mons.find((x) => x.primary) || mons[0];
+    h = (m && m.h) || recCfg().height || 1080;
+  }
+  const fps = Number(segGet('recFps')) || recCfg().fps || 60;
+  const q = segGet('recQuality') || recCfg().quality || 'balanced', codec = segGet('recCodec') || recCfg().codec || 'hevc';
+  const base = 25 * Math.pow(h / 1080, 1.6) * Math.pow(fps / 60, 0.7);
+  const k = ({ high: 1.5, balanced: 1, small: 0.55 }[q] || 1) * ({ h264: 1, hevc: 0.65, av1: 0.55 }[codec] || 0.65);
+  const cap = h >= 2000 ? 120 : h >= 1400 ? 70 : h >= 1000 ? 45 : 25;
+  return Math.min(cap, base * k);
 }
+function rpDiskText(sec) {
+  const gb = rpMbps() * sec / 8 / 1024;
+  const n = gb >= 10 ? Math.round(gb) : Math.max(0.1, +gb.toFixed(1));
+  return T(`تاخذ من مساحة قرص C تقريباً ${n} غيغا (تختلف شوي حسب اللعبة)، والمساحة ترجع فاضية لما تطفي الإعادة الفورية.`, `Uses about ${n} GB on drive C (a bit more or less depending on the game); the space is freed when you turn instant replay off.`);
+}
+// the length chosen on the page now (custom minutes while typing)
+function rpSecsNow() {
+  if (segGet('rpSecs') === 'custom') { const m = Number($('rpMins').value); if (m > 0) return Math.round(Math.min(60, Math.max(0.5, m)) * 60); }
+  return Number(segGet('rpSecs')) || rpSettings().seconds || 60;
+}
+function rpRefreshDisk() { if ($('rpDisk')) $('rpDisk').textContent = rpDiskText(rpSecsNow()); }
 // one place that shows the length: the chosen button, the minutes box and the disk line
 function rpShowLen(secs, custom) {
   segSet('rpSecs', custom ? 'custom' : secs);
@@ -2436,10 +2456,7 @@ function rpShowLen(secs, custom) {
   if (custom && document.activeElement !== $('rpMins')) $('rpMins').value = +(secs / 60).toFixed(1);
   $('rpDisk').textContent = rpDiskText(secs);
 }
-function rpDiskLive() {
-  const m = Number($('rpMins').value);
-  if (m > 0) $('rpDisk').textContent = rpDiskText(Math.round(Math.min(60, Math.max(0.5, m)) * 60));
-}
+function rpDiskLive() { rpRefreshDisk(); }
 function renderReplay(d) {
   if (!d || !$('rpCard')) return;
   S.rp = d;
