@@ -877,6 +877,61 @@ function renderOverlaysAt(t, force) {
     e.el.classList.toggle('sel', !!sel);
   }
   for (const id of Object.keys(OV.els)) if (!keep.has(id)) { OV.els[id].el.remove(); delete OV.els[id]; }
+  renderPieceBox();
+}
+/* the selected video piece gets the same box as a picture: drag it to move,
+   the corner to make it bigger or smaller, the top handle to turn it */
+function selPiece() { return S.sel && S.sel.kind === 'seg' ? S.P.segments.find((x) => x.id === S.sel.id) : null; }
+function renderPieceBox() {
+  const layer = $('ovLayer'); let el = $('pieceBox');
+  const g = selPiece();
+  let show = false;
+  if (g && !S.P.vertical.on && !S.trim && S.view) {
+    const i = S.P.segments.indexOf(g), st = starts();
+    show = S.t >= st[i] - 1e-3 && S.t <= st[i] + segDur(g) + 1e-3;
+  }
+  if (!show) { if (el) el.hidden = true; return; }
+  if (!el) {
+    el = document.createElement('div'); el.id = 'pieceBox'; el.className = 'ov sel piecebox';
+    el.innerHTML = '<i class="hd scale"></i><i class="hd rot"></i>';
+    layer.insertBefore(el, layer.firstChild); // under the texts and stickers, so they can still be picked
+    bindPieceBox(el);
+  }
+  el.hidden = false;
+  const m = g.src ? mediaOf(g.src) : null, nw = (m && m.w) || S.clip.w, nh = (m && m.h) || S.clip.h, L = g.look || {};
+  const f = (L.fit === 'fill' ? Math.max : Math.min)(S.clip.w / nw, S.clip.h / nh) * (L.scale || 1), kv = S.view.w / S.clip.w;
+  const w = nw * f * kv, h = nh * f * kv, cx = (0.5 + (L.x || 0)) * S.view.w, cy = (0.5 + (L.y || 0)) * S.view.h;
+  Object.assign(el.style, { width: w + 'px', height: h + 'px', left: (cx - w / 2) + 'px', top: (cy - h / 2) + 'px', transform: `rotate(${L.rot || 0}deg)` });
+  // handles stay on the part of the box you can see (a big video goes past the frame)
+  const top = cy - h / 2, left = cx - w / 2;
+  el.querySelector('.hd.rot').style.top = (Math.max(0, -top) + 8) + 'px';
+  el.querySelector('.hd.rot').style.left = clamp(S.view.w / 2 - left, 16, Math.max(16, w - 16)) + 'px';
+  el.querySelector('.hd.scale').style.right = (Math.max(0, left + w - S.view.w) + 6) + 'px';
+  el.querySelector('.hd.scale').style.bottom = (Math.max(0, top + h - S.view.h) + 6) + 'px';
+}
+function bindPieceBox(el) {
+  el.addEventListener('pointerdown', (ev) => {
+    ev.stopPropagation();
+    const g = selPiece(); if (!g) return;
+    const mode = ev.target.classList.contains('scale') ? 'scale' : ev.target.classList.contains('rot') ? 'rot' : 'move';
+    const r0 = $('ovLayer').getBoundingClientRect(), L0 = { ...(g.look || {}) };
+    const cx = r0.left + (0.5 + (L0.x || 0)) * r0.width, cy = r0.top + (0.5 + (L0.y || 0)) * r0.height;
+    const sx = ev.clientX, sy = ev.clientY, d0 = Math.hypot(sx - cx, sy - cy) || 1;
+    el.setPointerCapture(ev.pointerId);
+    let moved = false;
+    const mv = (e) => {
+      if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) < 3) return;
+      moved = true;
+      lookEdit(g, (L) => {
+        if (mode === 'move') { L.x = clamp((L0.x || 0) + (e.clientX - sx) / r0.width, -1.5, 1.5); L.y = clamp((L0.y || 0) + (e.clientY - sy) / r0.height, -1.5, 1.5); }
+        else if (mode === 'scale') L.scale = clamp((L0.scale || 1) * Math.hypot(e.clientX - cx, e.clientY - cy) / d0, 0.05, 5);
+        else { let a = Math.round(Math.atan2(e.clientY - cy, e.clientX - cx) * 180 / Math.PI + 90); if (a > 180) a -= 360; if (Math.abs(a) < 4) a = 0; L.rot = a; }
+      });
+      renderPieceBox();
+    };
+    const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); if (moved) lookDone(); };
+    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up);
+  });
 }
 function imgReady(o) {
   if (o.kind === 'sticker') { const st = stickerById(o.src); return st ? stickerImg(st).complete : 0; }
@@ -1900,7 +1955,7 @@ function inspSeg(g) {
   <div class="row wrap" style="margin:-4px 0 10px"><button class="btn small ghost" data-lkturn="-90">↺ 90°</button><button class="btn small ghost" data-lkturn="90">↻ 90°</button></div>
   <div class="grid2">${fld(T('يمين ويسار', 'Left / right'), Math.round((L.x || 0) * 100) + '%', `<input type="range" id="lkX" data-unit="%" min="-100" max="100" step="1" value="${Math.round((L.x || 0) * 100)}">`)}${fld(T('فوق وتحت', 'Up / down'), Math.round((L.y || 0) * 100) + '%', `<input type="range" id="lkY" data-unit="%" min="-100" max="100" step="1" value="${Math.round((L.y || 0) * 100)}">`)}</div>
   <div class="row wrap" style="margin-bottom:6px"><button class="btn small ghost" id="lkCenter">${T('رجّعه للنص', 'Back to the middle')}</button><button class="btn small ghost" id="lkReset">${T('رجّع الشكل الأصلي', 'Original look')}</button></div>
-  <div class="foot">${T('تقدر بعد تسحب الصورة بالمعاينة عشان تحركها.', 'You can also drag the picture in the preview to move it.')}</div>
+  <div class="foot">${T('بالمعاينة بعد: اسحب الفيديو عشان تحركه، والزاوية تحت عشان تكبره أو تصغره، والدائرة فوق عشان تلفه.', 'In the preview too: drag the video to move it, the bottom corner to make it bigger or smaller, the top circle to turn it.')}</div>
   <div class="hr"></div>
   <div class="lbl" style="color:var(--muted);font-size:12.5px;margin-bottom:4px">${T('اكتم بهالقطعة', 'Mute in this piece')}</div>
   ${S.P.tracks.map((t, k) => `<label class="chk"><input type="checkbox" data-smute="${k}" ${(g.mute || []).includes(k) ? 'checked' : ''}> ${esc(t.title)}</label>`).join('')}

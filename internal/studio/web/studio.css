@@ -112,6 +112,10 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .ov.sel .hd { display: block; }
 .ov .hd.scale { right: -9px; bottom: -9px; cursor: nwse-resize; }
 .ov .hd.rot { left: 50%; top: -26px; margin-left: -6px; cursor: grab; background: var(--accent); }
+.ov.piecebox { background: transparent; outline-color: #b99bff; }
+/* a video often fills the whole frame: its handles sit just inside it, so they can always be reached */
+.ov.piecebox .hd.scale { right: 6px; bottom: 6px; width: 16px; height: 16px; }
+.ov.piecebox .hd.rot { top: 8px; width: 16px; height: 16px; margin-left: -8px; }
 .cap-layer { display: flex; justify-content: center; }
 .fade-veil { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
 .rect-layer { pointer-events: auto; }

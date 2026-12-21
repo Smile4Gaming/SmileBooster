@@ -491,7 +491,9 @@ func (a *app) serveable(path string) bool {
 }
 
 func (a *app) urlFor(path string) string {
-	if !a.serveable(path) || !fileOK(path) {
+	// pictures and sounds live in the studio's folders; videos are used from
+	// where they are on the PC (only video files, for the preview)
+	if (!a.serveable(path) && MediaKind(path) != "video") || !fileOK(path) {
 		return ""
 	}
 	h := sha1.Sum([]byte(strings.ToLower(path)))
