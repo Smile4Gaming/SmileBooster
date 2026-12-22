@@ -237,6 +237,7 @@ type Overlay struct {
 	Rot   float64        `json:"rot"`
 	In    string         `json:"in"` // none | fade | pop | slide-up | slide-down | slide-left | slide-right
 	Out   string         `json:"out"`
+	Loop  string         `json:"loop,omitempty"` // moves all the time (the page draws it)
 	Text  string         `json:"text,omitempty"`
 	Src   string         `json:"src,omitempty"`
 	Style map[string]any `json:"style,omitempty"`

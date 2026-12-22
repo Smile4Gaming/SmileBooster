@@ -286,11 +286,11 @@ function stepName(b, a) {
     if (gone.length) return T('حذفت ', 'Deleted a ') + ovName(gone[0]);
     for (const x of a.overlays) {
       const o = B.get(x.id); if (J(o) === J(x)) continue;
-      const k = first(o, x, ['text', 'color', 'speed', 'vt', 'start', 'end', 'vol', 'fade_in', 'fade_out', 'keys', 'key_lin', 'x', 'y', 'w', 'rot', 'in', 'out', 'style']), n = ovName(x);
+      const k = first(o, x, ['text', 'color', 'speed', 'vt', 'start', 'end', 'vol', 'fade_in', 'fade_out', 'keys', 'key_lin', 'x', 'y', 'w', 'rot', 'in', 'out', 'loop', 'style']), n = ovName(x);
       if (k === 'style' && (o.style || {}).size !== (x.style || {}).size) return T('غيرت حجم ال', 'Resized the ') + n;
       return ({ text: T('كتبت بالنص', 'Edited the text'), color: T('غيرت الألوان', 'Changed the colours'), vol: T('غيرت مستوى صوت', 'Changed a sound volume'), speed: T('غيرت السرعة', 'Changed the speed'), vt: T('نقلت فيديو لتراك ثاني', 'Moved a video to another track'), fade_in: T('ظهور واختفاء قطعة', 'Piece fade'), fade_out: T('ظهور واختفاء قطعة', 'Piece fade'), start: T('غيرت وقت ال', 'Changed the time of the ') + n, end: T('غيرت وقت ال', 'Changed the time of the ') + n,
         keys: move, key_lin: move, x: T('حركت ال', 'Moved the ') + n, y: T('حركت ال', 'Moved the ') + n, w: T('غيرت حجم ال', 'Resized the ') + n,
-        rot: T('لفيت ال', 'Turned the ') + n, in: T('حركة الدخول والخروج', 'In and out animation'), out: T('حركة الدخول والخروج', 'In and out animation') })[k] || T('شكل ال', 'Look of the ') + n;
+        rot: T('لفيت ال', 'Turned the ') + n, in: T('حركة الدخول والخروج', 'In and out animation'), out: T('حركة الدخول والخروج', 'In and out animation'), loop: T('حركة مستمرة', 'Keeps moving') })[k] || T('شكل ال', 'Look of the ') + n;
     }
   }
   if (J(b.audio) !== J(a.audio)) {
@@ -878,6 +878,8 @@ function updateTime() {
 
 /* ------------------------------------------------------------ text, stickers, pictures */
 const FONTS = [
+  ['Cairo', 'Cairo'], ['Lalezar', 'Lalezar'], ['Changa', 'Changa'], ['Rakkas', 'Rakkas'], ['Lemonada', 'Lemonada'], ['Reem Kufi', 'Reem Kufi'], ['Aref Ruqaa', 'Aref Ruqaa'], ['Marhey', 'Marhey'], ['Blaka', 'Blaka'],
+  ['Bangers', 'Bangers', 'en'], ['Anton', 'Anton', 'en'], ['Bebas Neue', 'Bebas Neue', 'en'], ['Luckiest Guy', 'Luckiest Guy', 'en'], ['Permanent Marker', 'Permanent Marker', 'en'], ['Press Start 2P', 'Press Start 2P', 'en'],
   ['Segoe UI', 'Segoe UI'], ['Segoe UI Black', 'Segoe UI Black'], ['Arial Black', 'Arial Black'], ['Impact', 'Impact'],
   ['Tektur', 'Tektur'], ['Tahoma', 'Tahoma'], ['Sakkal Majalla', 'Sakkal Majalla'], ['Arabic Typesetting', 'Arabic Typesetting'], ['Comic Sans MS', 'Comic Sans MS'],
 ];
@@ -889,9 +891,34 @@ const TEMPLATES = [
   { id: 'title', ar: 'عنوان كبير', en: 'Big title', style: { font: 'Tektur', size: 0.12, color: '#ffffff', stroke: '#e01426', sw: 0.1, shadow: true, box: '' } },
   { id: 'caption', ar: 'شريط أسود', en: 'Black bar', style: { font: 'Segoe UI', size: 0.055, color: '#ffd23f', stroke: '', sw: 0, shadow: false, box: 'rgba(0,0,0,0.78)' } },
   { id: 'comic', ar: 'كوميك', en: 'Comic', style: { font: 'Impact', size: 0.09, color: '#ffd23f', stroke: '#000000', sw: 0.2, shadow: true, box: '' } },
+  // the looks people use now
+  { id: 'tiktok', ar: 'تيك توك', en: 'Short video', style: { font: 'Cairo', size: 0.065, color: '#111111', stroke: '', sw: 0, hl: '#ffffff' } },
+  { id: 'beast', ar: 'تحدي', en: 'Challenge', style: { font: 'Lalezar', size: 0.11, color: '#ffe11a', stroke: '#000000', sw: 0.17, hs: [0.05, 0.08, '#000000'] } },
+  { id: 'fire', ar: 'نار', en: 'Fire', style: { font: 'Lalezar', size: 0.11, color: '#ffb300', grad: ['#fff27a', '#ff2a00'], stroke: '#3a0500', sw: 0.12, glow: '#ff5a00' } },
+  { id: 'gold', ar: 'ذهب', en: 'Gold', style: { font: 'Changa', size: 0.1, color: '#ffd76a', grad: ['#fff6c8', '#c98a12'], stroke: '#4a2c00', sw: 0.06, ext: [0.1, '#6b4300'] } },
+  { id: 'ice', ar: 'ثلج', en: 'Ice', style: { font: 'Changa', size: 0.095, color: '#c9f3ff', grad: ['#ffffff', '#46b7ff'], stroke: '#06305c', sw: 0.1, glow: '#58c8ff' } },
+  { id: 'three', ar: 'مجسّم', en: '3D', style: { font: 'Lalezar', size: 0.11, color: '#ffffff', stroke: '', sw: 0, ext: [0.17, '#e01426'], hs: [0.12, 0.24, 'rgba(0,0,0,0.45)'] } },
+  { id: 'double', ar: 'حدين', en: 'Double edge', style: { font: 'Changa', size: 0.095, color: '#ffffff', stroke: '#e01426', sw: 0.12, s2: '#ffffff', sw2: 0.26 } },
+  { id: 'hollow', ar: 'مفرّغ', en: 'Hollow', style: { font: 'Cairo', size: 0.11, color: 'none', stroke: '#ffffff', sw: 0.05, shadow: false } },
+  { id: 'glitch', ar: 'خلل', en: 'Glitch', style: { font: 'Changa', size: 0.1, color: '#ffffff', stroke: '', sw: 0, split: ['#ff0050', '#00e5ff', 0.045] } },
+  { id: 'marker', ar: 'قلم تعليم', en: 'Highlighter', style: { font: 'Marhey', size: 0.07, color: '#16120a', stroke: '', sw: 0, hl: '#ffe94a', skew: -0.08 } },
+  { id: 'royal', ar: 'ملكي', en: 'Royal', style: { font: 'Aref Ruqaa', size: 0.11, color: '#ffe9b0', grad: ['#fffbe6', '#e0b04a'], stroke: '#2b1500', sw: 0.05, shadow: true } },
+  { id: 'horror', ar: 'رعب', en: 'Horror', style: { font: 'Rakkas', size: 0.12, color: '#d10d1a', grad: ['#ff3b3b', '#5a0008'], stroke: '#000000', sw: 0.1, glow: '#7a0010' } },
+  { id: 'fun', ar: 'مرح', en: 'Fun', style: { font: 'Lemonada', size: 0.08, color: '#ffffff', stroke: '#7a2bff', sw: 0.16, hs: [0.04, 0.07, '#ffc93c'] } },
+  { id: 'fast', ar: 'سرعة', en: 'Fast', style: { font: 'Cairo', size: 0.09, color: '#ffffff', stroke: '', sw: 0, box: '#111111', skew: -0.22, grad: ['#ffffff', '#ff5566'] } },
 ];
 const ANIMS = [['none', 'بدون', 'None'], ['fade', 'تلاشي', 'Fade'], ['pop', 'يكبر فجأة', 'Pop'], ['slide-up', 'من تحت', 'From below'],
-  ['slide-down', 'من فوق', 'From above'], ['slide-left', 'من اليمين', 'From the right'], ['slide-right', 'من اليسار', 'From the left'], ['type', 'كتابة حرف حرف', 'Typewriter']];
+  ['slide-down', 'من فوق', 'From above'], ['slide-left', 'من اليمين', 'From the right'], ['slide-right', 'من اليسار', 'From the left'], ['type', 'كتابة حرف حرف', 'Typewriter'],
+  ['words', 'كلمة كلمة', 'Word by word'], ['zoom', 'يصغر من كبير', 'From big'], ['drop', 'يطيح وينط', 'Drop and bounce'], ['spin', 'يلف ويدخل', 'Spin']];
+// moves that go on all the time: [id, ar, en, frames in one round, what it does at u (0..1)]
+const LOOPS = [
+  ['pulse', 'نبض هادي', 'Pulse', 30, (u) => ({ sc: 1 + 0.06 * Math.sin(u * 2 * Math.PI) })],
+  ['beat', 'دقة قوية', 'Beat', 15, (u) => ({ sc: 1 + 0.15 * Math.exp(-7 * u) })],
+  ['shake', 'رجفة', 'Shake', 12, (u) => { const k = Math.floor(u * 12); return { rot: [1.5, -2, 1, -1, 2, -1.5, 0.5, -2, 2, -0.5, 1.5, -1][k], jx: [3, -4, 2, 4, -3, 1, -2, 4, -4, 2, -1, 3][k] / 1000, jy: [-3, 2, 4, -2, -4, 3, 1, -3, 2, 4, -4, -1][k] / 1000 }; }],
+  ['swing', 'يتمايل', 'Swing', 60, (u) => ({ rot: 6 * Math.sin(u * 2 * Math.PI) })],
+  ['float', 'يطفو', 'Float', 60, (u) => ({ jy: 0.014 * Math.sin(u * 2 * Math.PI) })],
+  ['blink', 'يومض', 'Blink', 24, (u) => ({ lop: u < 0.5 ? 1 : 0.25 })],
+];
 const stickerById = (id) => (window.STICKERS || []).find((s) => s.id === id);
 const imgCache = {};
 function loadImg(src) {
@@ -916,26 +943,43 @@ function renderOverlay(o, OW, OH, typeP = 1) {
     const lines = text.split('\n');
     const m = document.createElement('canvas').getContext('2d'); m.font = font;
     const lw = lines.map((l) => m.measureText(l).width);
-    const sw = (st.sw || 0) * size, pad = st.box ? size * 0.35 : sw + size * 0.1;
-    w = Math.ceil(Math.max(...lw, size * 0.5) + pad * 2);
-    h = Math.ceil(lines.length * size * 1.18 + pad * 2);
+    const sw = (st.sw || 0) * size, sw2 = (st.sw2 || 0) * size, ext = st.ext ? st.ext[0] * size : 0, hs = st.hs || null;
+    const pad = Math.max(st.box ? size * 0.35 : 0, st.hl ? size * 0.32 : 0, Math.max(sw, sw2) + size * 0.1, ext + size * 0.1, hs ? Math.max(hs[0], hs[1]) * size + sw : 0, st.split ? size * 0.15 : 0, st.glow ? size * 0.4 : 0);
+    const lh = size * (st.hl ? 1.42 : 1.18), skew = st.skew || 0;
+    h = Math.ceil(lines.length * lh + pad * 2);
+    w = Math.ceil(Math.max(...lw, size * 0.5) + pad * 2 + Math.abs(skew) * h);
     const shown = Math.ceil([...text].length * typeP);
     paint = (ctx) => {
       ctx.font = font; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-      if (st.box) { ctx.fillStyle = st.box; roundRect(ctx, 0, 0, w, h, size * 0.25); ctx.fill(); }
+      if (skew) ctx.transform(1, 0, skew, 1, -skew * h / 2, 0);
+      const iw = Math.abs(skew) * h / 2;
+      if (st.box) { ctx.fillStyle = st.box; roundRect(ctx, iw, 0, w - iw * 2, h, size * 0.25); ctx.fill(); }
       let left = shown;
       lines.forEach((l, i) => {
         const chars = [...l]; const part = chars.slice(0, Math.max(0, left)).join(''); left -= chars.length + 1;
         if (!part) return;
-        const y = pad + size * 1.18 * (i + 0.5) + size * 0.04;
+        const mid = pad + lh * (i + 0.5), y = mid + size * 0.04;
         ctx.direction = hasArabic(l) ? 'rtl' : 'ltr';
         // when typing, keep the letters where the full line puts them
         const full = m.measureText(l).width, now = m.measureText(part).width;
         const x = w / 2 + (ctx.direction === 'rtl' ? 1 : -1) * (full - now) / 2;
-        if (st.shadow) { ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillText(part, x + size * 0.06, y + size * 0.07); if (sw) { ctx.lineWidth = sw; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText(part, x + size * 0.06, y + size * 0.07); } ctx.restore(); }
-        if (st.glow) { ctx.save(); ctx.shadowColor = st.glow; ctx.shadowBlur = size * 0.45; ctx.fillStyle = st.color || '#fff'; ctx.fillText(part, x, y); ctx.restore(); }
-        if (sw && st.stroke) { ctx.lineWidth = sw; ctx.strokeStyle = st.stroke; ctx.strokeText(part, x, y); }
-        ctx.fillStyle = st.color || '#fff'; ctx.fillText(part, x, y);
+        const put = (color, dx = 0, dy = 0) => { ctx.fillStyle = color; ctx.fillText(part, x + dx, y + dy); };
+        const edge = (color, lw2, dx = 0, dy = 0) => { ctx.lineWidth = lw2; ctx.strokeStyle = color; ctx.strokeText(part, x + dx, y + dy); };
+        if (st.hl) { ctx.fillStyle = st.hl; roundRect(ctx, x - now / 2 - size * 0.28, mid - lh / 2 - size * 0.02, now + size * 0.56, lh + size * 0.04, size * 0.2); ctx.fill(); }
+        if (hs) { put(hs[2], hs[0] * size, hs[1] * size); if (sw) edge(hs[2], sw, hs[0] * size, hs[1] * size); }
+        if (st.shadow) { put('rgba(0,0,0,0.55)', size * 0.06, size * 0.07); if (sw) edge('rgba(0,0,0,0.55)', sw, size * 0.06, size * 0.07); }
+        if (ext) for (let d = Math.ceil(ext); d > 0; d--) { put(st.ext[1], d * 0.45, d); if (sw) edge(st.ext[1], sw, d * 0.45, d); }
+        if (sw2) edge(st.s2 || '#ffffff', sw2);
+        const face = st.color === 'none' ? '' : st.color || '#fff';
+        if (st.glow) { ctx.save(); ctx.shadowColor = st.glow; ctx.shadowBlur = size * 0.45; put(face || st.glow); ctx.restore(); }
+        if (sw && st.stroke && !face) { // hollow: only the outside line, no lines where joined letters meet
+          const q = document.createElement('canvas'); q.width = w; q.height = h; const z = q.getContext('2d');
+          Object.assign(z, { font, textBaseline: 'middle', textAlign: 'center', lineJoin: 'round', direction: ctx.direction, lineWidth: sw * 2, strokeStyle: st.stroke });
+          z.strokeText(part, x, y); z.globalCompositeOperation = 'destination-out'; z.fillText(part, x, y);
+          ctx.drawImage(q, 0, 0);
+        } else if (sw && st.stroke) edge(st.stroke, sw);
+        if (st.split) { ctx.save(); ctx.globalCompositeOperation = 'source-over'; put(st.split[0], -st.split[2] * size, 0); put(st.split[1], st.split[2] * size, 0); ctx.restore(); }
+        if (st.grad) { const gr = ctx.createLinearGradient(0, y - size * 0.45, 0, y + size * 0.4); gr.addColorStop(0, st.grad[0]); gr.addColorStop(1, st.grad[1]); put(gr); } else if (face) put(face);
       });
     };
   } else {
@@ -968,6 +1012,14 @@ function roundRect(ctx, x, y, w, h, r) {
 const animDur = (o) => Math.min(0.35, (o.end - o.start) / 3);
 const typeDur = (o) => Math.min(1.2, [...(o.text || '')].length * 0.05 + 0.2, (o.end - o.start) / 2);
 const easeBack = (p) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); };
+const wordsDur = (o, n) => Math.min(n * 0.28, (o.end - o.start) * 0.7) || 0.1;
+const bounceUp = (p) => { // how high it still is: falls, then two small bounces
+  if (p < 0.45) return 1 - (p / 0.45) ** 2;
+  if (p < 0.78) return 0.28 * (1 - ((p - 0.615) / 0.165) ** 2);
+  return 0.08 * Math.max(0, 1 - ((p - 0.89) / 0.11) ** 2);
+};
+// drawn frame by frame for the saving (what FFmpeg can't do by itself)
+const byFrame = (o) => hasKeys(o) || !!o.loop || ['zoom', 'drop', 'spin', 'words'].includes(o.in) || ['zoom', 'spin'].includes(o.out);
 function animAt(o, t) {
   const d = animDur(o), pin = clamp((t - o.start) / d, 0, 1), pout = clamp((t - (o.end - d)) / d, 0, 1);
   const r = { op: 1, dx: 0, dy: 0, sc: 1, type: 1 };
@@ -980,6 +1032,24 @@ function animAt(o, t) {
   if (o.in === 'pop') r.sc *= Math.max(0.01, easeBack(pin));
   if (o.out === 'pop') r.sc *= Math.max(0.01, 1 - pout * pout);
   if (o.in === 'type' && o.kind === 'text') r.type = clamp((t - o.start) / typeDur(o), 0, 1);
+  r.rot = 0; r.jx = 0; r.jy = 0; r.lop = 1;
+  if (o.in === 'words' && o.kind === 'text') { // up to the end of the last word that is in
+    const txt = [...(o.text || '')], ends = []; txt.forEach((c, i) => { if (!/\s/.test(c) && (i + 1 === txt.length || /\s/.test(txt[i + 1]))) ends.push(i + 1); });
+    const n = Math.min(ends.length, Math.floor(clamp((t - o.start) / wordsDur(o, ends.length), 0, 1) * ends.length) + 1);
+    r.type = ends.length ? ends[n - 1] / txt.length : 1;
+  }
+  const e3 = 1 - Math.pow(1 - pin, 3);
+  if (o.in === 'zoom') { r.sc *= 1 + 0.9 * (1 - e3); r.lop *= Math.min(1, pin * 2.5); }
+  if (o.out === 'zoom') { r.sc *= 1 + 0.9 * pout * pout; r.lop *= 1 - pout; }
+  if (o.in === 'spin') { r.rot += -200 * (1 - e3); r.sc *= Math.max(0.01, e3); }
+  if (o.out === 'spin') { r.rot += 200 * pout * pout; r.sc *= Math.max(0.01, 1 - pout); }
+  if (o.in === 'drop') { const q = clamp((t - o.start) / Math.min(0.7, (o.end - o.start) / 2), 0, 1); r.jy -= 0.16 * bounceUp(q); r.lop *= Math.min(1, q * 6); }
+  const L = LOOPS.find((x) => x[0] === o.loop);
+  if (L) { // on whole frames, so the saving can use each drawn picture again every round
+    const q = L[4]((Math.floor((t - o.start) * 30 + 1e-6) % L[3]) / L[3]);
+    r.sc *= q.sc || 1; r.rot += q.rot || 0; r.jx += q.jx || 0; r.jy += q.jy || 0; r.lop *= q.lop ?? 1;
+  }
+  r.op *= r.lop;
   return r;
 }
 
@@ -1019,7 +1089,7 @@ function renderOverlaysAt(t, force) {
     const inTime = (t >= o.start && t < o.end);
     Object.assign(e.el.style, {
       width: e.w + 'px', height: e.h + 'px', left: ((kv ? kv.x : o.x) * S.view.w - e.w / 2) + 'px', top: ((kv ? kv.y : o.y) * S.view.h - e.h / 2) + 'px',
-      zIndex: pip && o.vt ? o.vt : 30, opacity: inTime ? a.op * (pip ? ovFadeK(o, t) : 1) : 0.35, transform: `translate(${a.dx * S.view.w}px, ${a.dy * S.view.h}px) scale(${a.sc * (kv ? kv.scale : 1)})${kv ? ` rotate(${kv.rot}deg)` : ''}`,
+      zIndex: pip && o.vt ? o.vt : 30, opacity: inTime ? a.op * (pip ? ovFadeK(o, t) : 1) : 0.35, transform: `translate(${a.dx * S.view.w + (a.jx || 0) * S.view.h}px, ${(a.dy + (a.jy || 0)) * S.view.h}px) scale(${a.sc * (kv ? kv.scale : 1)}) rotate(${(kv ? kv.rot : 0) + (a.rot || 0)}deg)`,
     });
     e.el.classList.toggle('sel', !!sel);
   }
@@ -1725,12 +1795,13 @@ function renderRail() {
   if (S.rail === 'media') renderBin(body);
   else if (S.rail === 'text') {
     body.innerHTML = `<h4>${T('اضغط على شكل عشان تضيف نص عند المؤشر', 'Click a look to add text at the playhead')}</h4>` +
-      TEMPLATES.map((t) => `<div class="tpl" data-tpl="${t.id}"><canvas data-prev="${t.id}" width="250" height="56"></canvas></div>`).join('');
+      `<div class="tpls">${TEMPLATES.map((t) => `<button class="tpl" data-tpl="${t.id}" title="${esc(T(t.ar, t.en))}" aria-label="${esc(T(t.ar, t.en))}"><canvas data-prev="${t.id}" width="250" height="126"></canvas></button>`).join('')}</div>`;
+    textFontsReady();
     TEMPLATES.forEach((t) => {
       const cv = body.querySelector(`[data-prev="${t.id}"]`);
-      const c = renderOverlay({ kind: 'text', text: T(t.ar, t.en), style: { ...t.style, size: 0.28 } }, 250, 120);
-      const ctx = cv.getContext('2d'); const k = Math.min(1, 240 / c.width, 52 / c.height);
-      ctx.drawImage(c, (250 - c.width * k) / 2, (56 - c.height * k) / 2, c.width * k, c.height * k);
+      const c = renderOverlay({ kind: 'text', text: T(t.ar, t.en), style: { ...t.style, size: 0.5 } }, 250, 120);
+      const ctx = cv.getContext('2d'); const k = Math.min(1, 236 / c.width, 112 / c.height);
+      ctx.drawImage(c, (250 - c.width * k) / 2, (126 - c.height * k) / 2, c.width * k, c.height * k);
     });
   } else if (S.rail === 'stickers') {
     const cats = [['words', 'كلمات', 'Words'], ['emoji', 'إيموجي', 'Emoji'], ['arrows', 'أسهم', 'Arrows'], ['shapes', 'أشكال', 'Shapes'], ['bubbles', 'فقاعات', 'Bubbles'], ['bursts', 'انفجارات', 'Bursts'], ['social', 'قناتك', 'Channel']];
@@ -1758,10 +1829,18 @@ $('railBody').addEventListener('click', (e) => {
   const st = e.target.closest('[data-st]'); if (st) { addSticker(st.dataset.st); }
 });
 function placeTime(len) { const od = outDur(); const a = clamp(S.t, 0, Math.max(0, od - 0.5)); return [a, Math.min(od, a + len)]; }
+// the text fonts load once, when they are first needed; then everything drawn with them is drawn again
+let fontsWait = null;
+function textFontsReady() {
+  if (!fontsWait) fontsWait = Promise.all(FONTS.map(([f]) => document.fonts.load(`900 40px "${f}"`, 'Aa سمايل').catch(() => {}))).then(() => {
+    renderOverlaysAt(S.t, true); capShown = null; renderCaptionAt(S.t); if (S.rail === 'text') renderRail();
+  });
+  return fontsWait;
+}
 function addText(tid) {
   const t = TEMPLATES.find((x) => x.id === tid) || TEMPLATES[0];
   const [a, b] = placeTime(3);
-  const o = { id: uid('o'), kind: 'text', start: a, end: b, x: 0.5, y: 0.3, w: 0.3, rot: 0, in: 'pop', out: 'fade', text: T('اكتب هني', 'Your text'), style: { ...t.style } };
+  const o = { id: uid('o'), kind: 'text', start: a, end: b, x: 0.5, y: 0.3, w: 0.3, rot: 0, in: 'pop', out: 'fade', text: T('اكتب هني', 'Your text'), style: JSON.parse(JSON.stringify(t.style)) };
   commit(() => S.P.overlays.push(o));
   select('ov', o.id);
   setTimeout(() => { const ta = $('ovText'); if (ta) { ta.focus(); ta.select(); } }, 30);
@@ -2408,8 +2487,9 @@ function bindSeg(box, g) {
 }
 function animSelect(id, v, out) {
   const pip = S.sel && S.sel.kind === 'ov' && (selItem() || {}).kind === 'video';
-  const list = ANIMS.filter(([k]) => !(out && k === 'type') && !(pip && (k === 'type' || k === 'pop')));
-  const outName = { 'slide-up': ['لفوق', 'Up'], 'slide-down': ['لتحت', 'Down'], 'slide-left': ['لليسار', 'To the left'], 'slide-right': ['لليمين', 'To the right'] };
+  const it = selItem() || {}, gif = it.kind === 'image' && /\.gif$/i.test(it.src || '');
+  const list = ANIMS.filter(([k]) => !(out && ['type', 'words', 'drop'].includes(k)) && !((pip || gif) && ['type', 'pop', 'words', 'zoom', 'drop', 'spin'].includes(k)) && !(['type', 'words'].includes(k) && it.kind !== 'text'));
+  const outName = { zoom: ['يكبر ويختفي', 'Grows away'], spin: ['يلف ويطلع', 'Spins away'], pop: ['يصغر فجأة', 'Shrinks'], 'slide-up': ['لفوق', 'Up'], 'slide-down': ['لتحت', 'Down'], 'slide-left': ['لليسار', 'To the left'], 'slide-right': ['لليمين', 'To the right'] };
   return `<select id="${id}">${list.map(([k, ar, en]) => `<option value="${k}"${v === k ? ' selected' : ''}>${out && outName[k] ? T(...outName[k]) : T(ar, en)}</option>`).join('')}</select>`;
 }
 function inspOv(o) {
@@ -2417,7 +2497,8 @@ function inspOv(o) {
   const isText = o.kind === 'text';
   return `<h3>${isText ? T('نص', 'Text') : o.kind === 'video' ? (o.vt ? vtName(o.vt) : T('فيديو فوق الفيديو', 'Video on top')) : o.kind === 'image' ? T('صورة', 'Picture') : T('ملصق', 'Sticker')}</h3><div class="sub" translate="no" dir="ltr">${fmt(o.start)} → ${fmt(o.end)}</div>
   ${isText ? fld(T('الكلام', 'Words'), null, `<textarea id="ovText" dir="auto">${esc(o.text)}</textarea>`) +
-    `<div class="grid2">${fld(T('الخط', 'Font'), null, `<select id="ovFont">${FONTS.map(([f, n]) => `<option value="${esc(f)}"${st.font === f ? ' selected' : ''} style="font-family:'${esc(f)}'">${esc(n)}</option>`).join('')}</select>`)}
+    fld(T('شكل جاهز', 'Ready look'), null, `<select id="ovTpl"><option value="">${T('اختار شكل...', 'Pick a look...')}</option>${TEMPLATES.map((t) => `<option value="${t.id}">${T(t.ar, t.en)}</option>`).join('')}</select>`) +
+    `<div class="grid2">${fld(T('الخط', 'Font'), null, `<select id="ovFont">${FONTS.map(([f, n, en]) => `<option value="${esc(f)}"${st.font === f ? ' selected' : ''} style="font-family:'${esc(f)}'">${esc(n)}${en ? T(' (إنجليزي بس)', ' (English only)') : ''}</option>`).join('')}</select>`)}
       ${fld(T('اللون', 'Colour'), null, `<div class="row"><input type="color" id="ovColor" value="${toHex(st.color || '#ffffff')}"><input type="color" id="ovStroke" value="${toHex(st.stroke || '#000000')}" title="${T('لون الحدود', 'Outline colour')}"></div>`)}</div>
     ${fld(T('حجم الخط', 'Text size'), Math.round((st.size || 0.07) * 1000) / 10, `<input type="range" id="ovSize" data-show="100" min="0.02" max="0.3" step="0.005" value="${st.size || 0.07}">`)}
     ${fld(T('سماكة الحدود', 'Outline'), null, `<input type="range" id="ovSw" data-show="100" min="0" max="0.35" step="0.01" value="${st.sw || 0}">`)}
@@ -2426,6 +2507,7 @@ function inspOv(o) {
   ${o.kind === 'video' ? pipFields(o) : ''}
   ${fld(T('الميلان', 'Rotation'), rotNow + '°', `<input type="range" id="ovRot" data-unit="°" min="-180" max="180" step="1" value="${rotNow}">`)}
   <div class="grid2">${fld(T('الدخول', 'In'), null, animSelect('ovIn', o.in, false))}${fld(T('الخروج', 'Out'), null, animSelect('ovOut', o.out, true))}</div>
+  ${o.kind === 'video' || /\.gif$/i.test(o.kind === 'image' ? o.src : '') ? '' : fld(T('حركة مستمرة', 'Keeps moving'), null, `<select id="ovLoop"><option value="">${T('بدون', 'None')}</option>${LOOPS.map(([k, ar, en]) => `<option value="${k}"${o.loop === k ? ' selected' : ''}>${T(ar, en)}</option>`).join('')}</select>`)}
   <div class="grid2">${fld(T('يبدأ', 'Starts'), null, `<input type="number" id="ovStart" step="0.1" min="0" value="${o.start.toFixed(2)}">`)}${fld(T('ينتهي', 'Ends'), null, `<input type="number" id="ovEnd" step="0.1" min="0" value="${o.end.toFixed(2)}">`)}</div>
   ${keysSection(o, 'ov')}
   <div class="hr"></div>
@@ -2449,8 +2531,8 @@ function bindOv(box, o) {
     q('ovText').onfocus = () => { before = JSON.stringify(S.P); };
     q('ovText').oninput = live(() => { o.text = q('ovText').value; });
     q('ovText').onblur = () => { if (before && JSON.stringify(S.P) !== before) { pushUndo(before); saveSoon(); } before = null; };
-    q('ovFont').onchange = save(() => { st().font = q('ovFont').value; });
-    q('ovColor').onchange = save(() => { st().color = q('ovColor').value; });
+    q('ovFont').onchange = save(() => { st().font = q('ovFont').value; textFontsReady(); });
+    q('ovColor').onchange = save(() => { st().color = q('ovColor').value; delete st().grad; });
     q('ovStroke').onchange = save(() => { st().stroke = q('ovStroke').value; if (!st().sw) st().sw = 0.12; });
     q('ovSize').oninput = liveU(() => { st().size = +q('ovSize').value; }); q('ovSize').onchange = done;
     q('ovSw').oninput = liveU(() => { st().sw = +q('ovSw').value; }); q('ovSw').onchange = done;
@@ -2461,6 +2543,8 @@ function bindOv(box, o) {
   q('ovRot').oninput = liveU(() => { if (hasKeys(o)) keyUpsert(o, keyTime(o, 'ov'), { ...ovNow(o), rot: +q('ovRot').value }); else o.rot = +q('ovRot').value; }); q('ovRot').onchange = done;
   bindKeys(box, o, 'ov');
   if (o.kind === 'video') bindPip(box, o, liveU, done);
+  if (q('ovLoop')) q('ovLoop').onchange = save(() => { if (q('ovLoop').value) o.loop = q('ovLoop').value; else delete o.loop; });
+  if (q('ovTpl')) q('ovTpl').onchange = save(() => { const t = TEMPLATES.find((x) => x.id === q('ovTpl').value); if (t) o.style = { ...JSON.parse(JSON.stringify(t.style)), size: st().size || t.style.size }; });
   q('ovIn').onchange = save(() => { o.in = q('ovIn').value; });
   q('ovOut').onchange = save(() => { o.out = q('ovOut').value; });
   q('ovStart').onchange = save(() => { const len = o.end - o.start; o.start = Math.max(0, +q('ovStart').value); o.end = Math.max(o.start + 0.1, o.vt ? o.start + len : Math.min(o.start + len, outDur())); if (o.vt) { o.start = vtFit(o.vt, o.id, o.start, len); o.end = o.start + len; } });
@@ -2592,29 +2676,30 @@ async function pool(tasks, n = 6) { const q = [...tasks]; await Promise.all([...
 async function drawForExport(job, W, H, progress) {
   const media = { overlays: {}, captions: { files: [], durs: [] }, cap_y: 0 };
   const tasks = [], fps = 30;
-  await lutsForExport(media);
+  await lutsForExport(media); await textFontsReady();
   for (const o of S.P.overlays) {
     if (o.kind === 'video') { pipForExport(o, W, media, tasks, job); continue; }
     if (o.kind === 'image' && /\.gif$/i.test(o.src)) continue;
     const full = renderOverlay(o, W, H, 1), files = [], durs = [];
     const blank = () => { const c = document.createElement('canvas'); c.width = full.width; c.height = full.height; return c; };
-    const add = (c, d) => { const name = `${o.id}_${files.length}.png`; files.push(name); durs.push(d); tasks.push(() => upload(job, name, c)); };
-    if (hasKeys(o)) { // moving over time: every frame sized and turned on one square (its place moves in the export)
-      const base = { ...o, rot: 0 }, still = renderOverlay(base, W, H, 1);
-      const big = Math.max(...o.keys.map((k) => k.scale || 1)) * (o.in === 'pop' ? 1.12 : 1);
-      const side = Math.min(8192, Math.ceil(Math.hypot(still.width, still.height) * big) + 4);
-      const n = Math.max(1, Math.round((o.end - o.start) * fps));
+    const add = (c, d) => { const name = `${o.id}_${S.pngN = (S.pngN || 0) + 1}.png`; files.push(name); durs.push(d); tasks.push(() => upload(job, name, c)); };
+    if (byFrame(o)) { // every frame sized and turned on one square (its place moves in the export)
+      const base = { ...o, rot: 0 }, still = renderOverlay(base, W, H, 1), ks = hasKeys(o) ? Math.max(...o.keys.map((k) => k.scale || 1)) : 1;
+      const big = ks * (o.in === 'pop' ? 1.12 : 1) * (o.in === 'zoom' || o.out === 'zoom' ? 1.9 : 1) * (o.loop ? 1.16 : 1);
+      const side = Math.min(8192, 2 * Math.ceil((Math.hypot(still.width, still.height) * big + (o.in === 'drop' ? 0.34 : 0) * H + (o.loop ? 0.035 * H : 0)) / 2) + 4);
+      const n = Math.max(1, Math.round((o.end - o.start) * fps)), had = {}, typed = {};
       let last = '';
       for (let f = 0; f < n; f++) {
         const tt = o.start + f / fps, kv = ovNow(o, tt), a = animAt(o, tt);
-        const sc = Math.max(0.01, kv.scale * a.sc), tp = a.type < 1 ? Math.round(a.type * 60) / 60 : 1;
-        const sig = `${sc.toFixed(3)}|${kv.rot.toFixed(1)}|${tp}`;
+        const sc = Math.max(0.01, kv.scale * a.sc), tp = a.type < 1 ? Math.round(a.type * 200) / 200 : 1, rot = kv.rot + a.rot;
+        const sig = [sc.toFixed(3), rot.toFixed(1), tp, (a.jx * H).toFixed(1), (a.jy * H).toFixed(1), a.lop.toFixed(2)].join('|');
         if (sig === last) { durs[durs.length - 1] += 1 / fps; continue; }
         last = sig;
+        if (had[sig]) { files.push(had[sig]); durs.push(1 / fps); continue; } // the same picture as before
         const c = document.createElement('canvas'); c.width = c.height = side;
-        const ctx = c.getContext('2d'), im = tp < 1 ? renderOverlay(base, W, H, tp) : still;
-        ctx.translate(side / 2, side / 2); ctx.rotate(kv.rot * Math.PI / 180); ctx.scale(sc, sc); ctx.drawImage(im, -im.width / 2, -im.height / 2);
-        add(c, 1 / fps);
+        const ctx = c.getContext('2d'), im = tp < 1 ? (typed[tp] = typed[tp] || renderOverlay(base, W, H, a.type)) : still;
+        ctx.globalAlpha = a.lop; ctx.translate(side / 2 + a.jx * H, side / 2 + a.jy * H); ctx.rotate(rot * Math.PI / 180); ctx.scale(sc, sc); ctx.drawImage(im, -im.width / 2, -im.height / 2);
+        add(c, 1 / fps); had[sig] = files[files.length - 1];
       }
       media.overlays[o.id] = { files, durs };
       continue;
@@ -4827,6 +4912,7 @@ async function init() {
     $('saveState').textContent = S.projPath ? projLabel() : T('التعديلات تنحفظ تلقائياً، والمقطع الأصلي ما يتغيّر', 'Edits save automatically; the original clip never changes');
   }
   rangeHint();
+  if (S.P.overlays.some((o) => o.kind === 'text')) textFontsReady();
   window.addEventListener('resize', debounce(() => { layoutStage(); if (!S.trim) { renderTimeline(); mixFit(); } }, 120));
   seek(0);
 }
