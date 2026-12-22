@@ -134,7 +134,7 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 	}
 	if c := count[""]; c > 0 {
 		src := fmt.Sprintf("[0:v]setpts=PTS-STARTPTS,fps=%d", p.FPS)
-		if z := PerspectiveFilter(zoom, p.FPS); z != "" {
+		if z := ZoomFilter(zoom, p.Width, p.Height); z != "" {
 			src += "," + z
 		}
 		splitOff(src, "", c)
@@ -739,6 +739,10 @@ func joinPieces(g *[]string, pcs []piece, pfx string, audio bool) string {
 	return cur
 }
 
+// blurDark blurs a picture and makes it a little darker. (boxblur and eq are not
+// in the free FFmpeg that comes with the program.)
+const blurDark = "gblur=sigma=7:steps=2,lutyuv=y='max(val-18,16)'"
+
 // verticalFilter makes the 9:16 picture from the joined video.
 func verticalFilter(p *Project, in string, ow, oh int) string {
 	sw, sh := p.Width, p.Height
@@ -771,8 +775,9 @@ func verticalFilter(p *Project, in string, ow, oh int) string {
 	}
 	// blur: the whole picture in the middle, a blurred copy behind it
 	fgH := even(float64(ow) * float64(sh) / float64(sw))
-	return fmt.Sprintf("%ssplit=2[vb1][vb2];[vb1]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=24:2,eq=brightness=-0.08,setsar=1[vbg];[vb2]scale=%d:%d,setsar=1[vfg];[vbg][vfg]overlay=(W-w)/2:(H-h)/2",
-		in, ow, oh, ow, oh, ow, fgH)
+	qw, qh := max(even(float64(ow)/4), 40), max(even(float64(oh)/4), 40) // blurred small: the same look, far less work
+	return fmt.Sprintf("%ssplit=2[vb1][vb2];[vb1]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,%s,scale=%d:%d:flags=bicubic,setsar=1[vbg];[vb2]scale=%d:%d,setsar=1[vfg];[vbg][vfg]overlay=(W-w)/2:(H-h)/2",
+		in, qw, qh, qw, qh, blurDark, ow, oh, ow, fgH)
 }
 
 // encodeArgs are the video encoder options: by quality, or fitted to a size.

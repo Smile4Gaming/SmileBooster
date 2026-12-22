@@ -426,8 +426,8 @@ func (f *Format) fitGraph(g []string) []string {
 		return append(out, fmt.Sprintf("[vwhole]pad=%d:%d:(ow-iw)/2:(oh-ih)/2:black%s", f.W, f.H, end))
 	}
 	return append(out, "[vwhole]split=2[vfb][vfw]",
-		fmt.Sprintf("[vfb]scale=%d:%d:force_original_aspect_ratio=increase:flags=bilinear,crop=%d:%d,boxblur=6:2,eq=brightness=-0.08,scale=%d:%d:flags=bicubic,setsar=1[vfbg]",
-			max(even(float64(f.W)/4), 40), max(even(float64(f.H)/4), 40), max(even(float64(f.W)/4), 40), max(even(float64(f.H)/4), 40), f.W, f.H),
+		fmt.Sprintf("[vfb]scale=%d:%d:force_original_aspect_ratio=increase:flags=bilinear,crop=%d:%d,%s,scale=%d:%d:flags=bicubic,setsar=1[vfbg]",
+			max(even(float64(f.W)/4), 40), max(even(float64(f.H)/4), 40), max(even(float64(f.W)/4), 40), max(even(float64(f.H)/4), 40), blurDark, f.W, f.H),
 		"[vfbg][vfw]overlay=(W-w)/2:(H-h)/2"+end)
 }
 

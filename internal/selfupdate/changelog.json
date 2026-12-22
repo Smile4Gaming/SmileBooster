@@ -81,6 +81,10 @@
    {
     "ar": "إصلاح: الإعدادات اللي تتغير بالاستوديو والبرنامج بنفس الوقت ما تضيع.",
     "en": "Fixed: settings changed in the studio and the program at the same time are no longer lost."
+   },
+   {
+    "ar": "إصلاح: حفظ الفيديو الطولي بخلفية مضبّبة، والزوم مع الماوس، صاروا يشتغلون على كل الأجهزة.",
+    "en": "Fixed: saving vertical videos with a blurred background, and the zoom on the mouse, now work on every PC."
    }
   ]
  },

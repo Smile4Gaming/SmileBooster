@@ -157,15 +157,14 @@ func AutoZoomRegions(tr *Trail, duration float64) []Range {
 	return out
 }
 
-// PerspectiveFilter is the FFmpeg filter that draws the zoom: the window at
-// each moment (straight lines between keys) stretched to the whole frame.
-// Outside the zoomed stretches the frames pass untouched.
-func PerspectiveFilter(parts []ZoomPart, fps int) string {
-	if len(parts) == 0 || fps <= 0 {
-		return ""
-	}
-	T := fmt.Sprintf("((in-1)/%d)", fps)
-	pw := func(get func(k ZoomKey) float64) string {
+// ZoomFilter is the part of FFmpeg's graph that draws the zoom on a video of
+// w x h: the frame is made bigger and moved so the window of each moment
+// (straight lines between keys) fills the picture. It has its own steps, so it
+// starts with a comma-joined split and ends without a label. Only filters of the
+// free (LGPL) FFmpeg that comes with the program are used: "perspective" would
+// do this in one step but is not in it.
+func ZoomFilter(parts []ZoomPart, w, h int) string {
+	pw := func(get func(k ZoomKey) float64) string { // 0 outside the zoomed stretches
 		var terms []string
 		for _, p := range parts {
 			for i := 0; i+1 < len(p.Keys); i++ {
@@ -175,27 +174,29 @@ func PerspectiveFilter(parts []ZoomPart, fps int) string {
 				if span <= 0 {
 					continue
 				}
-				terms = append(terms, fmt.Sprintf("gte(%s,%s)*lt(%s,%s)*(%s+(%s)*(%s-%s)/%s)",
-					T, f3(a.T), T, f3(b.T), f2(va), f2(vb-va), T, f3(a.T), f3(span)))
+				terms = append(terms, fmt.Sprintf("gte(t,%s)*lt(t,%s)*(%s+(%s)*(t-%s)/%s)",
+					f3(a.T), f3(b.T), f2(va), f2(vb-va), f3(a.T), f3(span)))
 			}
 		}
 		return strings.Join(terms, "+")
 	}
-	x0 := pw(func(k ZoomKey) float64 { return k.X0 })
-	y0 := pw(func(k ZoomKey) float64 { return k.Y0 })
-	x1 := pw(func(k ZoomKey) float64 { return k.X1 })
-	y1 := pw(func(k ZoomKey) float64 { return k.Y1 })
 	var en []string
 	for _, p := range parts {
 		if len(p.Keys) > 1 {
 			en = append(en, fmt.Sprintf("between(t,%s,%s)", f3(p.Keys[0].T), f3(p.Keys[len(p.Keys)-1].T-0.001)))
 		}
 	}
-	if len(en) == 0 {
+	wide := pw(func(k ZoomKey) float64 { return k.X1 - k.X0 })
+	if len(en) == 0 || wide == "" || w <= 0 || h <= 0 {
 		return ""
 	}
-	return fmt.Sprintf("perspective=x0='%s':y0='%s':x1='%s':y1='%s':x2='%s':y2='%s':x3='%s':y3='%s':interpolation=linear:eval=frame:enable='%s'",
-		x0, y0, x1, y0, x0, y1, x1, y1, strings.Join(en, "+"))
+	on := strings.Join(en, "+")
+	// how many times bigger: the whole width over the window's
+	k := fmt.Sprintf("if(gt(%s,0),%d/max(%s,16),1)", on, w, wide)
+	x, y := pw(func(k ZoomKey) float64 { return k.X0 }), pw(func(k ZoomKey) float64 { return k.Y0 })
+	return fmt.Sprintf("split=2[zm0][zm1];[zm1]format=yuv444p,scale=w='round(%d*%s)':h='round(%d*%s)':eval=frame:flags=bilinear[zm2];"+
+		"[zm0][zm2]overlay=x='-round(%d*(%s)/max(%s,16))':y='-round(%d*(%s)/max(%s,16))':eval=frame:format=yuv444:enable='%s',format=yuv420p",
+		w, k, h, k, w, x, wide, w, y, wide, on)
 }
 
 func f2(v float64) string { return fmt.Sprintf("%.2f", v) }
