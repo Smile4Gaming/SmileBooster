@@ -173,14 +173,21 @@
     else P('M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1.200 1.200M14 10a4 4 0 0 0-5.700 0l-3 3A4 4 0 0 0 11 18.700l1.200-1.200');
     x.restore();
   }
-  const accounts = (g) => (g.c.handles || []).filter((h) => h.v && h.v.trim()).map((h) => { const p = PLACES.find((q) => q[0] === h.k) || PLACES[8]; return { t: h.v.trim(), n: p[1], i: p[2] }; }).slice(0, 6);
+  const accounts = (g) => (g.c.handles || []).filter((h) => h.v && h.v.trim()).map((h) => { const p = PLACES.find((q) => q[0] === h.k) || PLACES[8]; return { t: h.v.trim(), n: p[1], i: p[2], img: h.img ? h.img.key : '' }; }).slice(0, 6);
   // one account card, made once. o: w, h, bg, line, fg
   function card(g, a, o) {
     return g.keep('card' + JSON.stringify([a, o, g.c.c1, g.c.c2, g.c.font]), () => {
       const w = o.w, h = o.h, c = cv(w + 8, h + 8), p = new Pen(c.getContext('2d'), g.W, g.H, g.c, g.D, g.cache), x = p.x; x.translate(4, 4);
       p.box(0, 0, w, h, o.rad == null ? h * 0.24 : o.rad, o.bg || 'rgba(255,255,255,0.08)', 1, o.line || rgba(g.c.c1, 0.75), 3 * g.u);
-      const s = h * 0.68, pad = h * 0.16; p.box(pad, pad, s, s, s * 0.26, o.chip || g.c.c1);
-      x.save(); x.translate(pad + s / 2, h / 2); icon(x, a.i, s * 0.62, o.chipInk || ink(o.chip || g.c.c1)); x.restore();
+      const s = h * 0.68, pad = h * 0.16, own = a.img && (g.c.handles.find((q) => q.img && q.img.key === a.img) || {}).img;
+      if (own) { // the owner's own logo for this place; a dark one gets a light plate so it can be seen
+        if (own.dark) p.box(pad, pad, s, s, s * 0.26, '#ffffff');
+        const m = s * (own.dark ? 0.76 : 1), k = Math.min(m / own.pic.width, m / own.pic.height), w1 = own.pic.width * k, h1 = own.pic.height * k;
+        x.imageSmoothingQuality = 'high'; x.drawImage(own.pic, pad + (s - w1) / 2, (h - h1) / 2, w1, h1);
+      } else {
+        p.box(pad, pad, s, s, s * 0.26, o.chip || g.c.c1);
+        x.save(); x.translate(pad + s / 2, h / 2); icon(x, a.i, s * 0.62, o.chipInk || ink(o.chip || g.c.c1)); x.restore();
+      }
       const left = pad * 2 + s, room = w - left - pad; x.textAlign = 'left'; x.textBaseline = 'middle'; x.direction = 'ltr';
       let f = h * 0.36; const ff = '"Segoe UI", Cairo, sans-serif'; x.font = `800 ${f}px ${ff}`; const q = x.measureText(a.t).width; if (q > room) { f *= room / q; x.font = `800 ${f}px ${ff}`; }
       x.fillStyle = o.fg || '#fff'; x.fillText(a.t, left, h * 0.63);

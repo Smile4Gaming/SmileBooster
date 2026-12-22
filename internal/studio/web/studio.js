@@ -4490,7 +4490,7 @@ const bumpKindOf = (f) => (/^(intro|outro)-j[0-9a-f]+\.mp4$/i.exec(baseName(f)) 
 function brand() {
   if (S.brand) return S.brand;
   let b = {}; try { b = JSON.parse(S.brandRaw || '{}') || {}; } catch (e) { b = {}; }
-  return (S.brand = { name: '', tag: '', msg: T('شكراً للمشاهدة', 'Thanks for watching'), logo: '', round: true, c1: '#ff1f3d', c2: '#ffb347', font: EN ? 'Bangers' : 'Lalezar', handles: {}, intro: { id: 'slam', dur: 4, snd: 'tpl' }, outro: { id: 'endscreen', dur: 10, snd: 'tpl' }, made: {}, ...b });
+  return (S.brand = { name: '', tag: '', msg: T('شكراً للمشاهدة', 'Thanks for watching'), logo: '', round: true, c1: '#ff1f3d', c2: '#ffb347', font: EN ? 'Bangers' : 'Lalezar', handles: {}, icons: {}, intro: { id: 'slam', dur: 4, snd: 'tpl' }, outro: { id: 'endscreen', dur: 10, snd: 'tpl' }, made: {}, ...b });
 }
 const brandKeep = debounce(() => call('stBrand', JSON.stringify(S.brand)).catch(() => {}), 400);
 const bumpMade = (f) => brand().made[baseName(f)] || null;
@@ -4502,9 +4502,24 @@ async function bumpCfg(b) {
     if (S.urls[b.logo]) { logo = new Image(); logo.crossOrigin = 'anonymous'; logo.src = S.urls[b.logo]; try { await logo.decode(); } catch (e) { logo = null; } }
   }
   await Promise.all([needFont(b.font), needFont('Lalezar'), document.fonts.load('900 40px Tektur').catch(() => {})]);
-  return { name: b.name, tag: b.tag, msg: b.msg, logo, round: b.round, c1: b.c1, c2: b.c2, font: b.font, handles: BUMP_PLACES.map(([k]) => ({ k, v: b.handles[k] || '' })) };
+  return { name: b.name, tag: b.tag, msg: b.msg, logo, round: b.round, c1: b.c1, c2: b.c2, font: b.font, handles: await Promise.all(BUMP_PLACES.map(async ([k]) => ({ k, v: b.handles[k] || '', img: await bumpIcon(b.icons[k]) }))) };
 }
-const bumpDemo = (c) => ({ ...c, name: c.name || (c.logo ? '' : T('اسم قناتك', 'Your channel')), handles: c.handles.some((h) => h.v) ? c.handles : [{ k: 'youtube', v: '@channel' }, { k: 'twitch', v: 'channel' }, { k: 'tiktok', v: '@channel' }] });
+// a platform's logo the owner added: its empty edges cut off, whether it has no background, and whether it is dark
+const bumpIcons = {};
+async function bumpIcon(f) {
+  if (!f) return null; if (bumpIcons[f]) return bumpIcons[f];
+  if (!S.urls[f]) Object.assign(S.urls, await call('stURLs', [f]).catch(() => ({})) || {});
+  if (!S.urls[f]) return null;
+  const im = new Image(); im.crossOrigin = 'anonymous'; im.src = S.urls[f]; try { await im.decode(); } catch (e) { return null; }
+  const k = Math.min(1, 512 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k)), c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1, clear = 0, lum = 0, n = 0;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = (j * w + i) * 4, a = d[q + 3]; if (a < 128) clear++; if (a > 16) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, j); y1 = Math.max(y1, j); } if (a > 128) { lum += (d[q] * 0.299 + d[q + 1] * 0.587 + d[q + 2] * 0.114) / 255; n++; } }
+  if (x1 < 0) return null;
+  const pic = document.createElement('canvas'); pic.width = x1 - x0 + 1; pic.height = y1 - y0 + 1; pic.getContext('2d').drawImage(c, -x0, -y0);
+  return (bumpIcons[f] = { key: f, pic, clear: clear / (w * h) > 0.02, dark: clear / (w * h) > 0.02 && lum / Math.max(1, n) < 0.22 });
+}
+const bumpDemo = (c) => ({ ...c, name: c.name || (c.logo ? '' : T('اسم قناتك', 'Your channel')), handles: c.handles.some((h) => h.v) ? c.handles : c.handles.filter((h) => h.img || ['youtube', 'twitch', 'tiktok'].includes(h.k)).slice(0, 6).map((h) => ({ ...h, v: h.k === 'twitch' ? 'channel' : '@channel' })) });
 function bumpSize() {
   if (S.P.vertical.on) return { W: 1080, H: 1920 };
   const k = clamp(S.clip.h, 720, 1440) / S.clip.h;
@@ -4549,7 +4564,7 @@ async function bumpOpen(kind, id, made) {
       ${fld(T('الشعار', 'Logo'), null, '<div id="bpLogo"></div>')}
       ${fld(T('الألوان', 'Colours'), null, `<div class="bump-cols">${BUMP_COLORS.map(([a, c]) => `<button data-bc="${a},${c}" style="background:linear-gradient(120deg,${a} 50%,${c} 50%)" aria-label="${T('لونين', 'Two colours')} ${a} ${c}"></button>`).join('')}</div><div class="row" style="margin-top:6px"><input type="color" id="bpC1" aria-label="${T('اللون الأول', 'First colour')}" value="${b.c1}"><input type="color" id="bpC2" aria-label="${T('اللون الثاني', 'Second colour')}" value="${b.c2}"></div>`)}
       ${fld(T('الخط', 'Font'), null, `<select id="bpFont">${fonts}</select>`)}
-      ${intro ? '' : fld(T('حساباتك (اللي تتركه فاضي ما يطلع، لحد 6)', 'Your accounts (empty ones are left out, up to 6)'), null, `<div class="bump-acc">${BUMP_PLACES.map(([k, n]) => `<label><span translate="no">${k === 'web' ? T('موقع', 'Website') : n}</span><input type="text" dir="ltr" maxlength="50" data-bh="${k}" value="${esc(b.handles[k] || '')}"></label>`).join('')}</div>`)}
+      ${intro ? '' : fld(T('حساباتك (اللي تتركه فاضي ما يطلع، لحد 6)', 'Your accounts (empty ones are left out, up to 6)'), null, `<div class="bump-note"><b>${T('شعارات المنصات', 'Platform logos')}</b>${T('اضغط المربع اللي جنب اسم المنصة وحط شعارها. لازم الصورة تكون مفرّغة من الخلفية وبصيغة:', 'Press the square beside a platform and add its logo. The picture must have no background and be a')}<span translate="no" dir="ltr">PNG</span></div><div class="foot c-warn" id="bpIconWarn" role="status" style="margin-bottom:8px" hidden></div><div class="bump-acc">${BUMP_PLACES.map(([k, n]) => `<div class="acc"><span data-bi="${k}"></span><span translate="no">${k === 'web' ? T('موقع', 'Website') : n}</span><input type="text" dir="ltr" maxlength="50" data-bh="${k}" aria-label="${n}" value="${esc(b.handles[k] || '')}"></div>`).join('')}</div>`)}
       ${fld(T('المدة', 'Length'), `${o.dur}s`, `<input type="range" id="bpDur" min="${intro ? 3 : 5}" max="${intro ? 8 : 20}" step="0.5" value="${o.dur}">`)}
       ${fld(T('الصوت', 'Sound'), null, `<select id="bpSnd">${snds()}</select>`)}
       <div class="foot" id="bpNote"></div></div></div>`;
@@ -4565,10 +4580,18 @@ async function bumpOpen(kind, id, made) {
   const logoBox = () => {
     $('bpLogo').innerHTML = `<div class="row wrap">${(S.mySt || []).filter((m) => !/\.gif$/i.test(m.file)).slice(0, 12).map((m) => `<button class="bump-logo${b.logo === m.file ? ' on' : ''}" data-bl="${esc(m.file)}" title="${esc(m.name)}"><img alt="${esc(m.name)}" src="${esc(m.url)}"></button>`).join('')}<button class="btn small" id="bpLogoAdd"><svg><use href="#i-photo"/></svg>${T('اختار صورة', 'Pick a picture')}</button>${b.logo ? `<button class="btn small ghost" id="bpLogoNo">${T('بدون شعار', 'No logo')}</button>` : ''}</div>${b.logo ? `<label class="chk"><input type="checkbox" id="bpRound" ${b.round ? 'checked' : ''}> ${T('قصه دائرة', 'Cut it round')}</label>` : `<div class="foot">${T('بدون شعار يطلع أول حرف من اسم قناتك.', 'With no logo, the first letter of your channel name shows.')}</div>`}`;
   };
-  logoBox(); note(); again(true);
+  const iconBox = async (k) => {
+    const el = box.querySelector(`[data-bi="${k}"]`); if (!el) return; const f = b.icons[k], n = (BUMP_PLACES.find((x) => x[0] === k) || [])[1], q = f ? await bumpIcon(f) : null; if (!open) return;
+    el.innerHTML = `<button class="acc-i${q ? ' on' : ''}${q && !q.clear ? ' bad' : ''}" data-bia="${k}" title="${q ? T('بدّل الشعار', 'Change the logo') : T('حط شعار المنصة', 'Add the platform’s logo')}" aria-label="${T('شعار', 'Logo')} ${n}">${q ? `<img alt="" src="${esc(S.urls[f])}">` : '<svg><use href="#i-plus"/></svg>'}</button>${q ? `<button class="acc-x" data-bix="${k}" title="${T('شيل الشعار', 'Remove the logo')}" aria-label="${T('شيل الشعار', 'Remove the logo')} ${n}">×</button>` : ''}`;
+  };
+  const iconWarn = async () => {
+    const w = $('bpIconWarn'); if (!w) return; const bad = []; for (const [k, n] of BUMP_PLACES) { const q = b.icons[k] && await bumpIcon(b.icons[k]); if (q && !q.clear) bad.push(k === 'web' ? T('موقع', 'Website') : n); } if (!open) return;
+    w.hidden = !bad.length; w.innerHTML = bad.length ? `${T('هالشعار فيه خلفية وبيطلع كأنه مربع. حط نسخة مفرّغة من الخلفية:', 'This logo has a background and will show as a square. Use a version with no background:')} <b translate="no" dir="ltr">${bad.join(' · ')}</b>` : '';
+  };
+  const box = $('mBody').firstElementChild;
+  logoBox(); note(); again(true); if (!intro) { BUMP_PLACES.forEach(([k]) => iconBox(k)); iconWarn(); }
   const loop = () => { if (!open || !$('bpCv')) return; const t = ((performance.now() - t0) / 1000) % o.dur; if (pen) pen(t); $('bpT').textContent = `${t.toFixed(1)} / ${o.dur}s`; requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
-  const box = $('mBody').firstElementChild;
   box.oninput = (e) => {
     const el = e.target, d = el.dataset;
     if (d.bf) { b[d.bf] = el.value; soft(); } else if (d.bh) { b.handles[d.bh] = el.value; soft(); } else if (el.id === 'bpC1' || el.id === 'bpC2') { b[el.id === 'bpC1' ? 'c1' : 'c2'] = el.value; soft(); }
@@ -4588,6 +4611,13 @@ async function bumpOpen(kind, id, made) {
     const q = (s) => e.target.closest(s); let x;
     if ((x = q('[data-bc]'))) { [b.c1, b.c2] = x.dataset.bc.split(','); $('bpC1').value = b.c1; $('bpC2').value = b.c2; again(false); }
     else if ((x = q('[data-bl]'))) { b.logo = x.dataset.bl; logoBox(); again(true); }
+    else if ((x = q('[data-bix]'))) { const k = x.dataset.bix; delete b.icons[k]; iconBox(k); iconWarn(); again(false); }
+    else if ((x = q('[data-bia]'))) {
+      const k = x.dataset.bia, l = await call('stMineAdd', 'icon').catch(() => null); if (!l || !l.length || !open) return;
+      S.urls[l[0].file] = l[0].url; delete bumpIcons[l[0].file];
+      if (!await bumpIcon(l[0].file)) { toast(T('ما قدرنا نفتح هالصورة، أو إنها فاضية.', "We couldn't open this picture, or it is empty."), 'err'); return; }
+      b.icons[k] = l[0].file; iconBox(k); iconWarn(); again(false);
+    }
     else if (q('#bpLogoNo')) { b.logo = ''; logoBox(); again(true); }
     else if (q('#bpLogoAdd')) { const l = await call('stMineAdd', 'sticker').catch(() => null); if (l && l.length && open) { S.mySt = [...l, ...(S.mySt || []).filter((m) => !l.some((n) => n.file === m.file))]; b.logo = l[0].file; S.urls[b.logo] = l[0].url; logoBox(); again(true); } }
     else if (q('#bpPlay')) { hush(); t0 = performance.now(); for (const s of bumpSounds(tpl(), o)) { const it = { a: null }; it.t = setTimeout(() => { it.a = new Audio(S.urls[s.file]); it.a.volume = Math.min(1, s.vol); it.a.play().catch(() => {}); }, s.at * 1000); playing.push(it); } playing.push({ t: setTimeout(hush, o.dur * 1000) }); }

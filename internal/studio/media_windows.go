@@ -392,6 +392,9 @@ func (a *app) bindMedia(b func(string, any)) {
 		if kind == "font" {
 			title, pat = i18n.T("أضف خطوط"), "*.ttf;*.otf;*.woff2;*.woff"
 		}
+		if kind == "icon" { // a platform's logo for intros and outros
+			title, pat = i18n.T("اختار شعار PNG بدون خلفية"), "*.png"
+		}
 		files, ok := winsys.PickOpenFiles(title, i18n.T("ملفات"), pat, winsys.DesktopDir())
 		if !ok {
 			return nil
@@ -516,8 +519,11 @@ func (a *app) bindMedia(b func(string, any)) {
 }
 
 func minePrefix(kind string) string {
-	if kind == "font" {
+	switch kind {
+	case "font":
 		return "myfont-"
+	case "icon":
+		return "myicon-"
 	}
 	return "mysticker-"
 }
