@@ -13,10 +13,12 @@ import (
 	"gamebooster/internal/i18n"
 	"gamebooster/internal/pagesrv"
 	"gamebooster/internal/play"
+	"gamebooster/internal/theme"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -53,11 +55,11 @@ var (
 )
 
 // Page returns the full UI document in the current language.
-func Page() string {
+func Page(themeJS string) string {
 	html := strings.Replace(indexHTML, "/*LOGO*/", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(logoPNG), 1)
 	css := strings.Replace(appCSS, "/*FONT*/", "data:font/ttf;base64,"+base64.StdEncoding.EncodeToString(fontTTF), 1)
 	html = strings.Replace(html, "/*CSS*/", css, 1)
-	js := appJS
+	js := "window.THEME = " + strconv.Quote(themeJS) + ";\n" + theme.JS + "\n" + appJS
 	if i18n.English() {
 		html = strings.Replace(html, `<html lang="ar" dir="rtl">`, `<html lang="en" dir="ltr">`, 1)
 		dict := strings.ReplaceAll(string(i18n.DictJSON()), "</", `<\/`)
@@ -255,7 +257,7 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 	a.bind()
 	// the page comes from the program itself (like the studio window), so it
 	// can show the live recording preview as a stream
-	if srv, err := pagesrv.Start(func() []byte { return []byte(Page()) }); err == nil {
+	if srv, err := pagesrv.Start(func() []byte { return []byte(Page(a.store.Get().Theme)) }); err == nil {
 		a.page = srv
 		srv.File = a.libFile
 	}
@@ -386,7 +388,7 @@ func (a *App) loadPage() {
 		a.wv.Navigate(a.page.Base())
 		return
 	}
-	a.wv.SetHtml(Page())
+	a.wv.SetHtml(Page(a.store.Get().Theme))
 }
 
 func (a *App) emit(name string, payload any) {
@@ -705,6 +707,7 @@ func (a *App) bind() {
 		if key == "suspend_list" || key == "games" {
 			return a.store.Get(), fmt.Errorf("%s", i18n.T("غير مسموح"))
 		}
+		a.store.Refresh() // the studio may have saved something
 		cur := a.store.Get()
 		raw, _ := json.Marshal(cur)
 		m := map[string]json.RawMessage{}

@@ -52,6 +52,7 @@ type ExportOpts struct {
 	GraphFile   string // the filter graph is written here (too long for a command line)
 	GraphFlag   string // "-/filter_complex" (FFmpeg 7+) or "-filter_complex_script"
 	Out         string
+	Format      *Format // the file's type and settings; nil = MP4 with the options above
 	VideoArgs   func(enc, q string, fps, h int, noB bool) []string
 }
 
@@ -263,7 +264,11 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		g = append(g, fmt.Sprintf("%s[capv]overlay=x=0:y=%d:eof_action=pass[vcap]", cur, o.CaptionY))
 		cur = "[vcap]"
 	}
-	g = append(g, cur+p.edgeFade(false)+"format=yuv420p[vout]")
+	pix := "yuv420p"
+	if o.Format != nil {
+		pix = o.Format.PixFmt()
+	}
+	g = append(g, cur+p.edgeFade(false)+"format="+pix+"[vout]")
 
 	// ---- sound: every source through the pieces
 	// audio tracks with music go down while the mic talks
@@ -426,6 +431,10 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		g = append(g, strings.Join(mixIn, "")+fmt.Sprintf("amix=inputs=%d:normalize=0:duration=first:dropout_transition=0,alimiter=limit=0.97:level=0%s[aout]", len(mixIn), loud))
 	}
 
+	var tail []string
+	if o.Format != nil {
+		g, tail = o.Format.OutArgs(g, o.Encoder, o.FPS, o.OH, o.NoB, dur)
+	}
 	graph := strings.Join(g, ";\n")
 	if err := os.WriteFile(o.GraphFile, []byte(graph), 0o644); err != nil {
 		return nil, err
@@ -433,6 +442,9 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 	flag := o.GraphFlag
 	if flag == "" {
 		flag = "-/filter_complex"
+	}
+	if o.Format != nil {
+		return append(append(append(args, flag, o.GraphFile), tail...), o.Out), nil
 	}
 	args = append(args, flag, o.GraphFile, "-map", "[vout]", "-map", "[aout]")
 	args = append(args, encodeArgs(o, dur)...)

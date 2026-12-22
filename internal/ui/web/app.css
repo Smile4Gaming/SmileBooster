@@ -182,15 +182,15 @@ html[dir=ltr] .nav button.on { background: linear-gradient(to right, rgba(255, 4
 .found { outline: 2px solid var(--neon-core); outline-offset: 4px; border-radius: 8px; transition: outline-color 1.2s; }
 
 /* side menu groups */
-.nav-group { display: flex; flex-direction: column; gap: 2px; }
-.nav .nav-head { margin-top: 8px; padding: 4px 12px; color: var(--faint); font-size: 11.5px; font-weight: 650; justify-content: space-between; border-radius: 8px; }
-.nav .nav-head:hover { background: transparent; color: #fff; }
-.nav .nav-head svg { width: 14px; height: 14px; flex: 0 0 14px; transition: transform .15s; }
-.nav .nav-head[aria-expanded=false] svg { transform: rotate(90deg); }
-html[dir=ltr] .nav .nav-head[aria-expanded=false] svg { transform: rotate(-90deg); }
-.nav .nav-head.has-on { color: var(--muted); }
-.nav-items { display: flex; flex-direction: column; gap: 2px; }
-.nav-group.closed .nav-items { display: none; }
+/* the pages of a section, as tabs over the page */
+.subnav { position: sticky; top: 0; z-index: 20; padding: 10px 30px 0; border-top: 0; border-bottom: 1px solid var(--border); background: var(--bg); }
+.subnav[hidden], .nav-items[hidden] { display: none; }
+.nav-items { display: flex; flex-wrap: wrap; gap: 2px 4px; max-width: 1120px; }
+.nav.subnav button { width: auto; padding: 9px 13px 11px; border-radius: 9px 9px 0 0; }
+.nav.subnav button.on, html[dir=ltr] .nav.subnav button.on { background: rgba(255, 43, 63, .10); }
+.nav.subnav button.on::before { top: auto; bottom: -1px; inset-inline: 8px; width: auto; height: 3px; }
+.nav.subnav .dot, .nav.subnav .nav-dot { margin-inline-start: 2px; }
+#nav button { padding-block: 11px; font-size: 14.5px; }
 /* simple mode: the advanced pages and options are hidden, and each page's
    introduction is kept to two lines (the ? button explains the page) */
 body.simple [data-adv] { display: none !important; }
@@ -322,7 +322,7 @@ html[dir=ltr] .hero { --hero-x: 12%; }
   padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface);
   color: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .08s;
 }
-.action svg { width: 34px; height: 34px; padding: 7px; margin-bottom: 6px; border-radius: 10px; border: 1px solid rgba(255, 43, 63, .45); stroke: var(--neon); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.action svg { color: var(--neon); width: 34px; height: 34px; padding: 7px; margin-bottom: 6px; border-radius: 10px; border: 1px solid rgba(255, 43, 63, .45); stroke: var(--neon); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .action b { font-size: 14.5px; }
 .action span { color: var(--muted); font-size: 12.5px; }
 .action:hover { border-color: rgba(255, 43, 63, .6); box-shadow: 0 0 18px rgba(255, 43, 63, .14); }
@@ -1018,3 +1018,13 @@ html[dir=ltr] .cl-ver[open] summary::before { transform: rotate(90deg); }
 .num-wrap .num-box:focus { outline: none; border-color: var(--accent, #e33); box-shadow: 0 0 0 2px rgba(230, 40, 60, .25); }
 .num-wrap i { font-style: normal; font-size: 12px; color: var(--muted, #999); min-width: 10px; }
 .num-wrap ~ .readout { display: none !important; }
+
+/* home: the six main things, and the colours */
+.actions.big { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 14px 0; }
+@media (min-width: 1300px) { .actions.big { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.th-dots { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 10px; }
+.th-dots button, .th-own { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface2); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.th-dots i { width: 22px; height: 22px; border-radius: 50%; flex: none; }
+.th-dots .on { border-color: #fff; }
+.th-dots button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.th-own input { width: 26px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }

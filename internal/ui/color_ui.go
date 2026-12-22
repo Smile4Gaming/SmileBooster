@@ -296,6 +296,9 @@ func (a *App) runCommandFile() {
 	switch kind {
 	case "color":
 		a.colorCommand(value)
+	case "theme": // the studio changed the colours
+		a.store.Refresh()
+		a.emit("theme", a.store.Get().Theme)
 	case "lib": // the studio saved a clip
 		a.emit("rec_clips", a.rec.Library().List())
 	case "rec":

@@ -1422,7 +1422,7 @@ function drawRuler(W) {
   c.fillStyle = '#030001'; c.fillRect(0, 0, W, 26);
   const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
   const step = steps.find((s) => s * S.px >= 70) || 600;
-  c.fillStyle = '#85707a'; c.strokeStyle = '#3a141b'; c.font = '11px Tektur, sans-serif'; c.textBaseline = 'top';
+  c.fillStyle = '#85707a'; c.strokeStyle = ThemeKit.color('#3a141b'); c.font = '11px Tektur, sans-serif'; c.textBaseline = 'top';
   for (let j = 0; (j * step / 5) * S.px < W; j++) {
     const t = Math.round(j * step / 5 * 1000) / 1000, x = Math.round(t * S.px) + 0.5, major = j % 5 === 0;
     c.beginPath(); c.moveTo(x, major ? 12 : 19); c.lineTo(x, 26); c.stroke();
@@ -1451,7 +1451,7 @@ function drawWaves() {
     if (!w) return;
     const c = cv.getContext('2d'), a = +cv.dataset.in, b = +cv.dataset.out;
     const H = cv.height, mid = H / 2;
-    c.fillStyle = S.P.tracks[k].kind === 'mic' ? '#ff6b7a' : '#d8a3ab';
+    c.fillStyle = ThemeKit.color(S.P.tracks[k].kind === 'mic' ? '#ff6b7a' : '#d8a3ab');
     for (let x = 0; x < cv.width; x++) {
       const t0 = a + (b - a) * x / cv.width, t1 = a + (b - a) * (x + 1) / cv.width;
       let m = 0; for (let q = Math.floor(t0 * 50); q <= Math.floor(t1 * 50); q++) m = Math.max(m, w[q] || 0);
@@ -1813,10 +1813,8 @@ function deleteSel() {
 /* ------------------------------------------------------------ left panel: what can be added */
 function setRail(tab) {
   S.rail = tab;
-  document.querySelectorAll('#railTabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-  renderRail();
+  renderRail(); navRender();
 }
-$('railTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setRail(b.dataset.tab); });
 function renderRail() {
   const body = $('railBody');
   if (S.rail === 'media') renderBin(body);
@@ -1827,7 +1825,8 @@ function renderRail() {
   else if (S.rail === 'color') renderColorRail(body);
   else if (S.rail === 'bumper') renderBumperRail(body);
   else if (S.rail === 'shorts') renderShorts(body);
-  else renderTools(body);
+  else if (S.rail === 'beat') renderBeat9(body);
+  else { renderTools(body); body.querySelectorAll('.tool').forEach((t, i) => { if (i !== (S.toolTab || 0)) t.remove(); }); }
 }
 // searching the sound effects (the list follows each letter; the box keeps the focus)
 $('railBody').addEventListener('input', (e) => {
@@ -2391,7 +2390,8 @@ function seekSrc(src) { const o = toOutput(src); if (o >= 0) seek(o); }
 /* ------------------------------------------------------------ right panel: the selected thing */
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 4];
 function fld(label, val, input) { return `<div class="fld"><label>${label}${val != null ? `<b translate="no">${val}</b>` : ''}</label>${input}</div>`; }
-function renderInspector(light) {
+function renderInspector(light) { renderInspector0(light); foldInsp($('insp')); }
+function renderInspector0(light) {
   const box = $('insp'), s = S.sel;
   if (light && s && s.kind === 'ov' && document.activeElement && box.contains(document.activeElement)) return; // don't disturb typing
   if (!s) { box.innerHTML = inspProject(); bindProject(box); return; }
@@ -2456,7 +2456,7 @@ function inspSeg(g) {
   <div class="lbl" style="color:var(--muted);font-size:12.5px;margin-bottom:6px">${T('شكل الصورة', 'How the picture sits')}</div>
   ${fld(T('الصورة', 'Picture'), '', `<div class="seg wrap" id="lkFit"><button data-v="" class="${L.fit === 'fill' ? '' : 'on'}">${T('كاملة بحواف سوداء', 'Whole, black bars')}</button><button data-v="fill" class="${L.fit === 'fill' ? 'on' : ''}">${T('تعبّي الشاشة', 'Fill the screen')}</button></div>`)}
   ${fld(T('الحجم', 'Size'), Math.round((L.scale || 1) * 100) + '%', `<input type="range" id="lkScale" data-unit="%" min="5" max="500" step="1" value="${Math.round((L.scale || 1) * 100)}">`)}
-  ${fld(T('اللف', 'Turn'), (L.rot || 0) + '°', `<input type="range" id="lkRot" data-unit="°" min="-180" max="180" step="1" value="${L.rot || 0}">`)}
+  <!--more-->${fld(T('اللف', 'Turn'), (L.rot || 0) + '°', `<input type="range" id="lkRot" data-unit="°" min="-180" max="180" step="1" value="${L.rot || 0}">`)}
   <div class="row wrap" style="margin:-4px 0 10px"><button class="btn small ghost" data-lkturn="-90">↺ 90°</button><button class="btn small ghost" data-lkturn="90">↻ 90°</button></div>
   <div class="grid2">${fld(T('يمين ويسار', 'Left / right'), Math.round((L.x || 0) * 100) + '%', `<input type="range" id="lkX" data-unit="%" min="-100" max="100" step="1" value="${Math.round((L.x || 0) * 100)}">`)}${fld(T('فوق وتحت', 'Up / down'), Math.round((L.y || 0) * 100) + '%', `<input type="range" id="lkY" data-unit="%" min="-100" max="100" step="1" value="${Math.round((L.y || 0) * 100)}">`)}</div>
   <div class="row wrap" style="margin-bottom:6px"><button class="btn small ghost" id="lkCenter">${T('رجّعه للنص', 'Back to the middle')}</button><button class="btn small ghost" id="lkReset">${T('رجّع الشكل الأصلي', 'Original look')}</button></div>
@@ -2468,7 +2468,7 @@ function inspSeg(g) {
   <button class="btn small" id="segDetach" style="margin-top:8px">${T('افصل الصوت عن الفيديو', 'Detach the sound')}</button>
   <button class="btn small" id="segLink" style="margin-top:8px"><svg><use href="#i-link"/></svg>${T('اربط الأصوات اللي تحتها', 'Link the sounds under it')}</button>
   ${linkedTo(g.id).length ? `<button class="btn small ghost" id="segUnlink" style="margin-top:8px">${T('فك الربط', 'Unlink')} (<span translate="no">${linkedTo(g.id).length}</span>)</button>` : ''}
-  <div class="foot">${T('صوت القطعة ينحط بتراك صوت لحاله بنفس المكان، وتقدر تحركه أو تقصه أو تحذفه بروحه.', 'The piece’s sound goes to its own sound track at the same place, to move, trim or delete on its own.')}</div>
+  <!--/more--><div class="foot">${T('صوت القطعة ينحط بتراك صوت لحاله بنفس المكان، وتقدر تحركه أو تقصه أو تحذفه بروحه.', 'The piece’s sound goes to its own sound track at the same place, to move, trim or delete on its own.')}</div>
   <div class="hr"></div>
   <div class="row wrap"><button class="btn small" onclick="splitHere()"><svg><use href="#i-cut"/></svg>${T('قص عند المؤشر', 'Split at the playhead')}</button><button class="btn small danger" onclick="deleteSel()"><svg><use href="#i-del"/></svg>${T('احذف القطعة', 'Delete the piece')}</button></div>`;
 }
@@ -2672,15 +2672,15 @@ function inspOv(o) {
     `<div class="grid2">${fld(T('الخط', 'Font'), null, `<select id="ovFont">${FONTS.map(([f, n, en]) => `<option value="${esc(f)}"${st.font === f ? ' selected' : ''} style="font-family:'${esc(f)}'">${esc(n)}${en === 'en' ? T(' (إنجليزي بس)', ' (English only)') : ''}</option>`).join('')}</select>`)}
       ${fld(T('اللون', 'Colour'), null, `<div class="row"><input type="color" id="ovColor" value="${toHex(st.color || '#ffffff')}"><input type="color" id="ovStroke" value="${toHex(st.stroke || '#000000')}" title="${T('لون الحدود', 'Outline colour')}"></div>`)}</div>
     ${fld(T('حجم الخط', 'Text size'), Math.round((st.size || 0.07) * 1000) / 10, `<input type="range" id="ovSize" data-show="100" min="0.02" max="0.3" step="0.005" value="${st.size || 0.07}">`)}
-    ${fld(T('سماكة الحدود', 'Outline'), null, `<input type="range" id="ovSw" data-show="100" min="0" max="0.35" step="0.01" value="${st.sw || 0}">`)}
-    <div class="row wrap"><label class="chk"><input type="checkbox" id="ovShadow" ${st.shadow ? 'checked' : ''}> ${T('ظل', 'Shadow')}</label><label class="chk"><input type="checkbox" id="ovBox" ${st.box ? 'checked' : ''}> ${T('خلفية', 'Background')}</label><input type="color" id="ovBoxColor" value="${toHex(st.box || '#e01426')}"></div>`
+    <!--more-->${fld(T('سماكة الحدود', 'Outline'), null, `<input type="range" id="ovSw" data-show="100" min="0" max="0.35" step="0.01" value="${st.sw || 0}">`)}
+    <div class="row wrap"><label class="chk"><input type="checkbox" id="ovShadow" ${st.shadow ? 'checked' : ''}> ${T('ظل', 'Shadow')}</label><label class="chk"><input type="checkbox" id="ovBox" ${st.box ? 'checked' : ''}> ${T('خلفية', 'Background')}</label><input type="color" id="ovBoxColor" value="${toHex(st.box || '#e01426')}"></div><!--/more-->`
     : fld(T('الحجم', 'Size'), Math.round(o.w * 100) + '%', `<input type="range" id="ovW" data-show="100" data-unit="%" min="0.03" max="1" step="0.01" value="${o.w}">`)}
   ${o.kind === 'video' ? pipFields(o) : ''}
-  ${fld(T('الميلان', 'Rotation'), rotNow + '°', `<input type="range" id="ovRot" data-unit="°" min="-180" max="180" step="1" value="${rotNow}">`)}
+  <!--more-->${fld(T('الميلان', 'Rotation'), rotNow + '°', `<input type="range" id="ovRot" data-unit="°" min="-180" max="180" step="1" value="${rotNow}">`)}<!--/more-->
   ${o.kind === 'video' ? '' : `<div class="row wrap" style="margin-bottom:8px"><button class="btn small" id="ovSee"><svg><use href="#i-play"/></svg>${T('شوف الحركة', 'See the move')}</button><button class="btn small" id="ovMoves">${T('كل الحركات بالصور', 'All moves in pictures')}</button>${isText ? `<button class="btn small" id="ovFonts">${T('كل الخطوط', 'All fonts')}</button>` : ''}</div>`}<div class="grid2">${fld(T('الدخول', 'In'), null, animSelect('ovIn', o.in, false))}${fld(T('الخروج', 'Out'), null, animSelect('ovOut', o.out, true))}</div>
   ${o.kind === 'video' || /\.gif$/i.test(o.kind === 'image' ? o.src : '') ? '' : fld(T('حركة مستمرة', 'Keeps moving'), null, `<select id="ovLoop"><option value="">${T('بدون', 'None')}</option>${LOOPS.map(([k, ar, en]) => `<option value="${k}"${o.loop === k ? ' selected' : ''}>${T(ar, en)}</option>`).join('')}</select>`)}
-  <div class="grid2">${fld(T('يبدأ', 'Starts'), null, `<input type="number" id="ovStart" step="0.1" min="0" value="${o.start.toFixed(2)}">`)}${fld(T('ينتهي', 'Ends'), null, `<input type="number" id="ovEnd" step="0.1" min="0" value="${o.end.toFixed(2)}">`)}</div>
-  ${keysSection(o, 'ov')}
+  <!--more--><div class="grid2">${fld(T('يبدأ', 'Starts'), null, `<input type="number" id="ovStart" step="0.1" min="0" value="${o.start.toFixed(2)}">`)}${fld(T('ينتهي', 'Ends'), null, `<input type="number" id="ovEnd" step="0.1" min="0" value="${o.end.toFixed(2)}">`)}</div>
+  ${keysSection(o, 'ov')}<!--/more-->
   <div class="hr"></div>
   <div class="row wrap"><button class="btn small" onclick="ovFromHere()">${T('يبدأ من المؤشر', 'Start at the playhead')}</button><button class="btn small" onclick="${o.vt ? 'duplicateSel()' : 'dupOv()'}">${T('نسخة ثانية', 'Duplicate')}</button><button class="btn small danger" onclick="deleteSel()"><svg><use href="#i-del"/></svg>${T('احذف', 'Delete')}</button></div>`;
 }
@@ -2732,9 +2732,9 @@ function dupOv() {
 function inspAu(a) {
   return `<h3>${a.kind === 'music' ? T('موسيقى', 'Music') : T('مؤثر صوتي', 'Sound effect')}</h3><div class="sub">${esc(a.name)}</div>
   ${fld(T('الصوت', 'Volume'), a.volume + '%', `<input type="range" id="auVol" data-unit="%" min="0" max="200" step="1" value="${a.volume}">`)}
-  <div class="grid2">${fld(T('يبدأ بالتدريج', 'Fade in'), a.fade_in.toFixed(1) + 's', `<input type="range" id="auFi" data-unit="s" min="0" max="5" step="0.1" value="${a.fade_in}">`)}${fld(T('يختفي بالتدريج', 'Fade out'), a.fade_out.toFixed(1) + 's', `<input type="range" id="auFo" data-unit="s" min="0" max="5" step="0.1" value="${a.fade_out}">`)}</div>
+  <!--more--><div class="grid2">${fld(T('يبدأ بالتدريج', 'Fade in'), a.fade_in.toFixed(1) + 's', `<input type="range" id="auFi" data-unit="s" min="0" max="5" step="0.1" value="${a.fade_in}">`)}${fld(T('يختفي بالتدريج', 'Fade out'), a.fade_out.toFixed(1) + 's', `<input type="range" id="auFo" data-unit="s" min="0" max="5" step="0.1" value="${a.fade_out}">`)}</div>
   ${(S.P.audio_tracks || 1) > 1 ? fld(T('التراك', 'Track'), null, `<select id="auTrack">${[...Array(S.P.audio_tracks)].map((_, k) => `<option value="${k}"${(a.track || 0) === k ? ' selected' : ''}>${T(`تراك صوت ${k + 1}`, `Audio track ${k + 1}`)}</option>`).join('')}</select>`) : ''}
-  <div class="grid2">${fld(T('يبدأ عند', 'Starts at'), null, `<input type="number" id="auStart" step="0.1" min="0" value="${a.start.toFixed(2)}">`)}${fld(T('المدة', 'Length'), null, `<input type="number" id="auLen" step="0.1" min="0.1" value="${a.len.toFixed(2)}">`)}</div>
+  <div class="grid2">${fld(T('يبدأ عند', 'Starts at'), null, `<input type="number" id="auStart" step="0.1" min="0" value="${a.start.toFixed(2)}">`)}${fld(T('المدة', 'Length'), null, `<input type="number" id="auLen" step="0.1" min="0.1" value="${a.len.toFixed(2)}">`)}</div><!--/more-->
   ${a.kind === 'music' ? `<div class="foot" style="margin-bottom:10px">${T('الموسيقى تنزل لحالها لما تتكلم (تقدر تغيّر النسبة من إعدادات المقطع).', 'Music goes down by itself when you talk (change how much in the clip settings).')}</div>` : ''}
   <div class="row wrap" style="margin-bottom:8px">${a.link ? `<button class="btn small on" id="auUnlink"><svg><use href="#i-link"/></svg>${T('مربوط بالفيديو · فك الربط', 'Linked to the video · Unlink')}</button>` : `<button class="btn small" id="auLink"><svg><use href="#i-link"/></svg>${T('اربطه بالفيديو اللي فوقه', 'Link it to the video above it')}</button>`}</div>
   <div class="foot" style="margin-bottom:10px">${T('المربوط يتحرك وينقص وينحذف مع قطعة الفيديو.', 'A linked sound moves, gets cut and is deleted with its video piece.')}</div>
@@ -2775,11 +2775,11 @@ function inspCaptions() {
   <div class="grid2">${fld(T('الكلمة وقت ما تنقال', 'The word being said'), null, `<select id="cWord">${CAP_WORDS.map(([k, ar, en]) => `<option value="${k}"${(st.word || '') === k ? ' selected' : ''}>${T(ar, en)}</option>`).join('')}</select>`)}
     ${fld(T('كم كلمة بالشاشة', 'Words on screen'), null, `<select id="cChunk">${[[0, 'السطر كامل', 'Whole line'], [1, '1', '1'], [2, '2', '2'], [3, '3', '3'], [4, '4', '4'], [5, '5', '5'], [6, '6', '6']].map(([k, ar, en]) => `<option value="${k}"${(st.chunk || 0) === k ? ' selected' : ''}>${T(ar, en)}</option>`).join('')}</select>`)}</div>
   ${st.word && st.word !== 'dim' ? fld(T('لون الكلمة', 'Colour of the word'), null, `<input type="color" id="cHi" value="${toHex(st.hi || '#ffe11a')}">`) : ''}
-  <div class="grid2">${fld(T('الخط', 'Font'), null, `<select id="cFont">${FONTS.map(([f, n]) => `<option value="${esc(f)}"${st.font === f ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`)}
+  <!--more--><div class="grid2">${fld(T('الخط', 'Font'), null, `<select id="cFont">${FONTS.map(([f, n]) => `<option value="${esc(f)}"${st.font === f ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`)}
     ${fld(T('اللون', 'Colour'), null, `<div class="row"><input type="color" id="cColor" value="${toHex(st.color)}"><input type="color" id="cStroke" value="${toHex(st.stroke || '#000000')}" title="${T('لون الحدود', 'Outline colour')}"></div>`)}</div>
   ${fld(T('حجم الخط', 'Text size'), null, `<input type="range" id="cSize" data-show="100" min="0.03" max="0.1" step="0.002" value="${st.size}">`)}
   ${fld(T('المكان من فوق لتحت', 'Height on screen'), null, `<input type="range" id="cPos" data-show="100" data-unit="%" min="0.1" max="0.92" step="0.01" value="${st.pos}">`)}
-  <label class="chk"><input type="checkbox" id="cBox" ${st.box ? 'checked' : ''}> ${T('خلفية سوداء ورا الكلام', 'Black background behind the words')}</label>
+  <label class="chk"><input type="checkbox" id="cBox" ${st.box ? 'checked' : ''}> ${T('خلفية سوداء ورا الكلام', 'Black background behind the words')}</label><!--/more-->
   <div class="hr"></div>
   <div class="stack"><input type="text" id="cFind" placeholder="${T('الكلمة الغلط', 'Wrong word')}"><input type="text" id="cWith" placeholder="${T('الكلمة الصح', 'Right word')}"></div>
   <button class="btn small" id="cRepl" style="margin-top:6px">${T('بدّلها بكل الأسطر', 'Replace in every line')}</button>
@@ -2843,7 +2843,7 @@ function expLoud() {
   return { yt1080: 'youtube', yt4k: 'youtube', social: 'tiktok' }[S.exp.preset] || 'off';
 }
 function loudRow() {
-  if (S.exp.preset === 'copy') return '';
+  const way = fmtOf(S.exp.preset); if (S.exp.preset === 'copy' || (way && way.f.acodec === 'none')) return '';
   const cur = expLoud();
   return `<div class="loud-row"><div class="lbl">${T('مستوى الصوت حسب المنصة', 'Loudness for the platform')}<small>${T('يرفع الصوت الواطي ويوطّي العالي لنفس المستوى اللي تشغّل فيه المنصة، فما يطلع فيديوك أوطى من غيره ولا يتشوّه.', 'Brings the whole sound to the level the platform plays at, so your video is not quieter than others and does not distort.')}</small></div>
     <div class="loud-seg" role="group" aria-label="${T('مستوى الصوت حسب المنصة', 'Loudness for the platform')}">${LOUDS.map(([id, name, n]) => `<button data-loud="${id}" class="${cur === id ? 'on' : ''}" aria-pressed="${cur === id}">${esc(name())}${n ? `<small translate="no">${n}</small>` : ''}</button>`).join('')}</div></div>`;
@@ -2930,16 +2930,6 @@ async function drawForExport(job, W, H, progress) {
   await pool(tasks.map((f) => async () => { await f(); done++; progress(done / Math.max(total, 1)); }));
   return media;
 }
-function presetCards() {
-  const only = onlyCuts(), multi = S.exp.multi;
-  const isOn = (id) => (multi ? S.exp.picks.includes(id) : S.exp.preset === id);
-  const n = PRESETS.filter(([id]) => S.exp.picks.includes(id) && (id !== 'copy' || only)).length;
-  return `<label class="chk exp-multi"><input type="checkbox" id="expMulti" ${multi ? 'checked' : ''}> ${T('احفظ أكثر من نسخة مرة وحدة', 'Save more than one version at once')}</label>
-    <div class="presets${multi ? ' multi' : ''}">${PRESETS.map(([id, ar, en, dar, den]) => `<button class="preset${isOn(id) ? ' on' : ''}" data-preset="${id}" ${id === 'copy' && !only ? 'disabled' : ''} ${multi ? `role="checkbox" aria-checked="${isOn(id)}"` : ''}>${multi ? '<i class="pick"></i>' : ''}<b>${T(ar, en)}</b><span>${id === 'copy' && !only ? T('ينفع بس لما يكون التعديل قص بدون نصوص أو أصوات أو سرعة.', 'Only when the edit is just cuts, without text, sounds or speed.') : T(dar, den)}</span></button>`).join('')}</div>
-    ${multi ? `<div class="foot" style="margin-top:8px">${n > 1 ? T(`بيحفظ ${copiesAr(n)} ورا بعض، كل وحدة باسم يوضح نوعها.`, `Saves ${n} versions one after another, each named for its kind.`) : T('اختار نسختين أو أكثر.', 'Pick two or more versions.')}</div>` : ''}
-    ${loudRow()}
-    <div class="foot" style="margin-top:12px">${S.P.vertical.on ? T('الفيديو بيطلع طولي 9:16.', 'The video comes out vertical 9:16.') : T('الفيديو بيطلع عرضي مثل الأصلي.', 'The video comes out landscape like the original.')} ${T('الضغط على كرت الشاشة، والمقطع الأصلي يبقى مثل ما هو.', 'Encoding runs on the graphics card, and the original clip stays as it is.')}<br>${T('يحفظ في', 'Saves to')}: <span translate="no" dir="ltr">${esc(S.init.folder)}</span></div>`;
-}
 function onlyCuts() {
   const P = S.P;
   if (P.overlays.length || P.audio.length || P.zoom.regions.length || (P.captions.on && (P.captions.lines || []).length) || P.vertical.on) return false;
@@ -2950,30 +2940,17 @@ async function openExport() {
   if (S.playing) pause();
   if (S.exp.running) { showExportProgress(); return; }
   if (S.exp.preset === 'copy' && !onlyCuts()) S.exp.preset = 'yt1080';
-  const p = modal(T('احفظ الفيديو', 'Save the video'), presetCards(), T('ابدأ', 'Start'), { wide: false });
-  $('mBody').onchange = (e) => { if (e.target.id === 'expMulti') { S.exp.multi = e.target.checked; if (S.exp.multi && !S.exp.picks.length) S.exp.picks = [S.exp.preset]; $('mBody').innerHTML = presetCards(); const m = $('expMulti'); if (m) m.focus(); } };
-  $('mBody').onclick = (e) => {
-    const b = e.target.closest('[data-preset]');
-    if (b && !b.disabled) {
-      const id = b.dataset.preset;
-      if (S.exp.multi) S.exp.picks = S.exp.picks.includes(id) ? S.exp.picks.filter((x) => x !== id) : [...S.exp.picks, id];
-      else S.exp.preset = id;
-      $('mBody').innerHTML = presetCards();
-      const f = $('mBody').querySelector(`[data-preset="${id}"]`); if (f) f.focus();
-      return;
-    }
-    const l = e.target.closest('[data-loud]');
-    if (l) { S.exp.loud = l.dataset.loud; $('mBody').innerHTML = presetCards(); const f = $('mBody').querySelector(`[data-loud="${l.dataset.loud}"]`); if (f) f.focus(); }
-  };
+  if (S.exp.preset !== 'copy' && !PRESETS.some((x) => x[0] === S.exp.preset) && !fmtOf(S.exp.preset)) S.exp.preset = 'yt1080';
+  S9.edit = null; const p = modal(T('احفظ الفيديو', 'Save the video'), presetCards(), T('ابدأ', 'Start'), { wide: true }); fmtBind();
   const ok = await p;
-  $('mBody').onclick = null; $('mBody').onchange = null;
+  $('mBody').onclick = null; $('mBody').onchange = null; $('mBody').oninput = null;
   if (!ok) return;
   startExport();
 }
 // one version, or several one after another (each with its own name)
 function startExport() {
   const only = onlyCuts();
-  const list = S.exp.multi ? PRESETS.map(([id]) => id).filter((id) => S.exp.picks.includes(id) && (id !== 'copy' || only)) : [S.exp.preset];
+  const list = S.exp.multi ? S.exp.picks.filter((id) => (id !== 'copy' || only) && (PRESETS.some((x) => x[0] === id) || fmtOf(id))) : [S.exp.preset];
   if (!list.length) { toast(T('اختار نسخة وحدة على الأقل.', 'Pick at least one version.')); return; }
   S.exp.queue = list.slice(1); S.exp.results = []; S.exp.total = list.length;
   runExport(list[0]);
@@ -2981,7 +2958,7 @@ function startExport() {
 const copiesAr = (n) => (n === 1 ? 'نسخة وحدة' : n === 2 ? 'نسختين' : n <= 10 ? `${n} نسخ` : `${n} نسخة`);
 function expStep() {
   if (S.exp.total < 2) return '';
-  const p = PRESETS.find(([id]) => id === S.exp.preset) || [], short = (x) => (x || '').replace(/\s*\(.*\)\s*$/, '');
+  const own = fmtOf(S.exp.preset), p = own ? [0, fmtName(own), fmtName(own)] : PRESETS.find(([id]) => id === S.exp.preset) || [], short = (x) => (x || '').replace(/\s*\(.*\)\s*$/, '');
   if (S.exp.shorts) return T(`المقطع ${S.exp.total - S.exp.queue.length} من ${S.exp.total} · `, `Clip ${S.exp.total - S.exp.queue.length} of ${S.exp.total} · `);
   return T(`النسخة ${S.exp.total - S.exp.queue.length} من ${S.exp.total}: ${short(p[1])} · `, `Version ${S.exp.total - S.exp.queue.length} of ${S.exp.total}: ${short(p[2])} · `);
 }
@@ -2992,7 +2969,7 @@ async function runExport(preset) {
   showExportProgress();
   try {
     if (short) { S.exp.temp = true; S.P = shortProject(short); }
-    const plan = await call('stExportPlan', S.exp.preset, !!S.P.vertical.on);
+    const plan = await call('stExportPlan', expWay(S.exp.preset), !!S.P.vertical.on);
     if (!plan || !plan.ok) throw new Error('plan');
     S.exp.job = plan.job;
     const media = S.exp.preset === 'copy' ? { overlays: {}, captions: { files: [], durs: [] }, cap_y: 0 }
@@ -3000,7 +2977,7 @@ async function runExport(preset) {
     if (short) media.name = (short.title || '').trim() || T('مقطع قصير', 'Short clip');
     S.exp.msg = expStep() + T('يحفظ على كرت الشاشة...', 'Saving on the graphics card...');
     showExportProgress();
-    await call('stExportRun', plan.job, Object.assign({}, S.P, { loud: expLoud() }), S.exp.preset, media);
+    await call('stExportRun', plan.job, Object.assign({}, S.P, { loud: expLoud() }), expWay(S.exp.preset), media);
   } catch (e) {
     S.exp.running = false; S.exp.queue = [];
     if (S.exp.job) call('stJobEnd', S.exp.job).catch(() => {});
@@ -3327,7 +3304,7 @@ window.stEvent = (name, d) => {
     case 'st_captions':
       if ((d.done || d.error || d.cancelled) && shortsCaps(d)) { if (S.rail === 'tools') renderRail(); break; }
       if (d.done) { S8.capSrc = (d.source || []).filter((l) => l.text); applyCapFixes(S8.capSrc); S8.capNone = false; }
-      if (d.need) { S8.shWait = false; S.capJob = { busy: false, need: true, msg: '', pct: 0 }; S.whisper = d.state; setRail('tools'); return; }
+      if (d.need) { S8.shWait = false; S.capJob = { busy: false, need: true, msg: '', pct: 0 }; S.whisper = d.state; toolGo(1); return; }
       if (d.done) {
         S.capJob = { busy: false, msg: '', pct: 0 };
         if (d.gulf) S.whisper.gulf = true;
@@ -4527,19 +4504,24 @@ function bumpSize() {
 }
 let bumpRun = null;
 function renderBumperRail(body) {
-  const kind = S.bumpKind = S.bumpKind || 'intro', b = brand(), L = BUMPERS.filter((x) => x.kind === kind), vert = S.P.vertical.on;
-  body.innerHTML = `<div class="chips"><button class="chip${kind === 'intro' ? ' on' : ''}" data-bk="intro">${T('مقدمة', 'Intro')}</button><button class="chip${kind === 'outro' ? ' on' : ''}" data-bk="outro">${T('خاتمة', 'Outro')}</button></div>
-    <h4>${T('وقف بالماوس على القالب تشوفه، واضغط عليه تعدّله وتحطه', 'Point at a template to see it; click to change it and add it')}</h4>
-    <div class="bumps${vert ? ' v' : ''}">${L.map((x) => `<button class="bump" data-bump="${x.id}"><canvas width="${vert ? 180 : 288}" height="${vert ? 320 : 162}"></canvas><span>${T(x.ar, x.en)}</span></button>`).join('')}</div>
+  const kind = S.bumpKind = S.bumpKind || 'intro', b = brand(), vert = S.P.vertical.on, fav = new Set(b.favs || []), all = BUMPERS.filter((x) => x.kind === kind), cat = S.bumpCat || 'all';
+  const L = [...all.filter((x) => fav.has(x.id)), ...all.filter((x) => !fav.has(x.id))].filter((x) => cat === 'all' || (cat === 'fav' ? fav.has(x.id) : x.cat === cat));
+  body.innerHTML = `<h4>${T('وقف بالماوس على القالب تشوفه، واضغط عليه تعدّله وتحطه', 'Point at a template to see it; click to change it and add it')}</h4>
+    <div class="chips">${BUMP_CATS.filter(([k]) => ['all', 'fav'].includes(k) || all.some((x) => x.cat === k)).map(([k, ar, en]) => `<button class="chip${cat === k ? ' on' : ''}" data-bcat="${k}">${T(ar, en)}</button>`).join('')}</div>
+    <div class="bumps${vert ? ' v' : ''}">${L.map((x) => `<div class="bumpw"><button class="bump" data-bump="${x.id}"><canvas width="${vert ? 180 : 288}" height="${vert ? 320 : 162}"></canvas><span>${T(x.ar, x.en)}</span></button><button class="fstar${fav.has(x.id) ? ' on' : ''}" data-bfav="${x.id}" aria-pressed="${fav.has(x.id)}" title="${fav.has(x.id) ? T('شيله من المفضلة', 'Remove from favourites') : T('حطه بالمفضلة', 'Add to favourites')}">${fav.has(x.id) ? '★' : '☆'}</button></div>`).join('')}</div>
+    ${L.length ? '' : `<div class="foot">${T('اضغط النجمة على القوالب اللي تعجبك وتطلع هني.', 'Press the star on templates you like and they show here.')}</div>`}
     <div class="foot" style="margin-top:10px">${T('اكتب اسم قناتك وشعارك وحساباتك مرة وحدة، وتنحفظ لكل فيديوهاتك.', 'Type your channel name, logo and accounts once; they are kept for all your videos.')}</div>`;
-  body.querySelectorAll('[data-bk]').forEach((q) => { q.onclick = () => { S.bumpKind = q.dataset.bk; renderRail(); }; });
+  body.querySelectorAll('[data-bcat]').forEach((q) => { q.onclick = () => { S.bumpCat = q.dataset.bcat; renderRail(); }; });
+  body.querySelectorAll('[data-bfav]').forEach((q) => { q.onclick = () => { const id = q.dataset.bfav; b.favs = fav.has(id) ? [...fav].filter((x) => x !== id) : [...fav, id]; brandKeep(); const y = body.scrollTop; renderRail(); body.scrollTop = y; }; });
   bumpCfg(b).then((c) => {
-    if (!body.querySelector('.bumps')) return;
+    const box = body.querySelector('.bumps'); if (!box) return; const demo = bumpDemo(c), rest = kind === 'intro' ? 2.3 : 3.9, todo = []; let busy = false;
+    const run1 = () => { const q = todo.shift(); if (!q) { busy = false; return; } if (q.isConnected && !q.pen) { q.pen = bumperPen(q.querySelector('canvas'), BUMPERS.find((x) => x.id === q.dataset.bump && x.kind === kind), demo, kind === 'intro' ? 4 : 10); q.pen(rest); } requestAnimationFrame(run1); };
+    const see = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { see.unobserve(e.target); todo.push(e.target); } if (todo.length && !busy) { busy = true; run1(); } }, { root: body, rootMargin: '200px' });
     body.querySelectorAll('[data-bump]').forEach((q) => {
-      const t = BUMPERS.find((x) => x.id === q.dataset.bump), cv = q.querySelector('canvas'), pen = bumperPen(cv, t, bumpDemo(c), t.dur), rest = kind === 'intro' ? 2.3 : 3.9; pen(rest);
-      q.onmouseenter = q.onfocus = () => { const run = bumpRun = {}, t0 = performance.now(); const step = () => { if (bumpRun !== run || !cv.isConnected) return; pen(((performance.now() - t0) / 1000) % t.dur); requestAnimationFrame(step); }; step(); };
-      q.onmouseleave = q.onblur = () => { bumpRun = null; pen(rest); };
-      q.onclick = () => { bumpRun = null; bumpOpen(kind, t.id); };
+      const len = kind === 'intro' ? 4 : 10, cv = q.querySelector('canvas'); see.observe(q);
+      q.onmouseenter = q.onfocus = () => { if (!q.pen) return; const run = bumpRun = {}, t0 = performance.now(); const step = () => { if (bumpRun !== run || !cv.isConnected) return; q.pen(((performance.now() - t0) / 1000) % len); requestAnimationFrame(step); }; step(); };
+      q.onmouseleave = q.onblur = () => { bumpRun = null; if (q.pen) q.pen(rest); };
+      q.onclick = () => { bumpRun = null; bumpOpen(kind, q.dataset.bump); };
     });
   });
 }
@@ -4557,7 +4539,7 @@ async function bumpOpen(kind, id, made) {
   const html = `<div class="bump-ed${S.P.vertical.on ? ' v' : ''}"><div class="bump-view"><canvas id="bpCv" width="${Math.round(W * pk)}" height="${Math.round(H * pk)}"></canvas>
       <div class="row"><button class="btn small" id="bpPlay"><svg><use href="#i-play"/></svg>${T('شوفها بالصوت', 'Play it with sound')}</button><span class="dim" id="bpT" translate="no"></span></div></div>
     <div class="bump-f">
-      ${fld(T('القالب', 'Template'), null, `<select id="bpId">${BUMPERS.filter((x) => x.kind === kind).map((x) => `<option value="${x.id}"${x.id === o.id ? ' selected' : ''}>${T(x.ar, x.en)}</option>`).join('')}</select>`)}
+      ${fld(T('القالب', 'Template'), null, `<select id="bpId">${BUMP_CATS.slice(2).map(([k, ar, en]) => { const l = BUMPERS.filter((x) => x.kind === kind && x.cat === k); return l.length ? `<optgroup label="${T(ar, en)}">${l.map((x) => `<option value="${x.id}"${x.id === o.id ? ' selected' : ''}>${T(x.ar, x.en)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>`)}
       ${intro ? '' : inp('msg', 'الكلام الكبير', 'Big words', T('شكراً للمشاهدة', 'Thanks for watching'))}
       ${inp('name', 'اسم القناة', 'Channel name', T('اسم قناتك', 'Your channel'))}
       <div id="bpTagBox">${inp('tag', 'سطر صغير (اختياري)', 'Small line (optional)', T('مثال: أقوى لحظات اللعب', 'e.g. Best gaming moments'))}</div>
@@ -4574,7 +4556,7 @@ async function bumpOpen(kind, id, made) {
   $('bpSnd').value = o.snd;
   let pen = null, t0 = performance.now(), seq = 0, open = true, playing = [];
   const hush = () => { playing.forEach((x) => { clearTimeout(x.t); if (x.a) x.a.pause(); }); playing = []; };
-  const note = () => { $('bpNote').textContent = tpl().id === 'endscreen' ? T('المربعات والدائرة أماكن شاشة النهاية باليوتيوب: لما ترفع الفيديو حط عليها الفيديوهات وزر الاشتراك من استوديو يوتيوب.', "The boxes and the circle are places for YouTube's end screen: when you upload, put videos and the subscribe button on them in YouTube Studio.") : ''; $('bpTagBox').hidden = !intro && !['credits', 'streamend'].includes(tpl().id); };
+  const note = () => { $('bpNote').textContent = tpl().end ? T('المربعات والدائرة أماكن شاشة النهاية باليوتيوب: لما ترفع الفيديو حط عليها الفيديوهات وزر الاشتراك من استوديو يوتيوب.', "The boxes and the circle are places for YouTube's end screen: when you upload, put videos and the subscribe button on them in YouTube Studio.") : ''; $('bpTagBox').hidden = !intro && !['credits', 'streamend'].includes(tpl().id); };
   const again = async (restart) => { const n = ++seq, c = await bumpCfg(b); if (n !== seq || !open) return; pen = bumperPen($('bpCv'), tpl(), bumpDemo(c), o.dur); if (restart) { hush(); t0 = performance.now(); } $('mOk').disabled = !b.name.trim() && !b.logo; };
   const soft = debounce(() => again(false), 160);
   const logoBox = () => {
@@ -4925,6 +4907,9 @@ const MENUS = () => ({
     '-',
     mi('lockpanels', T('ثبّت عرض اللوحات', 'Lock the panel widths'), '', '', { on: () => !!panels().locked }),
     mi('resetpanels', T('رجّع عرض اللوحات الأصلي', 'Reset the panel widths'), '', ''),
+    mi('slim', T('صغّر قائمة الأدوات', 'Shrink the tools list'), '', '', { on: () => !!panels().slim }),
+    '-',
+    mi('theme', T('ألوان الواجهة...', 'Interface colours...'), '', 'color'),
   ],
   insert: [
     mi('media', T('ملفات من جهازك...', 'Files from your PC...'), 'Ctrl+I', 'bin'),
@@ -4945,6 +4930,7 @@ const MENUS = () => ({
     mi('silence', T('حذف الفراغات', 'Remove dead time'), '', 'silence'),
     mi('captions', T('ترجمة تلقائية للكلام', 'Automatic captions'), '', 'cc'),
     mi('vertical', T('نسخة طولية 9:16', 'Vertical 9:16'), '', 'phone'),
+    mi('beat', T('قص على دقة الموسيقى', 'Cut to the beat'), '', 'music'),
     mi('shorts', T('مقاطع قصيرة تلقائية', 'Automatic short clips'), '', 'phone'),
     mi('zoom', T('تكبير يتبع الماوس', 'Zoom that follows the mouse'), '', 'mouse'),
   ],
@@ -4954,11 +4940,7 @@ const MENUS = () => ({
   ],
 });
 // open a tool's card in the tools panel
-function toolGo(n) {
-  setRail('tools');
-  const c = $('railBody').querySelectorAll('.tool')[n];
-  if (c) { c.scrollIntoView({ block: 'start' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1200); }
-}
+function toolGo(n) { S.toolTab = n; setRail('tools'); $('railBody').scrollTop = 0; }
 /* side panel widths: the user drags the borders, can lock them, and they are remembered */
 function panels() { if (!S.panels || typeof S.panels !== 'object') S.panels = {}; return S.panels; }
 function applyPanels() {
@@ -4967,11 +4949,11 @@ function applyPanels() {
   document.querySelector('.app').classList.toggle('locked', !!p.locked);
   document.querySelectorAll('.split').forEach((s) => { s.title = p.locked ? T('عرض اللوحات مثبّت. تفكه من قائمة «عرض».', 'Panel widths are locked. Unlock them from the View menu.') : T('اسحب عشان تغيّر العرض. ضغطتين ترجعه للأصلي.', 'Drag to change the width. Double-click to reset it.'); });
 }
-function savePanels() { const p = panels(); call('stPanels', { rail: Math.round(p.rail || 0), insp: Math.round(p.insp || 0), locked: !!p.locked }).catch(() => {}); }
+function savePanels() { const p = panels(); call('stPanels', { rail: Math.round(p.rail || 0), insp: Math.round(p.insp || 0), locked: !!p.locked, slim: !!p.slim }).catch(() => {}); }
 function lockPanels() {
   const p = panels();
   p.locked = !p.locked;
-  applyPanels(); savePanels();
+  applyPanels(); savePanels(); navRender();
   toast(p.locked ? T('ثبّتنا عرض اللوحات ✓', 'Panel widths locked ✓') : T('تقدر تسحب الحدود الحين.', 'You can drag the borders now.'));
 }
 function resetPanels() { const p = panels(); p.rail = 0; p.insp = 0; applyPanels(); savePanels(); afterPanels(); }
@@ -5003,6 +4985,9 @@ function bindSplit(id, key) {
 }
 bindSplit('splitRail', 'rail');
 bindSplit('splitInsp', 'insp');
+navInit();
+window.addEventListener('themechange', () => { if (S.P) renderTimeline(); });
+window.addEventListener('focus', () => { if (window.stThemeGet) call('stThemeGet').then((v) => { if (typeof v === 'string' && v && JSON.stringify(ThemeKit.get()) !== JSON.stringify(JSON.parse(v))) ThemeKit.set(v); }).catch(() => {}); });
 function toggleMixer() { S.mixerOff = !S.mixerOff; $('mixer').hidden = S.mixerOff; renderTimeline(); if (!S.mixerOff) mixFit(); }
 const ACTS = {
   open: () => projOpen(''), save: () => projSave(false), saveas: () => projSave(true), versions: () => projVersions(),
@@ -5015,6 +5000,7 @@ const ACTS = {
   intro: () => { S.bumpKind = 'intro'; setRail('bumper'); }, outro: () => { S.bumpKind = 'outro'; setRail('bumper'); },
   atrack: () => addTrack(), vtrack: () => addVTrack(), pip: () => pipPick(), segup: () => { const g = selItem(); if (g && S.sel.kind === 'seg') moveUp(g); }, ovdown: () => { const o = selItem(); if (o) ovDown(o); },
   silence: () => toolGo(0), captions: () => toolGo(1), vertical: () => toolGo(2), zoom: () => toolGo(3),
+  theme: () => openTheme(), slim: () => { panels().slim = !panels().slim; savePanels(); navRender(); afterPanels(); }, beat: () => setRail('beat'),
   keys: () => keysAll(), help: () => studioHelp(),
 };
 // show a menu; in Arabic its right edge sits at x, in English its left edge
@@ -5241,7 +5227,7 @@ async function init() {
   try { d = await call('stInit'); } catch (e) { document.body.innerHTML = '<p style="padding:30px">' + esc(String(e)) + '</p>'; return; }
   const lb = $('langBtn'); if (lb) { lb.querySelector('span').textContent = EN ? 'عربي' : 'English'; lb.title = T('لغة الاستوديو بس (البرنامج يظل على لغته)', 'The studio’s language only (the program keeps its own)'); }
   togUI();
-  S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {}; S.capOpt = d.capOpt || {}; S.panels = d.panels || {}; S.brandRaw = d.brand || ''; applyPanels();
+  S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {}; S.capOpt = d.capOpt || {}; S.panels = d.panels || {}; navRender(); S.brandRaw = d.brand || ''; S9.fmRaw = d.formats || ''; applyPanels();
   const P = S.P;
   P.overlays = P.overlays || []; P.audio = P.audio || []; P.tracks = P.tracks || []; P.segments = P.segments || [];
   P.captions = P.captions || { on: false, lines: [] }; P.captions.lines = P.captions.lines || [];

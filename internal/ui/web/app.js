@@ -1469,7 +1469,7 @@ function renderUpdate(u) {
   $('updAuto').checked = !!u.auto;
   if ($('updInstallAuto')) $('updInstallAuto').checked = !!u.install;
   $('updCur').textContent = u.current || '';
-  $('updDot').hidden = !(u.version && (u.state === 'available' || busy));
+  $('updDot').hidden = $('updDot2').hidden = !(u.version && (u.state === 'available' || busy));
   const show = u.version && (u.state === 'available' || busy || (u.state === 'error' && u.version));
   $('updBanner').style.display = show ? '' : 'none';
   if (show) {
@@ -2661,6 +2661,7 @@ window.gbEvent = (name, data) => {
     case 'pawnio': S.pawnio = data || ''; renderFoot(); if (data) toast(T('تم تثبيت PawnIO ✔ — سكّر البرنامج وافتحه من جديد عشان تشتغل حرارة المعالج', 'PawnIO installed ✔ — close the program and open it again for CPU temperature to work')); break;
     case 'toast': toast(data.text, data.kind || ''); break;
     case 'go': go(data); break;
+    case 'theme': ThemeKit.set(data); themeDraw(); break;
   }
 };
 
@@ -3017,38 +3018,34 @@ function tipInit() {
 // Arabic and English text made comparable: no diacritics, one form of alef, taa marbuta and yaa
 const normText = (s) => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
 
+// the sidebar has the sections; the pages of the open section are tabs over the page
+const secOf = (page) => { const b = document.querySelector(`#subTabs button[data-page="${page}"]`); return b ? b.closest('.nav-items').dataset.g : ''; };
 function navApply() {
-  const closed = new Set(S.settings.nav_closed || []);
-  document.querySelectorAll('.nav-group').forEach((g) => {
-    const shut = closed.has(g.dataset.g), head = g.querySelector('.nav-head');
-    g.classList.toggle('closed', shut);
-    head.setAttribute('aria-expanded', String(!shut));
-    head.classList.toggle('has-on', !!g.querySelector('button[data-page].on'));
-  });
+  const g = secOf(S.page); let n = 0;
+  document.querySelectorAll('#nav [data-sec]').forEach((b) => b.classList.toggle('on', b.dataset.sec === g));
+  document.querySelectorAll('#subTabs .nav-items').forEach((x) => { x.hidden = x.dataset.g !== g; if (!x.hidden) n = [...x.children].filter((b) => !(isSimple() && b.hasAttribute('data-adv'))).length; });
+  $('subTabs').hidden = n < 2;
 }
-function navSaveClosed(list) {
-  S.settings.nav_closed = list;
-  call('gbSetSetting', 'nav_closed', list).then((s) => { if (s) S.settings = s; }).catch(() => {});
-  navApply();
+function navReveal(page) { const g = secOf(page); if (g) (S.secPage = S.secPage || {})[g] = page; navApply(); }
+// a section opens on the page that was last open in it
+function secGo(g) {
+  const list = [...document.querySelectorAll(`#subTabs [data-g="${g}"] button`)].filter((b) => !(isSimple() && b.hasAttribute('data-adv'))), last = (S.secPage || {})[g];
+  go((list.find((b) => b.dataset.page === last) || list[0]).dataset.page);
 }
-function navToggle(g) {
-  const list = new Set(S.settings.nav_closed || []);
-  if (list.has(g.dataset.g)) list.delete(g.dataset.g); else list.add(g.dataset.g);
-  navSaveClosed([...list]);
+function homeStudio() {
+  call('gbLibList').then((d) => {
+    const c = ((d || {}).clips || [])[0];
+    if (c) libStudio(c.file, ''); else { go('library'); toast(T('ما عندك مقاطع للحين. صوّر مقطع وافتحه بالاستوديو.', 'No clips yet. Record one and open it in the studio.')); }
+  }).catch(() => {});
 }
-// opening a page opens its group
-function navReveal(page) {
-  const b = document.querySelector(`.nav button[data-page="${page}"]`), g = b && b.closest('.nav-group');
-  if (g && (S.settings.nav_closed || []).includes(g.dataset.g)) navSaveClosed(S.settings.nav_closed.filter((x) => x !== g.dataset.g));
-  else navApply();
-}
+function themeDraw() { if ($('themeBox')) themePicker($('themeBox'), (v) => call('gbSetSetting', 'theme', v).then((x) => { if (x) S.settings = x; }).catch(() => {})); }
 
 const isSimple = () => S.settings.ui_mode !== 'advanced';
 function modeApply() {
   document.body.classList.toggle('simple', isSimple());
   segSet('modeSeg', isSimple() ? 'simple' : 'advanced');
   const cur = document.querySelector(`.nav button[data-page="${S.page}"]`);
-  if (isSimple() && cur && cur.hasAttribute('data-adv')) go('home');
+  if (isSimple() && cur && cur.hasAttribute('data-adv')) go('home'); else navApply();
 }
 function modeSet(v) {
   if ((v === 'advanced') === !isSimple()) return;
@@ -3451,7 +3448,8 @@ function guideInit() {
 function easeInit() {
   readyInit(); projInit();
   helpButtons(); tipInit(); tipsInit(); guideInit(); launcherInit(); glossify(document.querySelector('section.page.on'));
-  document.querySelectorAll('.nav-head').forEach((h) => h.addEventListener('click', () => navToggle(h.closest('.nav-group'))));
+  document.querySelectorAll('#nav [data-sec]').forEach((b) => b.addEventListener('click', () => secGo(b.dataset.sec)));
+  themeDraw();
   document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('click', () => modeSet(b.dataset.v)));
   $('bellBtn').addEventListener('click', bellOpen);
   findInit();

@@ -15,7 +15,7 @@ import (
 
 const AppName = "SmileBooster"
 const AppTitle = "Smile Booster"
-const Version = "2.9.0"
+const Version = "3.0.0"
 
 // LegacyAppName is the old name (Game Booster 2.0); its settings are moved over once.
 const LegacyAppName = "GameBooster"
@@ -163,6 +163,10 @@ type Settings struct {
 	StudioPanels StudioPanels `json:"studio_panels"`
 	// StudioBrand is what the user typed for intros and outros: name, colours, accounts (JSON made by the studio page)
 	StudioBrand string `json:"studio_brand"`
+	// StudioFormats are the user's own ways of saving a video and his favourites (JSON made by the studio page)
+	StudioFormats string `json:"studio_formats"`
+	// Theme is the colours of the program and the studio (JSON made by the pages; "" = red)
+	Theme string `json:"theme"`
 }
 
 // StudioPanels is the studio layout the user chose.
@@ -170,6 +174,7 @@ type StudioPanels struct {
 	Rail   int  `json:"rail"`
 	Insp   int  `json:"insp"`
 	Locked bool `json:"locked"`
+	Slim   bool `json:"slim"` // the tools list shows only its icons
 }
 
 // ColorAdjust is one screen colour setting. Per channel (red, green, blue):
@@ -394,6 +399,8 @@ type Store struct {
 	mu   sync.RWMutex
 	path string
 	s    Settings
+	seen time.Time // the file as this process last wrote or read it
+	size int64
 }
 
 // Open loads settings from path (or defaults when missing/broken).
@@ -571,18 +578,81 @@ func (st *Store) Get() Settings {
 }
 
 // Update changes settings with fn and saves them.
+// The program and the studio are two processes with this one file, so what the
+// other one saved is read first: neither puts back old values over the other's.
 func (st *Store) Update(fn func(s *Settings)) {
 	st.mu.Lock()
+	defer st.fileLock()()
+	st.reload()
 	fn(&st.s)
 	st.s.normalize()
 	data, err := json.MarshalIndent(st.s, "", "  ")
-	st.mu.Unlock()
 	if err == nil {
 		tmp := st.path + ".tmp"
-		if os.WriteFile(tmp, data, 0o644) == nil {
-			_ = os.Rename(tmp, st.path)
+		if os.WriteFile(tmp, data, 0o644) == nil && os.Rename(tmp, st.path) == nil {
+			if fi, err := os.Stat(st.path); err == nil {
+				st.seen, st.size = fi.ModTime(), fi.Size()
+			}
 		}
 	}
+	st.mu.Unlock()
+}
+
+// Refresh takes in what the other process saved.
+func (st *Store) Refresh() {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.reload()
+}
+
+// reload reads the file when it isn't what this process last wrote or read.
+func (st *Store) reload() {
+	fi, err := os.Stat(st.path)
+	if err != nil || (fi.ModTime().Equal(st.seen) && fi.Size() == st.size) {
+		return
+	}
+	data, err := os.ReadFile(st.path)
+	if err != nil {
+		return
+	}
+	if !json.Valid(data) {
+		return
+	}
+	n := mergeFresh(st.s, data) // its lists are new ones: copies handed out before stay as they were
+	st.s = n
+	st.s.normalize()
+	st.seen, st.size = fi.ModTime(), fi.Size()
+}
+
+// mergeFresh reads the file over a copy whose lists are its own.
+func mergeFresh(s Settings, data []byte) Settings {
+	raw, _ := json.Marshal(s)
+	var c Settings
+	_ = json.Unmarshal(raw, &c)
+	_ = json.Unmarshal(data, &c)
+	return c
+}
+
+// fileLock keeps the other process from saving at the same moment (a lock
+// left behind by a crash is taken over after two seconds).
+func (st *Store) fileLock() func() {
+	lock := st.path + ".lock"
+	for i := 0; i < 60; i++ {
+		f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			f.Close()
+			return func() { _ = os.Remove(lock) }
+		}
+		if !os.IsExist(err) && !os.IsPermission(err) {
+			break
+		}
+		if fi, err := os.Stat(lock); err == nil && time.Since(fi.ModTime()) > 2*time.Second {
+			_ = os.Remove(lock)
+			continue
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return func() {}
 }
 
 // Replace sets all settings at once (used by the settings page).

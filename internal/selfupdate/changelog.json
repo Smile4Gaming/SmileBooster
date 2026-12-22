@@ -1,5 +1,90 @@
 [
  {
+  "version": "3.0.0",
+  "items": [
+   {
+    "ar": "ترتيب جديد للبرنامج: سبعة أقسام بس بالقائمة، وصفحات كل قسم تبويبات فوق، وستة أزرار كبيرة بالرئيسية.",
+    "en": "A new layout: seven sections in the menu, each section's pages as tabs on top, and six big buttons on the home page."
+   },
+   {
+    "ar": "ترتيب جديد للاستوديو: كل الأدوات بقائمة وحدة على الجنب (أساسي، تلقائي، قناتي) مع بحث، واللوحات توسعها وتثبتها، والخيارات القليلة الاستخدام تحت «خيارات أكثر».",
+    "en": "A new studio layout: every tool in one side list (basics, automatic, my channel) with a search, panels you widen and lock, and rarely used options under “More options”."
+   },
+   {
+    "ar": "ألوان الواجهة: عشرة ألوان جاهزة أو لون من عندك، ويتغير بالبرنامج والاستوديو مع بعض.",
+    "en": "Interface colours: ten ready ones or your own, changed in the program and the studio together."
+   },
+   {
+    "ar": "مكتبة ألعابي: كل ألعاب جهازك بصفحة وحدة، والألعاب الجديدة تنضاف بروحها.",
+    "en": "My games: every game on your PC on one page, and new games are added by themselves."
+   },
+   {
+    "ar": "حفظ الفيديو بأكثر من صيغة: MP4 و MOV و MKV و WebM و AVI و GIF، أو الصوت بس MP3 و WAV و M4A و FLAC و OPUS. تسوي إعدادك الخاص وتسميه وتعدله، والنجمة تحطه أول القائمة.",
+    "en": "Save in many formats: MP4, MOV, MKV, WebM, AVI and GIF, or sound only as MP3, WAV, M4A, FLAC and OPUS. Make, name and edit your own settings, and star the ones you use most."
+   },
+   {
+    "ar": "تحفظ أكثر من نسخة من الفيديو مرة وحدة.",
+    "en": "Save several versions of a video at once."
+   },
+   {
+    "ar": "تراكات فيديو فوق بعض، وفيديوهات من برا تنضاف وتتحرك وتتكبر وتلف على الشاشة.",
+    "en": "Video tracks on top of each other; add other videos and move, resize and turn them on the picture."
+   },
+   {
+    "ar": "100 مقدمة وخاتمة لقناتك (50 و 50) بأنواع: ألعاب، أنمي، نيون، سينمائي، رعب، مناسبات وغيرها. تكتب اسم قناتك وحساباتك مرة وحدة، وتحط شعارك وشعارات المنصات.",
+    "en": "100 channel intros and outros (50 each) by kind: games, anime, neon, cinematic, horror, occasions and more. Type your channel and accounts once, and add your logo and platform logos."
+   },
+   {
+    "ar": "ترجمة الكلام باللهجة الخليجية، وتقدر تخلي الكلمات تتلون وحدة وحدة وقت ما تنقال، والتصليحات اللي تكتبها تنحفظ.",
+    "en": "Captions in the Gulf dialect, words that light up as they are said, and fixes you type are remembered."
+   },
+   {
+    "ar": "قص على دقة الموسيقى خطوة بخطوة: يطلع الدقات، ويسوي لك مونتاج جاهز أو يمشي القص معاها.",
+    "en": "Cut to the beat, step by step: it finds the beat, then makes a ready montage or lines your cuts up with it."
+   },
+   {
+    "ar": "شورتس تلقائية: يدوّر على أحمى اللقطات ويحفظها مقاطع قصيرة.",
+    "en": "Automatic shorts: finds the hottest moments and saves them as short clips."
+   },
+   {
+    "ar": "صانع صور مصغرة لليوتيوب من داخل الاستوديو.",
+    "en": "A YouTube thumbnail maker inside the studio."
+   },
+   {
+    "ar": "50 شكل للنصوص و 100 خط، وملصقات وأعلام أكثر، وتضيف ملصقاتك وخطوطك.",
+    "en": "50 text looks and 100 fonts, many more stickers and flags, and you can add your own."
+   },
+   {
+    "ar": "50 انتقال تشوفه قبل لا تختاره، وتسحب أطراف القطعة للظهور والاختفاء التدريجي.",
+    "en": "50 transitions you see before you pick, and fades you drag from the corners of a piece."
+   },
+   {
+    "ar": "حركة مع الوقت لأي نص أو ملصق أو فيديو، وتجميد اللقطة، والتشغيل بالعكس، وألوان سينمائية.",
+    "en": "Movement over time for any text, sticker or video, freeze frame, playing backwards, and cinematic colours."
+   },
+   {
+    "ar": "فلاتر صوت لكل قناة بالمكسر مع شيل الضجيج بالذكاء الاصطناعي، و172 مؤثر صوتي، وتسجيل صوتك فوق الفيديو، ومستوى صوت يناسب كل منصة.",
+    "en": "Sound filters on every mixer channel with AI noise removal, 172 sound effects, voiceover recording, and loudness matched to each platform."
+   },
+   {
+    "ar": "مغناطيس، وقص بدون فراغ، وتاريخ لكل تعديلاتك، ونسخ ولصق كل شي.",
+    "en": "A magnet, cutting without gaps, a history of every edit, and copy and paste for everything."
+   },
+   {
+    "ar": "الإعادة الفورية بأي مدة لحد 60 دقيقة، ويقول لك كم تاخذ من القرص.",
+    "en": "Instant replay of any length up to 60 minutes, with how much disk it needs."
+   },
+   {
+    "ar": "تكتب الرقم بنفسك جنب كل شريط سحب.",
+    "en": "Type the exact number next to every slider."
+   },
+   {
+    "ar": "إصلاح: الإعدادات اللي تتغير بالاستوديو والبرنامج بنفس الوقت ما تضيع.",
+    "en": "Fixed: settings changed in the studio and the program at the same time are no longer lost."
+   }
+  ]
+ },
+ {
   "version": "2.9.0",
   "items": [
    {

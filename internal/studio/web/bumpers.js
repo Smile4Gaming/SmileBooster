@@ -452,6 +452,10 @@
     const bw = g.W * 0.3; g.box(g.cx - bw / 2, y - 158 * g.u, bw, 8 * g.u, 4, '#24242b'); g.box(g.cx - bw / 2, y - 158 * g.u, bw * (1 - t / g.D), 8 * g.u, 4, g.c.c1); head(g, g.H * (g.V ? 0.41 : 0.525), 0.5, { r: 56, size: 58 }); cards(g, g.W * 0.08, g.H * (g.V ? 0.49 : 0.61), g.W * 0.84, g.H * (g.V ? 0.4 : 0.33), 0.9, { look: { rad: 4 * g.u, bg: 'rgba(0,0,0,0.65)' } }); g.leave(0.4);
   });
 
+  // what kind each one is (for the list)
+  const CAT = { slam: 'game', glitch: 'game', neon: 'neon', aim: 'game', stripes: 'sport', gather: 'game', shards: 'game', cinema: 'cine', anime: 'anime', embers: 'horror', gate: 'game', burst: 'fun', retro: 'neon', loading: 'game', endscreen: 'game', cards: 'calm', subscribe: 'fun', neonout: 'neon', retroout: 'neon', embersout: 'horror', animeout: 'anime', credits: 'cine', calm: 'calm', streamend: 'game' };
+  for (const b of [...I, ...O]) b.cat = CAT[b.id];
+  window.BUMP_KIT = { TAU, cl, ramp, mix, eo, ei, ex, io, back, rnd, AR, rgba, blend, lum, ink, cv, Pen, spots, name, tag, lockup, embers, rays, dots, flick, glitch, sweep, mark, icon, accounts, card, cards, msg, head, strip, sub };
   window.BUMPERS = [...I, ...O];
   window.BUMP_PLACES = PLACES;
   window.BUMP_COLORS = [['#ff1f3d', '#ffb347'], ['#8b3dff', '#18e0ff'], ['#ff2bd6', '#2be8ff'], ['#00c46a', '#d8ff3e'], ['#1e7bff', '#8fe3ff'], ['#ff7a00', '#ffe14d'], ['#e8b84a', '#fff3cf'], ['#e11d74', '#ffd1e8'], ['#12b8a6', '#f7ffb0'], ['#d9d9e0', '#8d93a6']];

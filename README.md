@@ -23,7 +23,9 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 - **Temperatures and FPS**: CPU and GPU temperature, load and FPS, with a neon overlay on top of your game.
 - **Recording without OBS**: records with your graphics card, with each sound on its own track (game, mic, Discord), a live level and volume (up to 200%) for each, your webcam in the corner you choose, and H.265, H.264 or AV1. You choose the shortcut, and there are ready-made Stream Deck buttons.
 - **Instant replay**: keeps the last minutes of play and saves them when you say your word, press a shortcut or a Stream Deck key. The word is recognised on your PC, without the internet.
-- **Library and studio**: all your clips in one place, a quick trim that keeps the quality, and a studio in its own window: cuts, speed, transitions, moving text, over 200 stickers, sound effects, music that ducks under your voice, dead-time removal, captions from your mic (Whisper, downloaded once, runs offline), zoom that follows the mouse, a vertical 9:16 version and cover pictures. Exports on the graphics card for YouTube, TikTok or Discord.
+- **Library and studio**: all your clips in one place, a quick trim that keeps the quality, and a studio in its own window: video and audio tracks, cuts, speed, 50 transitions, 50 text looks, 100 fonts, stickers and flags, a mixer with sound filters, captions in the Gulf dialect, cutting to the beat, automatic shorts, 100 channel intros and outros, a thumbnail maker, and saving as MP4, MOV, MKV, WebM, AVI, GIF or sound only with your own saved settings.
+- **My games**: every game on your PC on one page.
+- **Your colours**: ten interface colours or your own, for the app and the studio.
 - **Screen colors**: brightness, contrast, gamma and digital vibrance like the NVIDIA Control Panel, saved as profiles you switch from the app, the tray or a Stream Deck. It can also bring in the profiles you already have in Windows Color Management.
 - **Cleaning and RAM**: temporary files, old Windows updates and caches, and freeing standby memory like ISLC.
 - **Network**: ping, jitter and DNS check, one-click fixes you can undo, a speed test, and a line watch that shows whether drops come from your home network or your internet provider.
@@ -76,7 +78,9 @@ A free game booster for Windows 10 and 11, made by Hussain (Smile4Gaming).<br>
 - **الحرارة والفريمات**: حرارة المعالج وكرت الشاشة والضغط عليهم والفريمات، مع نافذة عائمة بأرقام نيون فوق اللعبة.
 - **التصوير بدون OBS**: يصوّر بكرت الشاشة، وكل صوت بتراك منفصل (اللعبة، المايك، الدسكورد) مع مستوى صوت كل تراك وتقدر ترفعه لين 200%، وكاميرتك بالزاوية اللي تختارها، وبصيغة H.265 أو H.264 أو AV1. الاختصار تختاره بنفسك، وفيه أزرار جاهزة للستريم دك.
 - **الإعادة الفورية**: يحتفظ بآخر دقائق من اللعب ويحفظها لما تقول كلمتك، أو تضغط اختصار، أو زر بالستريم دك. والكلمة يعرفها البرنامج على جهازك بدون إنترنت.
-- **المكتبة والاستوديو**: كل مقاطعك بمكان واحد، وقص سريع بدون ما تنقص الجودة، واستوديو بنافذة لحاله: قص وسرعة وانتقالات ونصوص متحركة وأكثر من 200 ملصق ومؤثرات صوتية وموسيقى تنزل لما تتكلم، وحذف الفراغات، وترجمة كلامك من المايك (أداة Whisper تنزل مرة وحدة وتشتغل بدون إنترنت)، وتكبير يتبع الماوس، ونسخة طولية 9:16، وصورة غلاف. والحفظ على كرت الشاشة لليوتيوب أو التيك توك أو الدسكورد.
+- **المكتبة والاستوديو**: كل مقاطعك بمكان واحد، وقص سريع بدون ما تنقص الجودة، واستوديو بنافذة لحاله: تراكات فيديو وصوت، وقص وسرعة، و50 انتقال، و50 شكل للنصوص، و100 خط، وملصقات وأعلام، ومكسر بفلاتر صوت، وترجمة كلام باللهجة الخليجية، وقص على دقة الموسيقى، وشورتس تلقائية، و100 مقدمة وخاتمة للقناة، وصانع صور مصغرة، والحفظ بصيغ MP4 و MOV و MKV و WebM و AVI و GIF أو الصوت بس، بإعدادات خاصة تحفظها.
+- **ألعابي**: كل ألعاب جهازك بصفحة وحدة.
+- **ألوانك**: عشرة ألوان للواجهة أو لون من عندك، للبرنامج والاستوديو.
 - **ألوان الشاشة**: السطوع والتباين والجاما والتشبع الرقمي مثل لوحة تحكم NVIDIA، تحفظها بروفايلات وتتنقل بينها من البرنامج أو جنب الساعة أو من الستريم دك. ويقدر يسحب البروفايلات الموجودة عندك في إدارة الألوان بالويندوز.
 - **التنظيف والرام**: الملفات المؤقتة وتحديثات الويندوز القديمة والكاش، وتفضية الرام مثل برنامج ISLC.
 - **الشبكة**: فحص البنج والتذبذب والـ DNS، وإصلاحات بضغطة تقدر ترجع عنها، واختبار سرعة، ومراقبة الخط تقول لك إذا التقطيع من شبكة البيت ولا من شركة الإنترنت.

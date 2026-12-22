@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gamebooster/internal/theme"
 	"io"
 	"math"
 	"os"
@@ -49,6 +50,10 @@ var (
 	stickers2JS string
 	//go:embed web/bumpers.js
 	bumpersJS string
+	//go:embed web/bumpers2.js
+	bumpers2JS string
+	//go:embed web/part9.js
+	part9JS string
 	//go:embed web/part8.js
 	part8JS string
 	//go:embed web/stickers.js
@@ -87,7 +92,8 @@ type app struct {
 	busy     atomic.Bool
 	frameMu  sync.Mutex
 	fxMu     sync.Mutex
-	revMu    sync.Mutex // one reverse at a time
+	revMu    sync.Mutex        // one reverse at a time
+	saved    map[string]string // files saved while this window is open
 	beatMu   sync.Mutex
 	fxN      int // "Hear before and after" pieces made so far
 	voiceMu  sync.Mutex
@@ -110,7 +116,7 @@ func OpenProject(path string) {
 }
 
 func runStudio(file string, trim bool, projectPath string) {
-	a := &app{dataDir: config.Dir(), trimMode: trim, jobs: map[string]string{}}
+	a := &app{dataDir: config.Dir(), trimMode: trim, jobs: map[string]string{}, saved: map[string]string{}}
 	a.store = config.Open(filepath.Join(a.dataDir, "settings.json"), config.Defaults(false))
 	if err := SetupRNNModel(filepath.Join(a.dataDir, "models")); err != nil { // the AI noise removal's model
 		config.Logf("%s %v", i18n.T("ما قدرنا نجهز نموذج تنظيف الصوت الذكي:"), err)
@@ -289,7 +295,7 @@ func (a *app) page() []byte {
 	html := strings.Replace(pageHTML, "/*LOGO*/", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(logoPNG), 1)
 	css := strings.Replace(pageCSS, "/*FONT*/", "data:font/ttf;base64,"+base64.StdEncoding.EncodeToString(fontTTF), 1)
 	html = strings.Replace(html, "/*CSS*/", css, 1)
-	js := packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + bumpersJS + "\n" + part8JS + "\n" + pageJS
+	js := "window.THEME = " + strconv.Quote(a.store.Get().Theme) + ";\n" + theme.JS + "\n" + packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + bumpersJS + "\n" + bumpers2JS + "\n" + part8JS + "\n" + part9JS + "\n" + pageJS
 	if i18n.English() {
 		html = strings.Replace(html, `<html lang="ar" dir="rtl">`, `<html lang="en" dir="ltr">`, 1)
 		dict := strings.ReplaceAll(string(i18n.DictJSON()), "</", `<\/`)
@@ -569,6 +575,7 @@ type preset struct {
 	quality   string
 	targetMB  float64
 	suffix    string
+	f         *Format // the owner's own choice of file type and settings
 }
 
 func (a *app) presetFor(name string, vertical bool) (preset, bool) {
@@ -578,6 +585,30 @@ func (a *app) presetFor(name string, vertical bool) (preset, bool) {
 		return w, h
 	}
 	var p preset
+	if js, own := strings.CutPrefix(name, "fmt:"); own { // a format from the page
+		f, ok := ParseFormat(js)
+		if !ok {
+			return p, false
+		}
+		p = preset{fps: f.FPS, codec: f.Hardware(), suffix: cmp.Or(fileName(f.Name), strings.ToUpper(f.Ext)), f: f}
+		if p.fps == 0 {
+			p.fps = max(min(a.info.FPS, 240), 24)
+		}
+		h := f.Height
+		if vertical {
+			if h == 0 {
+				h = 1080
+			}
+			p.w, p.h = even(float64(h)), even(float64(h)*16/9)
+			return p, true
+		}
+		if h == 0 {
+			p.w, p.h = even(float64(a.info.Width)), even(float64(a.info.Height))
+		} else {
+			p.w, p.h = land(even(float64(h)))
+		}
+		return p, true
+	}
 	switch name {
 	case "yt1080":
 		p = preset{fps: min(srcFPS, 60), codec: "h264", quality: "high", suffix: "YouTube"}
@@ -607,6 +638,16 @@ func (a *app) presetFor(name string, vertical bool) (preset, bool) {
 		return p, false
 	}
 	return p, true
+}
+
+// known is a file the page may open or show: one in the library, or saved now.
+func (a *app) known(file string) string {
+	if c, ok := a.lib.Get(file); ok {
+		return c.File
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.saved[strings.ToLower(file)]
 }
 
 func (a *app) outFolder() string {
@@ -723,13 +764,26 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 		a.emit("st_export", map[string]any{"error": "bad preset"})
 		return
 	}
-	enc, noB, err := recorder.PickEncoder(pr.codec)
-	if err != nil {
-		_, msg := encoderMessage(err)
-		a.emit("st_export", map[string]any{"error": msg})
+	if pr.f != nil && pr.f.Ext == "gif" && p.OutDuration() > GIFMax {
+		a.emit("st_export", map[string]any{"error": i18n.T("الصورة المتحركة تكون دقيقة أو أقل. قصّر الفيديو أو اختار صيغة فيديو.")})
 		return
 	}
-	o := ExportOpts{OW: pr.w, OH: pr.h, FPS: pr.fps, Encoder: enc, NoB: noB, Quality: pr.quality, TargetMB: pr.targetMB,
+	var enc string
+	var noB bool
+	var err error
+	if pr.codec != "" { // the graphics card's encoder
+		enc, noB, err = recorder.PickEncoder(pr.codec)
+		if err != nil {
+			_, msg := encoderMessage(err)
+			a.emit("st_export", map[string]any{"error": msg})
+			return
+		}
+	}
+	ext := "mp4"
+	if pr.f != nil {
+		ext = pr.f.Ext
+	}
+	o := ExportOpts{Format: pr.f, OW: pr.w, OH: pr.h, FPS: pr.fps, Encoder: enc, NoB: noB, Quality: pr.quality, TargetMB: pr.targetMB,
 		HWDecode: true, GraphFile: filepath.Join(dir, "graph.txt"), GraphFlag: "-/filter_complex", VideoArgs: recorder.VideoArgs}
 	for id, fl := range m.Overlays {
 		list := filepath.Join(dir, "ov_"+safeFile(id)+".txt")
@@ -775,8 +829,8 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 		}
 	}
 	base := strings.TrimSuffix(filepath.Base(a.info.File), filepath.Ext(a.info.File))
-	out := recorder.UniquePath(filepath.Join(folder, base+" - "+cmp.Or(fileName(m.Name), pr.suffix)+".mp4"))
-	o.Out = out + ".saving.mp4"
+	out := recorder.UniquePath(filepath.Join(folder, base+" - "+cmp.Or(fileName(m.Name), pr.suffix)+"."+ext))
+	o.Out = out + ".saving." + ext
 	zoom := ZoomPath(a.trail, p.Zoom.Regions, p.Zoom.Level, p.Width, p.Height, p.Duration)
 	args, err := BuildExport(p, o, zoom)
 	if err != nil {
@@ -810,7 +864,24 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 	if strings.HasPrefix(enc, "hevc") {
 		codec = "hevc"
 	}
-	c := a.addClip(out, dur, pr.w, pr.h, codec, []string{"Mix"}, true, []string{"mix"}, nil)
+	a.mu.Lock()
+	a.saved[strings.ToLower(out)] = out
+	a.mu.Unlock()
+	var c recorder.Clip
+	if pr.f != nil && (pr.f.AudioOnly() || ext == "gif") { // not a video: it stays out of the library
+		c = recorder.Clip{File: out}
+	} else {
+		if pr.f != nil {
+			codec = pr.f.VCodec
+			if pr.codec != "" {
+				codec = map[bool]string{true: "hevc", false: "h264"}[strings.HasPrefix(enc, "hevc")]
+				if strings.Contains(enc, "av1") {
+					codec = "av1"
+				}
+			}
+		}
+		c = a.addClip(out, dur, pr.w, pr.h, codec, []string{"Mix"}, true, []string{"mix"}, nil)
+	}
 	config.Logf(i18n.T("انحفظ المونتاج: %s"), out)
 	a.emit("st_export", map[string]any{"done": true, "clip": c, "secs": time.Since(start).Seconds()})
 }
@@ -1059,7 +1130,7 @@ func (a *app) bind() {
 				"cam": cam, "markers": a.clip.Markers, "src": a.srv.Base() + "f/src"},
 			"cursor": a.trail != nil, "folder": a.outFolder(), "whisper": whisperState(a.dataDir),
 			"capOpt": CapOpts{Model: a.store.Get().CapModel, Words: a.store.Get().CapWords, Fixes: a.store.Get().CapFixes},
-			"panels": a.store.Get().StudioPanels, "brand": a.store.Get().StudioBrand,
+			"panels": a.store.Get().StudioPanels, "brand": a.store.Get().StudioBrand, "formats": a.store.Get().StudioFormats,
 			"cpus": runtime.NumCPU(), "projectPath": a.projPath,
 		}
 	})
@@ -1130,13 +1201,13 @@ func (a *app) bind() {
 	b("stJobEnd", func(job string) { a.endJob(job) })
 	b("stTrim", func(in, out float64, exact bool) { go a.trim(in, out, exact) })
 	b("stOpen", func(file string) {
-		if c, ok := a.lib.Get(file); ok {
-			winsys.OpenURL(c.File)
+		if f := a.known(file); f != "" {
+			winsys.OpenURL(f)
 		}
 	})
 	b("stReveal", func(file string) {
-		if c, ok := a.lib.Get(file); ok {
-			w32.ShellExecuteW.Call(0, w32.StrPtr("open"), w32.StrPtr("explorer.exe"), w32.StrPtr(`/select,"`+c.File+`"`), 0, w32.SW_SHOWNORMAL)
+		if f := a.known(file); f != "" {
+			w32.ShellExecuteW.Call(0, w32.StrPtr("open"), w32.StrPtr("explorer.exe"), w32.StrPtr(`/select,"`+f+`"`), 0, w32.SW_SHOWNORMAL)
 		}
 	})
 	b("stOpenURL", func(url string) {
@@ -1291,6 +1362,18 @@ func (a *app) bind() {
 		a.store.Update(func(s *config.Settings) { s.StudioPanels = p })
 	})
 	// what the owner typed for intros and outros (the page's own JSON)
+	b("stTheme", func(js string) {
+		if len(js) < 200 && json.Valid([]byte(js)) {
+			a.store.Update(func(s *config.Settings) { s.Theme = js })
+			ui.NotifyRunning("theme", "")
+		}
+	})
+	b("stThemeGet", func() string { a.store.Refresh(); return a.store.Get().Theme })
+	b("stFormats", func(js string) {
+		if len(js) < 256<<10 && json.Valid([]byte(js)) {
+			a.store.Update(func(s *config.Settings) { s.StudioFormats = js })
+		}
+	})
 	b("stBrand", func(js string) {
 		if len(js) < 64<<10 && json.Valid([]byte(js)) {
 			a.store.Update(func(s *config.Settings) { s.StudioBrand = js })

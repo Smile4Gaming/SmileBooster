@@ -77,57 +77,52 @@
     <div class="seg mode-seg" id="modeSeg" role="radiogroup" aria-label="شكل البرنامج"><button data-v="simple" title="الصفحات والخيارات الأساسية بس">بسيط</button><button data-v="advanced" title="كل الصفحات والخيارات">متقدم</button></div>
     <nav class="nav" id="nav">
       <button data-page="home" class="on"><svg><use href="#i-home"/></svg>الرئيسية<span class="dot"></span></button>
-      <div class="nav-group" data-g="play">
-        <button class="nav-head" type="button" aria-expanded="true"><span>اللعب</span><svg><use href="#i-chev"/></svg></button>
-        <div class="nav-items">
-        <button data-page="launcher"><svg><use href="#i-lib"/></svg>مكتبة ألعابي</button>
-        <button data-page="ready"><svg><use href="#i-gauge"/></svg>جاهزية اللعب</button>
-        <button data-page="games"><svg><use href="#i-game"/></svg>الألعاب</button>
-        <button data-page="procs"><svg><use href="#i-apps"/></svg>البرامج بالخلفية</button>
-        <button data-page="temps"><svg><use href="#i-temp"/></svg>الحرارة والنافذة العائمة</button>
-        <button data-page="colors" data-adv><svg><use href="#i-palette"/></svg>ألوان الشاشة</button>
-        </div>
-      </div>
-      <div class="nav-group" data-g="rec">
-        <button class="nav-head" type="button" aria-expanded="true"><span>التصوير</span><svg><use href="#i-chev"/></svg></button>
-        <div class="nav-items">
-        <button data-page="record"><svg><use href="#i-rec"/></svg>التصوير<span class="dot rec-dot"></span></button>
-        <button data-page="library"><svg><use href="#i-film"/></svg>المكتبة</button>
-        </div>
-      </div>
-      <div class="nav-group" data-g="net">
-        <button class="nav-head" type="button" aria-expanded="true"><span>الشبكة</span><svg><use href="#i-chev"/></svg></button>
-        <div class="nav-items">
-        <button data-page="network"><svg><use href="#i-net"/></svg>الشبكة</button>
-        </div>
-      </div>
-      <div class="nav-group" data-g="care">
-        <button class="nav-head" type="button" aria-expanded="true"><span>العناية بالجهاز</span><svg><use href="#i-chev"/></svg></button>
-        <div class="nav-items">
-        <button data-page="clean"><svg><use href="#i-clean"/></svg>تنظيف الملفات المؤقتة</button>
-        <button data-page="ram"><svg><use href="#i-ram"/></svg>الرام</button>
-        <button data-page="guard"><svg><use href="#i-shield"/></svg>الحماية</button>
-        <button data-page="updates"><svg><use href="#i-update"/></svg>تحديث البرامج</button>
-        <button data-page="optimizer" data-adv><svg><use href="#i-tune"/></svg>تحسين الجهاز</button>
-        <button data-page="maint" data-adv><svg><use href="#i-wrench"/></svg>الصيانة</button>
-        <button data-page="specs" data-adv><svg><use href="#i-spec"/></svg>مواصفات الجهاز</button>
-        </div>
-      </div>
-      <div class="nav-group" data-g="set">
-        <button class="nav-head" type="button" aria-expanded="true"><span>الإعدادات</span><svg><use href="#i-chev"/></svg></button>
-        <div class="nav-items">
-        <button data-page="settings"><svg><use href="#i-gear"/></svg>الإعدادات و PowerShell</button>
-        <button data-page="log" data-adv><svg><use href="#i-log"/></svg>السجل</button>
-        <button data-page="appupdate"><svg><use href="#i-update"/></svg>تحديث<i class="nav-dot" id="updDot" hidden></i></button>
-        <button data-page="support"><svg><use href="#i-gift"/></svg>الدعم</button>
-        <button data-page="about"><svg><use href="#i-heart"/></svg>عني</button>
-        </div>
-      </div>
+      <button data-sec="play"><svg><use href="#i-game"/></svg>الألعاب</button>
+      <button data-sec="perf"><svg><use href="#i-gauge"/></svg>الأداء</button>
+      <button data-sec="rec"><svg><use href="#i-rec"/></svg>التصوير<span class="dot rec-dot"></span></button>
+      <button data-sec="net"><svg><use href="#i-net"/></svg>الشبكة</button>
+      <button data-sec="care"><svg><use href="#i-shield"/></svg>العناية بالجهاز</button>
+      <button data-sec="set"><svg><use href="#i-gear"/></svg>الإعدادات<i class="nav-dot" id="updDot2" hidden></i></button>
     </nav>
     <div class="side-foot" id="sideFoot"></div>
   </aside>
 
   <main class="main" id="main">
+    <nav class="nav subnav" id="subTabs" aria-label="صفحات القسم" hidden>
+      <div class="nav-items" data-g="play" hidden>
+        <button data-page="launcher"><svg><use href="#i-lib"/></svg>مكتبة ألعابي</button>
+        <button data-page="ready"><svg><use href="#i-gauge"/></svg>جاهزية اللعب</button>
+        <button data-page="games"><svg><use href="#i-game"/></svg>الألعاب</button>
+      </div>
+      <div class="nav-items" data-g="perf" hidden>
+        <button data-page="procs"><svg><use href="#i-apps"/></svg>البرامج بالخلفية</button>
+        <button data-page="ram"><svg><use href="#i-ram"/></svg>الرام</button>
+        <button data-page="temps"><svg><use href="#i-temp"/></svg>الحرارة والنافذة العائمة</button>
+        <button data-page="colors" data-adv><svg><use href="#i-palette"/></svg>ألوان الشاشة</button>
+        <button data-page="optimizer" data-adv><svg><use href="#i-tune"/></svg>تحسين الجهاز</button>
+      </div>
+      <div class="nav-items" data-g="rec" hidden>
+        <button data-page="record"><svg><use href="#i-rec"/></svg>التصوير<span class="dot rec-dot"></span></button>
+        <button data-page="library"><svg><use href="#i-film"/></svg>المكتبة</button>
+      </div>
+      <div class="nav-items" data-g="net" hidden>
+        <button data-page="network"><svg><use href="#i-net"/></svg>الشبكة</button>
+      </div>
+      <div class="nav-items" data-g="care" hidden>
+        <button data-page="clean"><svg><use href="#i-clean"/></svg>تنظيف الملفات المؤقتة</button>
+        <button data-page="guard"><svg><use href="#i-shield"/></svg>الحماية</button>
+        <button data-page="updates"><svg><use href="#i-update"/></svg>تحديث البرامج</button>
+        <button data-page="maint" data-adv><svg><use href="#i-wrench"/></svg>الصيانة</button>
+        <button data-page="specs" data-adv><svg><use href="#i-spec"/></svg>مواصفات الجهاز</button>
+      </div>
+      <div class="nav-items" data-g="set" hidden>
+        <button data-page="settings"><svg><use href="#i-gear"/></svg>الإعدادات و PowerShell</button>
+        <button data-page="appupdate"><svg><use href="#i-update"/></svg>تحديث<i class="nav-dot" id="updDot" hidden></i></button>
+        <button data-page="log" data-adv><svg><use href="#i-log"/></svg>السجل</button>
+        <button data-page="support"><svg><use href="#i-gift"/></svg>الدعم</button>
+        <button data-page="about"><svg><use href="#i-heart"/></svg>عني</button>
+      </div>
+    </nav>
     <!-- ======================================================= HOME -->
     <section class="page on" id="page-home">
       <div id="adminBanner" class="note warn" style="display:none">
@@ -162,6 +157,14 @@
           </div>
         </div>
       </div>
+      <div class="actions big" id="homeBig">
+        <button class="action" onclick="recToggle()"><svg><use href="#i-rec"/></svg><b>صوّر الحين</b><span id="homeRecKey">أو اضغط Ctrl+Alt+R</span></button>
+        <button class="action" onclick="homeStudio()"><svg><use href="#i-film"/></svg><b>الاستوديو</b><span>يفتح آخر مقطع صورته</span></button>
+        <button class="action" onclick="go('launcher')"><svg><use href="#i-lib"/></svg><b>ألعابي</b><span>كل ألعابك بمكان واحد</span></button>
+        <button class="action" onclick="go('ready')"><svg><use href="#i-gauge"/></svg><b>جاهزية اللعب</b><span>جهازك جاهز للعب ولا لا</span></button>
+        <button class="action" onclick="go('clean')"><svg><use href="#i-clean"/></svg><b>نظّف الجهاز</b><span>يفضّي مساحة بالقرص</span></button>
+        <button class="action" onclick="go('network')"><svg><use href="#i-net"/></svg><b>افحص الشبكة</b><span>البنق وسرعة النت</span></button>
+      </div>
       <div class="gauges">
         <div class="gcard"><div class="ring" id="hCpu"></div><div class="g-label"><svg><use href="#i-cpu"/></svg>حرارة المعالج</div><div class="g-sub" id="hCpuSub"></div></div>
         <div class="gcard"><div class="ring" id="hGpu"></div><div class="g-label"><svg><use href="#i-gpu"/></svg>حرارة كرت الشاشة</div><div class="g-sub" id="hGpuSub"></div></div>
@@ -175,8 +178,6 @@
       <h2 class="sec">إجراءات سريعة</h2>
       <div class="actions">
         <button class="action" onclick="freeRam()"><svg><use href="#i-ram"/></svg><b>فضّي الرام</b><span>يرجّع ذاكرة من البرامج اللي ما تستخدمها</span></button>
-        <button class="action" onclick="go('clean')"><svg><use href="#i-clean"/></svg><b>نظّف الملفات المؤقتة</b><span>يفضّي مساحة بالقرص</span></button>
-        <button class="action" onclick="recToggle()"><svg><use href="#i-rec"/></svg><b>صوّر اللعب</b><span id="homeRecKey">أو اضغط Ctrl+Alt+R</span></button>
         <button class="action" onclick="gbOverlay('toggle')"><svg><use href="#i-layers"/></svg><b>النافذة العائمة</b><span>تظهر الحرارة والفريمات فوق اللعبة</span></button>
         <button class="action" onclick="preRun()"><svg><use href="#i-live"/></svg><b>فحص قبل الستريم</b><span>يتأكد إن كل شي جاهز قبل لا تبدأ</span></button>
       </div>
@@ -1052,6 +1053,11 @@
     <section class="page" id="page-settings">
       <h1>الإعدادات و PowerShell</h1>
       <p class="lead">اختار شلون يشتغل البرنامج مع ويندوز، واحفظ نسخة من إعداداتك أو رجّعها.</p>
+      <div class="card" id="themeCard">
+        <h2>ألوان الواجهة</h2>
+        <p class="sub">اختار لون، ويتغير بالبرنامج والاستوديو مع بعض.</p>
+        <div id="themeBox"></div>
+      </div>
       <div class="card" id="usageCard">
         <h2>كم ياخذ البرنامج من جهازك</h2>
         <div class="usage">
