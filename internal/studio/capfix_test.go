@@ -36,19 +36,19 @@ func TestCleanCaptions(t *testing.T) {
 		return -15
 	}
 	in := []Caption{
-		{0, 2, "هلا والله شلونكم"},
-		{2, 4, "[موسيقى]"},
-		{4, 6, "ترجمة نانسي قنقر"},
-		{6, 8, "يلا يلا يلا يلا يلا يلا نكمل"},
-		{8, 10, "شوفوا شنو صار، جذي مو زين، ترا خلاص"}, // the lead-in coming back
-		{10, 12, "والله إنها حلوة"},
-		{12, 14, "والله إنها حلوة"},
-		{14, 15, "لا"},
-		{15, 16, "لا"},
-		{16, 17, "لا"},
-		{50, 52, "اشتركوا في القناة"}, // soft: made up
-		{60, 62, "شكراً للمشاهدة"},
-		{100, 102, "كلام وهمي بالسكوت"},
+		{From: 0, To: 2, Text: "هلا والله شلونكم"},
+		{From: 2, To: 4, Text: "[موسيقى]"},
+		{From: 4, To: 6, Text: "ترجمة نانسي قنقر"},
+		{From: 6, To: 8, Text: "يلا يلا يلا يلا يلا يلا نكمل"},
+		{From: 8, To: 10, Text: "شوفوا شنو صار، جذي مو زين، ترا خلاص"}, // the lead-in coming back
+		{From: 10, To: 12, Text: "والله إنها حلوة"},
+		{From: 12, To: 14, Text: "والله إنها حلوة"},
+		{From: 14, To: 15, Text: "لا"},
+		{From: 15, To: 16, Text: "لا"},
+		{From: 16, To: 17, Text: "لا"},
+		{From: 50, To: 52, Text: "اشتركوا في القناة"}, // soft: made up
+		{From: 60, To: 62, Text: "شكراً للمشاهدة"},
+		{From: 100, To: 102, Text: "كلام وهمي بالسكوت"},
 	}
 	out := cleanCaptions(in, capPrompt("ar", false, ""), loud)
 	var got []string
@@ -60,12 +60,12 @@ func TestCleanCaptions(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 	// said loudly, a real outro stays
-	out = cleanCaptions([]Caption{{0, 2, "شكراً للمشاهدة، اشتركوا في القناة"}}, "", func(a, b float64) float64 { return -12 })
+	out = cleanCaptions([]Caption{{From: 0, To: 2, Text: "شكراً للمشاهدة، اشتركوا في القناة"}}, "", func(a, b float64) float64 { return -12 })
 	if len(out) != 1 {
 		t.Fatal("real outro removed")
 	}
 	// level unknown: nothing removed for being quiet
-	if out := cleanCaptions([]Caption{{0, 2, "مرحبا"}}, "", nil); len(out) != 1 {
+	if out := cleanCaptions([]Caption{{From: 0, To: 2, Text: "مرحبا"}}, "", nil); len(out) != 1 {
 		t.Fatal("unknown level removed a line")
 	}
 }

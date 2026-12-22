@@ -421,6 +421,7 @@ func (a *app) captions(p *Project, track int, lang string, opt CapOpts) {
 	}
 	base := filepath.Join(a.cache, "captions")
 	_ = os.Remove(base + ".srt")
+	_ = os.Remove(base + ".json")
 	args := []string{"-m", model, "-f", wav, "-l", lang, "-osrt", "-of", base, "-pp", "-ml", "42", "-sow",
 		"-t", strconv.Itoa(max(2, min(8, runtime.NumCPU()-1)))}
 	if !gpu {
@@ -437,6 +438,9 @@ func (a *app) captions(p *Project, track int, lang string, opt CapOpts) {
 			config.Logf("%s", i18n.T("لغة النظام ما تسمح نعطي أداة الكتابة كلماتك، فكتبناها بدونها."))
 			prompt = ""
 		}
+	}
+	if whisperKnows(exe, "--output-json-full") { // when each word is said
+		args = append(args, "-ojf")
 	}
 	if whisperKnows(exe, "--suppress-nst") {
 		args = append(args, "-sns")
@@ -466,7 +470,11 @@ func (a *app) captions(p *Project, track int, lang string, opt CapOpts) {
 		return
 	}
 	level, done := wavLevel(wav)
-	src := cleanCaptions(ParseSRT(string(b)), prompt, level)
+	lines := ParseSRT(string(b))
+	if j, err := os.ReadFile(base + ".json"); err == nil {
+		AddWords(lines, ParseWordTimes(j))
+	}
+	src := cleanCaptions(lines, prompt, level)
 	done()
 	a.emit("st_captions", map[string]any{"done": true, "source": src, "lines": p.CaptionsToOutput(src), "note": note, "gulf": gulf})
 }

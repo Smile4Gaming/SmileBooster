@@ -174,6 +174,9 @@ func cleanCaptions(lines []Caption, prompt string, level func(from, to float64) 
 		} else {
 			run = 0
 		}
+		if len(strings.Fields(t)) != len(c.Words) {
+			c.Words = nil
+		}
 		c.Text = t
 		out = append(out, c)
 	}

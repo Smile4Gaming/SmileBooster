@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha1"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"gamebooster/internal/config"
@@ -240,6 +242,35 @@ func (a *app) reverse(id, file string, in, out float64) {
 	a.emit("st_reverse", map[string]any{"id": id, "media": e})
 }
 
+// beats reads a song and finds its beat.
+func (a *app) beats(file string) {
+	fail := func() { a.emit("st_beats", map[string]any{"file": file, "error": true}) }
+	if !a.serveable(file) || MediaKind(file) != "audio" || !fileOK(file) {
+		fail()
+		return
+	}
+	a.beatMu.Lock() // one song at a time
+	defer a.beatMu.Unlock()
+	raw := filepath.Join(a.cache, "beat.raw")
+	defer os.Remove(raw)
+	if _, err := a.ffmpeg(context.Background(), []string{"-hide_banner", "-loglevel", "error", "-y", "-t", "900", "-i", file,
+		"-map", "0:a:0", "-ac", "1", "-ar", strconv.Itoa(BeatRate), "-f", "s16le", raw}, 0, nil); err != nil {
+		config.Logf("beats: %v", err)
+		fail()
+		return
+	}
+	b, err := os.ReadFile(raw)
+	if err != nil {
+		fail()
+		return
+	}
+	x := make([]float32, len(b)/2)
+	for i := range x {
+		x[i] = float32(int16(binary.LittleEndian.Uint16(b[i*2:]))) / 32768
+	}
+	a.emit("st_beats", map[string]any{"file": file, "info": FindBeats(x)})
+}
+
 // bumper makes the intro or outro whose pictures the page put in the job's
 // folder; st_bumper says how far it is and then the new file.
 func (a *app) bumper(job string, bp Bumper) {
@@ -405,6 +436,8 @@ func (a *app) bindMedia(b func(string, any)) {
 	// stReverse makes a backwards copy of a stretch of a video; it says how far
 	// it is, and the new file, with st_reverse
 	b("stReverse", func(id, file string, in, out float64) { go a.reverse(id, file, in, out) })
+	// stBeats finds the beat of a song on the timeline; st_beats brings it
+	b("stBeats", func(file string) { go a.beats(file) })
 	b("stBumper", func(job string, bp Bumper) { go a.bumper(job, bp) })
 	// stLutPick asks for a colour LUT file and keeps a copy; stLutLoad reads a kept one
 	b("stLutPick", func() map[string]any {

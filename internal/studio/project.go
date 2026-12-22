@@ -51,6 +51,8 @@ type Project struct {
 	// Fade brings the whole finished video (everything on it) in from black
 	// at the start and out to black at the end
 	Fade EdgeFade `json:"fade"`
+	// Thumb is the video's thumbnail as the page's maker left it
+	Thumb map[string]any `json:"thumb,omitempty"`
 }
 
 // EdgeFade is the whole video's fade at its start and end (seconds; 0 = none).
@@ -274,6 +276,9 @@ type AudioClip struct {
 	// moment of that piece's video where the sound starts.
 	Link   string  `json:"link,omitempty"`
 	LinkAt float64 `json:"link_at,omitempty"`
+	// Beat shows the song's beats and makes things stick to them: 1 = as found,
+	// 2 = twice as many, 0.5 = half (0 = off)
+	Beat float64 `json:"beat,omitempty"`
 }
 
 // MediaItem is a file brought into the project ("project media"), ready to
@@ -359,6 +364,9 @@ type Caption struct {
 	From float64 `json:"from"`
 	To   float64 `json:"to"`
 	Text string  `json:"text"`
+	// Words is when each word starts, counted from the line's start (nil = not
+	// known: the page spreads the words over the line)
+	Words []float64 `json:"w,omitempty"`
 }
 
 // Vertical is the 9:16 version (TikTok, Reels, Shorts).

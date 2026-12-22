@@ -586,3 +586,37 @@ kbd { font: 11px/1 Tektur, monospace; direction: ltr; padding: 3px 6px; border-r
 /* scroll bars in the studio's colours */
 :root { color-scheme: dark; }
 * { scrollbar-color: #5a1f29 transparent; }
+
+/* captions looks, beats, short clips, thumbnails */
+.cap-looks, .th-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; margin-bottom: 10px; }
+.cap-looks button, .th-looks button { padding: 0; border: 1px solid var(--border); border-radius: 9px; background: #262b33; color: var(--text); cursor: pointer; overflow: hidden; font: inherit; font-size: 11.5px; }
+.cap-looks canvas, .th-looks canvas { display: block; width: 100%; }
+.cap-looks span, .th-looks span { display: block; padding: 3px 4px; background: var(--surface); }
+.cap-looks button.on, .th-looks button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.cap-looks button:focus-visible, .th-looks button:focus-visible, .th-sug button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.blk .bt { position: absolute; bottom: 0; width: 1px; height: 7px; background: rgba(255, 255, 255, .55); pointer-events: none; }
+.blk .bt.s { height: 100%; background: #ffd21a; opacity: .75; }
+.btn.wide { width: 100%; margin-top: 4px; }
+.sh-list { display: grid; gap: 8px; margin-bottom: 10px; }
+.sh { border: 1px solid var(--border); border-radius: 11px; padding: 9px; background: var(--surface); display: grid; gap: 7px; }
+.sh.on { border-color: var(--line); background: var(--surface2); }
+.sh input[type="text"] { width: 100%; }
+.sh-sc { min-width: 30px; text-align: center; border-radius: 7px; padding: 1px 6px; background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
+.sh .tag { font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 20px; padding: 1px 8px; }
+.sh-nudge { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.sh-nudge i { font-style: normal; font-size: 11.5px; padding: 0 4px; color: var(--muted); }
+.sh-nudge button { border: 0; background: var(--surface3); color: var(--text); width: 26px; height: 26px; cursor: pointer; font: inherit; }
+.modal.huge { width: min(1240px, 97vw); max-height: 95vh; }
+.th-ed { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 18px; }
+.th-ed.v { grid-template-columns: minmax(0, 1fr) 460px; }
+.th-ed .bump-f { max-height: 72vh; }
+.th-view { min-width: 0; }
+.th-view > canvas { display: block; margin: 0 auto 8px; max-width: 100%; max-height: 58vh; border-radius: 10px; border: 1px solid var(--border); touch-action: none; cursor: grab; }
+.th-sug { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
+.th-sug button { flex: none; padding: 0; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; cursor: pointer; background: #000; }
+.th-sug canvas { display: block; width: 84px; }
+.th-ed .bump-cols { margin-bottom: 10px; align-items: center; }
+.th-t { max-height: 190px; overflow-y: auto; }
+.th-ed details { margin-top: 10px; }
+.th-ed summary { cursor: pointer; padding: 6px 0; color: var(--muted); }
+@media (max-width: 900px) { .th-ed, .th-ed.v { grid-template-columns: 1fr; } }

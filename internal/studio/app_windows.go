@@ -3,6 +3,7 @@
 package studio
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha1"
 	"embed"
@@ -48,6 +49,8 @@ var (
 	stickers2JS string
 	//go:embed web/bumpers.js
 	bumpersJS string
+	//go:embed web/part8.js
+	part8JS string
 	//go:embed web/stickers.js
 	stickersJS string
 	//go:embed web/logo.png
@@ -85,7 +88,8 @@ type app struct {
 	frameMu  sync.Mutex
 	fxMu     sync.Mutex
 	revMu    sync.Mutex // one reverse at a time
-	fxN      int        // "Hear before and after" pieces made so far
+	beatMu   sync.Mutex
+	fxN      int // "Hear before and after" pieces made so far
 	voiceMu  sync.Mutex
 	voiceF   *os.File // the voiceover being recorded (pieces from the page)
 	quit     atomic.Bool
@@ -285,7 +289,7 @@ func (a *app) page() []byte {
 	html := strings.Replace(pageHTML, "/*LOGO*/", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(logoPNG), 1)
 	css := strings.Replace(pageCSS, "/*FONT*/", "data:font/ttf;base64,"+base64.StdEncoding.EncodeToString(fontTTF), 1)
 	html = strings.Replace(html, "/*CSS*/", css, 1)
-	js := packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + bumpersJS + "\n" + pageJS
+	js := packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + bumpersJS + "\n" + part8JS + "\n" + pageJS
 	if i18n.English() {
 		html = strings.Replace(html, `<html lang="ar" dir="rtl">`, `<html lang="en" dir="ltr">`, 1)
 		dict := strings.ReplaceAll(string(i18n.DictJSON()), "</", `<\/`)
@@ -670,6 +674,7 @@ type ExportMedia struct {
 	Overlays map[string]FrameList `json:"overlays"`
 	Captions FrameList            `json:"captions"`
 	CapY     int                  `json:"cap_y"`
+	Name     string               `json:"name"` // what the file is called after the clip's name ("" = the preset's)
 	// videos over the video: their drawn shape and border
 	Pips map[string]struct {
 		Mask  string `json:"mask"`
@@ -770,7 +775,7 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 		}
 	}
 	base := strings.TrimSuffix(filepath.Base(a.info.File), filepath.Ext(a.info.File))
-	out := recorder.UniquePath(filepath.Join(folder, base+" - "+pr.suffix+".mp4"))
+	out := recorder.UniquePath(filepath.Join(folder, base+" - "+cmp.Or(fileName(m.Name), pr.suffix)+".mp4"))
 	o.Out = out + ".saving.mp4"
 	zoom := ZoomPath(a.trail, p.Zoom.Regions, p.Zoom.Level, p.Width, p.Height, p.Duration)
 	args, err := BuildExport(p, o, zoom)
@@ -939,6 +944,20 @@ func joinAll(dir string, files []string) []string {
 		out[i] = filepath.Join(dir, safeFile(f))
 	}
 	return out
+}
+
+// fileName keeps what Windows allows in a file's name.
+func fileName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 32 || strings.ContainsRune(`<>:"/\|?*`, r) {
+			return -1
+		}
+		return r
+	}, s)
+	if r := []rune(s); len(r) > 60 {
+		s = string(r[:60])
+	}
+	return strings.Trim(s, " .")
 }
 
 func safeFile(s string) string {
@@ -1127,12 +1146,16 @@ func (a *app) bind() {
 	})
 	b("stCoverSave", func(job, name string) map[string]any {
 		dir := a.jobDir(job)
-		src := filepath.Join(dir, "cover.png")
+		ext, what := ".png", i18n.T("غلاف")
+		if fileOK(filepath.Join(dir, "cover.jpg")) {
+			ext, what = ".jpg", i18n.T("صورة مصغرة")
+		}
+		src := filepath.Join(dir, "cover"+ext)
 		if dir == "" || !fileOK(src) {
 			return map[string]any{"ok": false}
 		}
 		base := strings.TrimSuffix(filepath.Base(a.info.File), filepath.Ext(a.info.File))
-		out := recorder.UniquePath(filepath.Join(a.outFolder(), base+" - "+i18n.T("غلاف")+".png"))
+		out := recorder.UniquePath(filepath.Join(a.outFolder(), base+" - "+what+ext))
 		err := copyFile(src, out)
 		a.endJob(job)
 		if err != nil {

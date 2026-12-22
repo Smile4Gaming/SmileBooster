@@ -189,7 +189,19 @@ func (p *Project) CaptionsToOutput(src []Caption) []Caption {
 		if n := len(out); n > 0 && a < out[n-1].To {
 			out[n-1].To = a
 		}
-		out = append(out, Caption{From: a, To: b, Text: c.Text})
+		d := Caption{From: a, To: b, Text: c.Text}
+		if len(c.Words) > 0 {
+			w := make([]float64, len(c.Words))
+			last := a
+			for i, t := range c.Words {
+				if o, ok := p.ToOutput(c.From + t); ok && o >= last && o <= b {
+					last = o
+				}
+				w[i] = last
+			}
+			d.Words = cleanWords(w, a, b)
+		}
+		out = append(out, d)
 	}
 	return out
 }

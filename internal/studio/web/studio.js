@@ -213,6 +213,7 @@ function cutOut(cuts) {
 
 /* undo / autosave */
 const saveSoon = debounce(() => {
+  if (S.exp && S.exp.temp) { saveSoon(); return; } // a short clip is being drawn: the project is put away for a moment
   call('stSave', S.P).then((ok) => { $('saveState').textContent = ok ? T('انحفظت التعديلات تلقائياً ✓', 'Changes saved automatically ✓') : T('ما قدرنا نحفظ التعديلات', "Couldn't save the changes"); }).catch(() => {});
 }, 700);
 function commit(fn, label) {
@@ -1239,24 +1240,8 @@ function wrapLine(ctx, text, maxW) {
   if (lines.length > 2) { lines[1] = lines.slice(1).join(' '); lines.length = 2; }
   return lines;
 }
-function renderCaption(text, OW, OH) {
-  const st = capStyle(), box = capBox(OW, OH), size = st.size * OH;
-  const c = document.createElement('canvas'); c.width = OW; c.height = box.h;
-  const ctx = c.getContext('2d');
-  ctx.font = `800 ${size}px "${st.font}", "Segoe UI", Tahoma, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-  ctx.direction = hasArabic(text) ? 'rtl' : 'ltr';
-  const lines = wrapLine(ctx, text, OW * 0.86);
-  const lh = size * 1.25, y0 = box.h / 2 - (lines.length - 1) * lh / 2;
-  if (st.box) {
-    const wmax = Math.max(...lines.map((l) => ctx.measureText(l).width));
-    ctx.fillStyle = st.box; roundRect(ctx, (OW - wmax) / 2 - size * 0.4, y0 - lh / 2 - size * 0.15, wmax + size * 0.8, lh * lines.length + size * 0.3, size * 0.25); ctx.fill();
-  }
-  lines.forEach((l, i) => {
-    const y = y0 + i * lh;
-    if (st.sw && st.stroke) { ctx.lineWidth = st.sw * size; ctx.strokeStyle = st.stroke; ctx.strokeText(l, OW / 2, y); }
-    ctx.fillStyle = st.color; ctx.fillText(l, OW / 2, y);
-  });
-  return c;
+function renderCaption(line, OW, OH, state) {
+  const st = capStyle(); return drawCaption(state || capStates(line, st)[0], st, OW, OH, capBox(OW, OH).h);
 }
 let capShown = null;
 function renderCaptionAt(t) {
@@ -1264,13 +1249,14 @@ function renderCaptionAt(t) {
   const layer = $('capLayer');
   const C = S.P.captions;
   const line = C && C.on ? (C.lines || []).find((l) => t >= l.from && t < l.to) : null;
-  const key = line ? line.text + JSON.stringify(capStyle()) + S.view.w : '';
+  const stt = line ? capStates(line, capStyle()).find((q) => t >= q.from - 1e-6 && t < q.to) : null;
+  const key = stt ? capKey(stt) + JSON.stringify(capStyle()) + S.view.w : '';
   if (key === capShown) return;
   capShown = key;
   layer.innerHTML = '';
-  if (!line) return;
+  if (!stt) return;
   const fs = frameSize(), k = S.view.w / fs.w;
-  const c = renderCaption(line.text, Math.round(fs.w * k), Math.round(fs.h * k));
+  const c = renderCaption(line, Math.round(fs.w * k), Math.round(fs.h * k), stt);
   const box = capBox(fs.w * k, fs.h * k);
   c.style.cssText = `position:absolute;left:0;top:${box.y}px;width:${c.width}px;height:${c.height}px`;
   layer.appendChild(c);
@@ -1373,7 +1359,7 @@ function renderTimeline() {
       if (!mine.length) html += `<span class="tl-empty">${T('اسحب صوت من «ملفات المشروع» لهني', 'Drag a sound here from “Project files”')}</span>`;
       for (const a of mine) {
         const sel = S.sel && S.sel.kind === 'au' && S.sel.id === a.id ? ' sel' : '';
-        html += `<div class="blk mus${a.kind === 'sfx' ? ' sfx' : ''}${sel}" data-au="${a.id}" style="left:${a.start * S.px}px;width:${a.len * S.px}px;top:${4 + L.lane[a.id] * 26}px;height:24px;bottom:auto"${a.link ? ` title="${T('مربوط بقطعة فيديو: يتحركون مع بعض', 'Linked to a video piece: they move together')}"` : ''}>${a.link ? '<svg class="lk"><use href="#i-link"/></svg>' : ''}${esc(a.name)}${fadeMarks(a.fade_in, a.fade_out, true)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
+        html += `<div class="blk mus${a.kind === 'sfx' ? ' sfx' : ''}${sel}" data-au="${a.id}" style="left:${a.start * S.px}px;width:${a.len * S.px}px;top:${4 + L.lane[a.id] * 26}px;height:24px;bottom:auto"${a.link ? ` title="${T('مربوط بقطعة فيديو: يتحركون مع بعض', 'Linked to a video piece: they move together')}"` : ''}>${a.link ? '<svg class="lk"><use href="#i-link"/></svg>' : ''}${esc(a.name)}${fadeMarks(a.fade_in, a.fade_out, true)}${a.beat ? beatMarks(a) : ''}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
       }
     }
     heads.push(hh);
@@ -1695,7 +1681,7 @@ function capDrag(i, edge, t0, before) {
   select('cap', null, i);
   const c = (S.P.captions.lines || [])[i];
   if (!c) return;
-  const [lo, hi] = capRoom(i), a0 = c.from, b0 = c.to, len = b0 - a0;
+  const [lo, hi] = capRoom(i), a0 = c.from, b0 = c.to, len = b0 - a0, w0 = c.w && [...c.w];
   const pts = snapPoints('').concat(...S.P.captions.lines.filter((_, k) => k !== i).map((l) => [l.from, l.to]));
   let changed = false;
   const mv = (e) => {
@@ -1714,7 +1700,8 @@ function capDrag(i, edge, t0, before) {
       }
       a = clamp(x, lo, Math.max(lo, hi - len)); b = Math.min(hi, a + len);
     }
-    c.from = Math.round(a * 100) / 100; c.to = Math.round(b * 100) / 100;
+    if (edge === 'l') capSetFrom(c, Math.round(a * 100) / 100, w0, a0); else c.from = Math.round(a * 100) / 100;
+    c.to = Math.round(b * 100) / 100;
     changed = true; renderTimeline(); requestDraw();
   };
   dragLoop(mv, () => { if (changed) finishDrag(before, true); else seekIfIdle(t0); });
@@ -1839,6 +1826,7 @@ function renderRail() {
   else if (S.rail === 'trans') renderTransRail(body);
   else if (S.rail === 'color') renderColorRail(body);
   else if (S.rail === 'bumper') renderBumperRail(body);
+  else if (S.rail === 'shorts') renderShorts(body);
   else renderTools(body);
 }
 // searching the sound effects (the list follows each letter; the box keeps the focus)
@@ -1880,7 +1868,7 @@ function needFont(f) {
     });
   }));
 }
-const textFontsReady = () => Promise.all(S.P.overlays.filter((o) => o.kind === 'text').map((o) => needFont((o.style || {}).font)));
+const textFontsReady = () => Promise.all([needFont(S.P.captions && S.P.captions.on ? capStyle().font : ''), S.P.overlays.filter((o) => o.kind === 'text').map((o) => needFont((o.style || {}).font))]);
 
 /* small live pictures of a text move or look: they play while the mouse is on them */
 const MV_LEN = 2.4;
@@ -2239,7 +2227,7 @@ function renderTools(body) {
     ${capOpt().fixes.length ? `<div class="fld" style="margin-top:8px"><label>${T('تصحيحات محفوظة', 'Saved fixes')}</label><div class="fix-chips">${capOpt().fixes.map(([f, w], i) => `<span class="fix-chip"><s>${esc(f)}</s>←<b>${esc(w) || T('(تنحذف)', '(removed)')}</b><button data-fixdel="${i}" title="${T('احذف التصحيح', 'Remove the fix')}">×</button></span>`).join('')}</div></div>` : ''}
     ${S.capJob.need ? whisperPanel(W) : `<button class="btn small" style="margin-top:8px" ${S.capJob.busy ? 'disabled' : ''} onclick="runCaptions()">${S.capJob.busy ? T('جاري الكتابة...', 'Writing...') : (S.P.captions.lines || []).length ? T('اكتبها من جديد', 'Write them again') : T('اكتب الكلام', 'Write the words')}</button>`}
     ${S.capJob.busy || S.capJob.msg ? `<div class="prog"><i style="width:${Math.round(S.capJob.pct * 100)}%"></i></div><div class="foot">${esc(S.capJob.msg)}</div>` : ''}
-    ${(S.P.captions.lines || []).length ? `<label class="chk"><input type="checkbox" id="capOn" ${S.P.captions.on ? 'checked' : ''}> ${T('اعرض الترجمة على الفيديو', 'Show captions on the video')}</label><button class="btn small ghost" onclick="select('cap', null, 0)">${T('عدّل الكلمات والشكل', 'Edit the words and look')}</button>` : ''}
+    ${(S.P.captions.lines || []).length ? `<label class="chk"><input type="checkbox" id="capOn" ${S.P.captions.on ? 'checked' : ''}> ${T('اعرض الترجمة على الفيديو', 'Show captions on the video')}</label><button class="btn small ghost" onclick="select('cap', null, 0)">${T('عدّل الكلمات والشكل', 'Edit the words and look')}</button>` : `<button class="btn small ghost" style="margin-top:8px" onclick="capAddLine()">${T('أو اكتبها بيدك: أضف سطر عند المؤشر', 'Or type it yourself: add a line at the playhead')}</button>`}
   </div>
   <div class="tool"><h5><svg><use href="#i-phone"/></svg>${T('نسخة طولية 9:16', 'Vertical 9:16')}</h5>
     <p>${T('للتيك توك والريلز والشورتس. اختار الشكل، وحدد مكان الكاميرا ووسط اللعب من المعاينة.', 'For TikTok, Reels and Shorts. Pick a layout and mark the camera and the middle of the game on the preview.')}</p>
@@ -2254,9 +2242,9 @@ function renderTools(body) {
     <div class="row wrap"><button class="btn small" onclick="addZoomHere()"><svg><use href="#i-plus"/></svg>${T('كبّر هني', 'Zoom here')}</button>${S.cursor ? `<button class="btn small" onclick="autoZoom()">${T('تلقائي (لما تستخدم الماوس)', 'Automatic (when you use the mouse)')}</button>` : ''}</div>
     ${S.P.zoom.regions.map((r, i) => `<div class="list-item" style="margin-top:6px"><span class="nm" translate="no" dir="ltr">${fmt(r.from)} → ${fmt(r.to)}</span><button class="ibtn" onclick="seekSrc(${r.from})" title="${T('روح له', 'Go there')}"><svg><use href="#i-play"/></svg></button><button class="ibtn" onclick="delZoom(${i})" title="${T('احذف', 'Delete')}"><svg><use href="#i-x"/></svg></button></div>`).join('')}
   </div>
-  <div class="tool"><h5><svg><use href="#i-photo"/></svg>${T('صورة غلاف', 'Cover picture')}</h5>
-    <p>${T('يحفظ اللقطة اللي واقف عليها كصورة واضحة، وتقدر تكتب عليها عنوان.', 'Saves the frame you are on as a sharp picture, with a title on it if you want.')}</p>
-    <button class="btn small" onclick="openCover()">${T('سوّ غلاف من هاللقطة', 'Make a cover from this frame')}</button>
+  <div class="tool"><h5><svg><use href="#i-photo"/></svg>${T('صورة مصغرة', 'Thumbnail')}</h5>
+    <p>${T('قوالب جاهزة ليوتيوب من لقطات الفيديو، تكتب عليها وتحط ملصقات وصور.', 'Ready templates for YouTube from the video’s frames, with your words, stickers and pictures.')}</p>
+    <button class="btn small" onclick="openThumb()">${T('افتح صانع الصور المصغرة', 'Open the thumbnail maker')}</button>
   </div>`;
   const q = (id) => body.querySelector('#' + id);
   q('silMin').oninput = (e) => { S.silence.min = +e.target.value; e.target.previousElementSibling.querySelector('b').textContent = S.silence.min + 's'; };
@@ -2323,7 +2311,7 @@ function applyCapFixes(lines) {
     try { re = new RegExp('(?<![\\p{L}\\p{N}])' + esc(f) + '(?![\\p{L}\\p{N}])', 'gu'); } catch (e) { continue; }
     for (const l of lines) {
       const t = l.text.replace(re, () => { n++; return w; });
-      if (t !== l.text) l.text = t.replace(/\s+/g, ' ').trim();
+      if (t !== l.text) capSetText(l, t.replace(/\s+/g, ' ').trim());
     }
   }
   return n;
@@ -2750,6 +2738,7 @@ function inspAu(a) {
   ${a.kind === 'music' ? `<div class="foot" style="margin-bottom:10px">${T('الموسيقى تنزل لحالها لما تتكلم (تقدر تغيّر النسبة من إعدادات المقطع).', 'Music goes down by itself when you talk (change how much in the clip settings).')}</div>` : ''}
   <div class="row wrap" style="margin-bottom:8px">${a.link ? `<button class="btn small on" id="auUnlink"><svg><use href="#i-link"/></svg>${T('مربوط بالفيديو · فك الربط', 'Linked to the video · Unlink')}</button>` : `<button class="btn small" id="auLink"><svg><use href="#i-link"/></svg>${T('اربطه بالفيديو اللي فوقه', 'Link it to the video above it')}</button>`}</div>
   <div class="foot" style="margin-bottom:10px">${T('المربوط يتحرك وينقص وينحذف مع قطعة الفيديو.', 'A linked sound moves, gets cut and is deleted with its video piece.')}</div>
+  ${a.len > 4 ? beatPanel(a) + '<div class="hr"></div>' : ''}
   <div class="row wrap"><button class="btn small" onclick="auFromHere()">${T('يبدأ من المؤشر', 'Start at the playhead')}</button><button class="btn small danger" onclick="deleteSel()"><svg><use href="#i-del"/></svg>${T('احذف', 'Delete')}</button></div>`;
 }
 function bindAu(box, a) {
@@ -2761,6 +2750,7 @@ function bindAu(box, a) {
   if (q('auTrack')) q('auTrack').onchange = () => commit(() => { a.track = +q('auTrack').value; });
   if (q('auLink')) q('auLink').onclick = () => linkSound(a);
   if (q('auUnlink')) q('auUnlink').onclick = () => unlink([a]);
+  bindBeat(box, a);
   q('auStart').onchange = () => commit(() => { a.start = Math.max(0, +q('auStart').value); linkAnchor(a); });
   q('auLen').onchange = () => commit(() => { a.len = Math.max(0.1, +q('auLen').value); });
 }
@@ -2781,6 +2771,10 @@ function bindTrack(box, k) {
 function inspCaptions() {
   const st = capStyle(), lines = S.P.captions.lines || [], cur = S.sel.idx || 0;
   return `<h3>${T('الترجمة', 'Captions')}</h3><div class="sub">${T('عدّل أي كلمة غلط، والشكل يتطبق على كل الأسطر.', 'Fix any wrong word; the look applies to every line.')}</div>
+  <div class="lbl">${T('أشكال جاهزة (وقف بالماوس تشوفها)', 'Ready looks (point to see them)')}</div>${capLookCards()}
+  <div class="grid2">${fld(T('الكلمة وقت ما تنقال', 'The word being said'), null, `<select id="cWord">${CAP_WORDS.map(([k, ar, en]) => `<option value="${k}"${(st.word || '') === k ? ' selected' : ''}>${T(ar, en)}</option>`).join('')}</select>`)}
+    ${fld(T('كم كلمة بالشاشة', 'Words on screen'), null, `<select id="cChunk">${[[0, 'السطر كامل', 'Whole line'], [1, '1', '1'], [2, '2', '2'], [3, '3', '3'], [4, '4', '4'], [5, '5', '5'], [6, '6', '6']].map(([k, ar, en]) => `<option value="${k}"${(st.chunk || 0) === k ? ' selected' : ''}>${T(ar, en)}</option>`).join('')}</select>`)}</div>
+  ${st.word && st.word !== 'dim' ? fld(T('لون الكلمة', 'Colour of the word'), null, `<input type="color" id="cHi" value="${toHex(st.hi || '#ffe11a')}">`) : ''}
   <div class="grid2">${fld(T('الخط', 'Font'), null, `<select id="cFont">${FONTS.map(([f, n]) => `<option value="${esc(f)}"${st.font === f ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`)}
     ${fld(T('اللون', 'Colour'), null, `<div class="row"><input type="color" id="cColor" value="${toHex(st.color)}"><input type="color" id="cStroke" value="${toHex(st.stroke || '#000000')}" title="${T('لون الحدود', 'Outline colour')}"></div>`)}</div>
   ${fld(T('حجم الخط', 'Text size'), null, `<input type="range" id="cSize" data-show="100" min="0.03" max="0.1" step="0.002" value="${st.size}">`)}
@@ -2791,11 +2785,15 @@ function inspCaptions() {
   <button class="btn small" id="cRepl" style="margin-top:6px">${T('بدّلها بكل الأسطر', 'Replace in every line')}</button>
   <div class="foot">${T('البرنامج يحفظ التصحيح، وبالمقاطع الجاية يبدّل هالكلمة بروحه.', 'The fix is saved, and in later clips this word is replaced automatically.')}</div>
   <div class="hr"></div>
+  <button class="btn small" id="cAdd" style="margin-bottom:8px"><svg><use href="#i-plus"/></svg>${T('أضف سطر عند المؤشر', 'Add a line at the playhead')}</button>
   <div style="max-height:46vh;overflow:auto">${lines.map((l, i) => `<div class="list-item" style="flex-direction:column;align-items:stretch${i === cur ? ';border-color:var(--accent)' : ''}"><div class="row"><button class="ibtn" data-cgo="${i}"><svg><use href="#i-play"/></svg></button><span class="cap-times" dir="ltr" translate="no"><input type="text" class="cap-t" data-ct="${i}" data-end="0" value="${fmt(l.from)}" title="${T('وقت البداية', 'Start time')}"> → <input type="text" class="cap-t" data-ct="${i}" data-end="1" value="${fmt(l.to)}" title="${T('وقت النهاية', 'End time')}"></span><span class="spacer"></span><button class="ibtn" data-cdel="${i}"><svg><use href="#i-x"/></svg></button></div><textarea data-cline="${i}" dir="auto" style="min-height:38px">${esc(l.text)}</textarea></div>`).join('')}</div>`;
 }
 function bindCaptions(box) {
   const q = (id) => box.querySelector('#' + id);
   const st = () => (S.P.captions.style = Object.assign({}, CAP_STYLE, S.P.captions.style || {}));
+  bindCapLooks(box); q('cAdd').onclick = () => capAddLine();
+  q('cWord').onchange = () => commit(() => { st().word = q('cWord').value; if (!st().hi) st().hi = '#ffe11a'; }); q('cChunk').onchange = () => commit(() => { st().chunk = +q('cChunk').value; });
+  if (q('cHi')) q('cHi').onchange = () => commit(() => { st().hi = q('cHi').value; });
   q('cFont').onchange = () => commit(() => { st().font = q('cFont').value; });
   q('cColor').onchange = () => commit(() => { st().color = q('cColor').value; });
   q('cStroke').onchange = () => commit(() => { st().stroke = q('cStroke').value; });
@@ -2809,18 +2807,18 @@ function bindCaptions(box) {
     const lines = S.P.captions.lines || [];
     const hits = lines.filter((l) => l.text.includes(f)).length;
     if (!hits) { toast(T('ما لقينا هالكلمة بالأسطر.', "That word isn't in the lines.")); return; }
-    commit(() => { lines.forEach((l) => { const c = l.text.split(f).length - 1; if (c) { n += c; l.text = l.text.split(f).join(w).replace(/\s+/g, ' ').trim(); } }); });
+    commit(() => { lines.forEach((l) => { const c = l.text.split(f).length - 1; if (c) { n += c; capSetText(l, l.text.split(f).join(w).replace(/\s+/g, ' ').trim()); } }); });
     addCapWord(w);
     addCapFix(f, w);
     toast(T(`تبدّلت ${n} مرة ✓ وانحفظ التصحيح للمقاطع الجاية.`, `Replaced ${n} times ✓ The fix is saved for later clips.`));
   };
-  box.querySelectorAll('[data-cline]').forEach((ta) => { ta.onchange = () => commit(() => { S.P.captions.lines[+ta.dataset.cline].text = ta.value; }); });
+  box.querySelectorAll('[data-cline]').forEach((ta) => { ta.onchange = () => commit(() => { capSetText(S.P.captions.lines[+ta.dataset.cline], ta.value); }); });
   box.querySelectorAll('[data-ct]').forEach((inp) => {
     inp.onchange = () => {
       const i = +inp.dataset.ct, l = S.P.captions.lines[i], end = inp.dataset.end === '1', t = parseTime(inp.value);
       if (!l || !isFinite(t)) { if (l) inp.value = fmt(end ? l.to : l.from); return; }
       const [lo, hi] = capRoom(i);
-      commit(() => { if (end) l.to = Math.round(clamp(t, l.from + 0.2, hi) * 100) / 100; else l.from = Math.round(clamp(t, lo, l.to - 0.2) * 100) / 100; });
+      commit(() => { if (end) l.to = Math.round(clamp(t, l.from + 0.2, hi) * 100) / 100; else capSetFrom(l, Math.round(clamp(t, lo, l.to - 0.2) * 100) / 100, l.w && [...l.w], l.from); });
     };
     inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); e.stopPropagation(); };
   });
@@ -2911,17 +2909,20 @@ async function drawForExport(job, W, H, progress) {
   }
   const C = S.P.captions;
   if (C && C.on && (C.lines || []).length) {
-    const box = capBox(W, H); media.cap_y = box.y;
+    const box = capBox(W, H), st = capStyle(); media.cap_y = box.y;
     const blankC = document.createElement('canvas'); blankC.width = W; blankC.height = box.h;
     tasks.push(() => upload(job, 'cap_blank.png', blankC));
     let t = 0;
     const lines = [...C.lines].sort((a, b) => a.from - b.from);
     lines.forEach((l, i) => {
       if (l.from > t + 0.01) { media.captions.files.push('cap_blank.png'); media.captions.durs.push(l.from - t); }
-      const c = renderCaption(l.text, W, H), name = `cap_${i}.png`;
-      tasks.push(() => upload(job, name, c));
-      media.captions.files.push(name); media.captions.durs.push(Math.max(0.05, l.to - Math.max(l.from, t)));
-      t = l.to;
+      const had = {}; // a line has a picture for each word that lights up
+      capStates(l, st).forEach((q) => {
+        const a = Math.max(q.from, t); if (q.to - a < 0.002) return;
+        const key = capKey(q);
+        if (!had[key]) { const name = had[key] = `cap_${i}_${Object.keys(had).length}.png`; tasks.push(() => upload(job, name, renderCaption(l, W, H, q))); }
+        media.captions.files.push(had[key]); media.captions.durs.push(q.to - a); t = q.to;
+      });
     });
     media.captions.files.push('cap_blank.png'); media.captions.durs.push(Math.max(0.05, outDur() - t));
   }
@@ -2981,18 +2982,22 @@ const copiesAr = (n) => (n === 1 ? 'نسخة وحدة' : n === 2 ? 'نسختين
 function expStep() {
   if (S.exp.total < 2) return '';
   const p = PRESETS.find(([id]) => id === S.exp.preset) || [], short = (x) => (x || '').replace(/\s*\(.*\)\s*$/, '');
+  if (S.exp.shorts) return T(`المقطع ${S.exp.total - S.exp.queue.length} من ${S.exp.total} · `, `Clip ${S.exp.total - S.exp.queue.length} of ${S.exp.total} · `);
   return T(`النسخة ${S.exp.total - S.exp.queue.length} من ${S.exp.total}: ${short(p[1])} · `, `Version ${S.exp.total - S.exp.queue.length} of ${S.exp.total}: ${short(p[2])} · `);
 }
 async function runExport(preset) {
+  const short = preset && preset.short, P0 = S.P; if (short) preset = 'social'; else S.exp.shorts = false;
   S.exp.preset = preset;
   S.exp.running = true; S.exp.pct = 0; S.exp.msg = expStep() + T('نجهّز النصوص والملصقات...', 'Preparing text and stickers...');
   showExportProgress();
   try {
+    if (short) { S.exp.temp = true; S.P = shortProject(short); }
     const plan = await call('stExportPlan', S.exp.preset, !!S.P.vertical.on);
     if (!plan || !plan.ok) throw new Error('plan');
     S.exp.job = plan.job;
     const media = S.exp.preset === 'copy' ? { overlays: {}, captions: { files: [], durs: [] }, cap_y: 0 }
       : await drawForExport(plan.job, plan.w, plan.h, (f) => { S.exp.msg = expStep() + T(`نجهّز النصوص والملصقات... ${Math.round(f * 100)}%`, `Preparing text and stickers... ${Math.round(f * 100)}%`); showExportProgress(); });
+    if (short) media.name = (short.title || '').trim() || T('مقطع قصير', 'Short clip');
     S.exp.msg = expStep() + T('يحفظ على كرت الشاشة...', 'Saving on the graphics card...');
     showExportProgress();
     await call('stExportRun', plan.job, Object.assign({}, S.P, { loud: expLoud() }), S.exp.preset, media);
@@ -3001,7 +3006,7 @@ async function runExport(preset) {
     if (S.exp.job) call('stJobEnd', S.exp.job).catch(() => {});
     closeModal(false);
     toast(T('ما قدرنا نبدأ الحفظ: ', "Couldn't start saving: ") + e.message, 'err');
-  }
+  } finally { if (short) { S.P = P0; S.exp.temp = false; if (S.exp.preset0) S.exp.preset = S.exp.preset0; capShown = null; renderAll(); } }
 }
 function savedList(clips) {
   return clips.map((c) => `<div class="saved-row"><b translate="no" dir="auto">${esc((c.file || '').split(/[\\/]/).pop())}</b><span class="row"><button class="btn small" onclick="call('stOpen', ${esc(JSON.stringify(c.file || ''))})"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn small" onclick="call('stReveal', ${esc(JSON.stringify(c.file || ''))})"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button></span></div>`).join('');
@@ -3037,55 +3042,6 @@ function onExport(d) {
       <div class="row" style="margin-top:14px"><button class="btn" onclick="call('stOpen', ${esc(JSON.stringify(c.file || ''))})"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn" onclick="call('stReveal', ${esc(JSON.stringify(c.file || ''))})"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button></div>`,
     T('تمام', 'OK'), { noCancel: true });
   }
-}
-
-/* ------------------------------------------------------------ cover picture */
-S.cover = { title: '', tpl: 'title', pos: 'bottom' };
-async function openCover() {
-  if (S.playing) pause();
-  const src = locate(S.t).src, vert = !!S.P.vertical.on;
-  const W = vert ? 1080 : 1280, H = vert ? 1920 : 720;
-  const html = `<div class="cover-wrap"><canvas id="cvCover" width="${W}" height="${H}"></canvas><div>
-    ${fld(T('العنوان', 'Title'), null, `<textarea id="cvTitle" dir="auto" placeholder="${T('اكتب عنوان (اختياري)', 'Type a title (optional)')}">${esc(S.cover.title)}</textarea>`)}
-    ${fld(T('الشكل', 'Look'), null, `<select id="cvTpl">${TEMPLATES.map((t) => `<option value="${t.id}"${S.cover.tpl === t.id ? ' selected' : ''}>${T(t.ar, t.en)}</option>`).join('')}</select>`)}
-    ${fld(T('المكان', 'Place'), null, `<div class="seg" id="cvPos"><button data-v="top">${T('فوق', 'Top')}</button><button data-v="middle">${T('بالنص', 'Middle')}</button><button data-v="bottom">${T('تحت', 'Bottom')}</button></div>`)}
-    <div class="foot">${T('الصورة تنحفظ بنفس مجلد المقاطع.', 'The picture is saved in your clips folder.')}</div></div></div>`;
-  const p = modal(T('صورة غلاف', 'Cover picture'), html, T('احفظ الصورة', 'Save the picture'), { wide: true });
-  const img = new Image(); img.crossOrigin = 'anonymous';
-  const redraw = () => {
-    const cv = $('cvCover'); if (!cv) return;
-    const ctx = cv.getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-    if (img.complete && img.naturalWidth) {
-      if (vert) { const sc = H / img.naturalHeight, w = img.naturalWidth * sc; ctx.drawImage(img, (W - w) / 2, 0, w, H); }
-      else ctx.drawImage(img, 0, 0, W, H);
-    }
-    const tx = $('cvTitle').value.trim();
-    S.cover.title = tx;
-    document.querySelectorAll('#cvPos button').forEach((b) => b.classList.toggle('on', b.dataset.v === S.cover.pos));
-    if (!tx) return;
-    const g = ctx.createLinearGradient(0, S.cover.pos === 'top' ? 0 : H, 0, H / 2);
-    g.addColorStop(0, 'rgba(0,0,0,0.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    if (S.cover.pos !== 'middle') { ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
-    const t = TEMPLATES.find((x) => x.id === S.cover.tpl) || TEMPLATES[0];
-    const c = renderOverlay({ kind: 'text', text: tx, style: { ...t.style, size: t.style.size * 1.5 } }, W, H);
-    const k = Math.min(1, W * 0.92 / c.width);
-    const y = S.cover.pos === 'top' ? H * 0.08 : S.cover.pos === 'middle' ? (H - c.height * k) / 2 : H * 0.92 - c.height * k;
-    ctx.drawImage(c, (W - c.width * k) / 2, y, c.width * k, c.height * k);
-  };
-  img.onload = redraw;
-  img.src = base() + 'frame?t=' + src.toFixed(3);
-  $('cvTitle').oninput = redraw;
-  $('cvTpl').onchange = (e) => { S.cover.tpl = e.target.value; redraw(); };
-  $('cvPos').onclick = (e) => { const b = e.target.closest('button'); if (b) { S.cover.pos = b.dataset.v; redraw(); } };
-  redraw();
-  const cv = $('cvCover');
-  if (!await p) return;
-  try {
-    const plan = await call('stExportPlan', 'copy', false);
-    await upload(plan.job, 'cover.png', cv);
-    const r = await call('stCoverSave', plan.job, S.cover.title);
-    if (r && r.ok) toast(T('انحفظت صورة الغلاف ✓', 'Cover picture saved ✓')); else throw new Error('save');
-  } catch (e) { toast(T('ما قدرنا نحفظ الصورة.', "Couldn't save the picture."), 'err'); }
 }
 
 /* ------------------------------------------------------------ quick trim */
@@ -3210,7 +3166,7 @@ function toggleRipple() { S.ripple = !S.ripple; keep('st-ripple', S.ripple); tog
 function snapPoints(skip) {
   const pts = [S.t, 0, outDur(), ...starts(), ...(S.P.markers || [])];
   for (const o of S.P.overlays) if (o.id !== skip) pts.push(o.start, o.end);
-  for (const a of S.P.audio) if (a.id !== skip) pts.push(a.start, a.start + a.len);
+  for (const a of S.P.audio) if (a.id !== skip) { pts.push(a.start, a.start + a.len); if (a.beat) for (const b of beatsOf(a)) pts.push(b.t); }
   return pts;
 }
 function snapTo(t, pts) {
@@ -3228,6 +3184,10 @@ function rippleOut(a, b) {
     if (x.link && S.P.segments.some((g) => g.id === x.link)) continue; // it follows its piece
     if (x.start >= b) x.start -= d;
     else if (x.start > a) { const cut = Math.min(x.len - 0.1, b - x.start); x.in = (x.in || 0) + cut; x.len -= cut; x.start = a; }
+  }
+  if (S.P.captions && S.P.captions.lines) for (const l of S.P.captions.lines) {
+    if (l.from >= b) { l.from -= d; l.to -= d; } else if (l.from >= a && l.to <= b) l.to = l.from; // cut out whole: dropped after
+    else if (l.from > a) { capSetFrom(l, b, l.w, l.from); l.from = a; l.to -= d; } else if (l.to > b) l.to -= d; else if (l.to > a) l.to = a;
   }
   S.P.markers = (S.P.markers || []).filter((m) => m <= a || m >= b).map((m) => (m >= b ? m - d : m));
 }
@@ -3336,6 +3296,7 @@ window.stEvent = (name, d) => {
     case 'st_mlook': onMediaLook(d); break;
     case 'st_reverse': onReverse(d); break;
     case 'st_bumper': onBumper(d); break;
+    case 'st_beats': onBeats(d); break;
     case 'st_mproxy':
       if (d.url) { S.urls['vp:' + d.file] = d.url; stageMsg(''); seek(S.t); }
       else if (d.error) { stageMsg(''); toast(T('ما قدرنا نجهّز معاينة هالفيديو. الحفظ بيشتغل عادي.', "Couldn't make a preview of this video. Saving still works."), 'err'); }
@@ -3364,7 +3325,9 @@ window.stEvent = (name, d) => {
       if (S.rail === 'tools') renderRail();
       break;
     case 'st_captions':
-      if (d.need) { S.capJob = { busy: false, need: true, msg: '', pct: 0 }; S.whisper = d.state; setRail('tools'); return; }
+      if ((d.done || d.error || d.cancelled) && shortsCaps(d)) { if (S.rail === 'tools') renderRail(); break; }
+      if (d.done) { S8.capSrc = (d.source || []).filter((l) => l.text); applyCapFixes(S8.capSrc); S8.capNone = false; }
+      if (d.need) { S8.shWait = false; S.capJob = { busy: false, need: true, msg: '', pct: 0 }; S.whisper = d.state; setRail('tools'); return; }
       if (d.done) {
         S.capJob = { busy: false, msg: '', pct: 0 };
         if (d.gulf) S.whisper.gulf = true;
@@ -4952,6 +4915,7 @@ const MENUS = () => ({
     mi('silence', T('حذف الفراغات', 'Remove dead time'), '', 'silence'),
     mi('captions', T('ترجمة تلقائية للكلام', 'Automatic captions'), '', 'cc'),
     mi('vertical', T('نسخة طولية 9:16', 'Vertical 9:16'), '', 'phone'),
+    mi('shorts', T('مقاطع قصيرة تلقائية', 'Automatic short clips'), '', 'phone'),
     mi('zoom', T('تكبير يتبع الماوس', 'Zoom that follows the mouse'), '', 'mouse'),
   ],
   help: [
@@ -5012,7 +4976,7 @@ bindSplit('splitInsp', 'insp');
 function toggleMixer() { S.mixerOff = !S.mixerOff; $('mixer').hidden = S.mixerOff; renderTimeline(); if (!S.mixerOff) mixFit(); }
 const ACTS = {
   open: () => projOpen(''), save: () => projSave(false), saveas: () => projSave(true), versions: () => projVersions(),
-  media: () => binAdd(), export: () => openExport(), cover: () => openCover(),
+  media: () => binAdd(), export: () => openExport(), cover: () => openThumb(), shorts: () => setRail('shorts'),
   undo: () => undo(), redo: () => redo(), history: () => toggleHistory(true), cut: () => cutSel(), detach: () => detachAudio(S.sel && S.sel.kind === 'seg' ? selItem() : null), link: () => linkSel(), unlink: () => unlink(selLinked()), reverse: () => reverseSeg(S.sel && S.sel.kind === 'seg' ? selItem() : null), freeze: () => freezeHere(), color: () => setRail('color'), copy: () => { if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); }, paste: () => pasteAt(S.t),
   dup: () => duplicateSel(), del: () => deleteSel(), split: () => splitHere(), in: () => markAt('in'), out: () => markAt('out'),
   cutrange: () => cutRange(), clearrange: () => clearRange(), marker: () => toggleMarker(), reset: () => resetProject(), magnet: () => toggleMagnet(), ripple: () => toggleRipple(), voice: () => recOpen(),
@@ -5137,6 +5101,8 @@ function studioHelp() {
     <li>${T('<b>ملفات المشروع</b>: أضف صورك وأصواتك (Ctrl+I أو اسحبها من جهازك)، بعدين اسحبها للخط الزمني.', '<b>Project files</b>: add your pictures and sounds (Ctrl+I or drag them from your PC), then drag them to the timeline.')}</li>
     <li>${T('<b>الزر اليمين على الخط الزمني</b> يضيف تراك صوت (Ctrl+Q)، ويلصق ويقص ويحط علامة بنفس المكان.', '<b>Right-click on the timeline</b> to add an audio track (Ctrl+Q), and to paste, split or add a marker right there.')}</li>
     <li>${T('<b>المكسر</b> تحت على الجنب: اسحب الشريط أو اكتب الرقم اللي فوقه عشان تغيّر الصوت.', '<b>The mixer</b> at the bottom side: drag a fader or type the number above it to change the volume.')}</li>
+    <li>${T('<b>شورتس</b>: البرنامج يسمع المقطع ويطلع أحمى اللحظات، وتحفظها كلها مقاطع قصيرة مرة وحدة.', '<b>Shorts</b>: the program listens to the clip, finds the best moments, and saves them all as short clips at once.')}</li>
+    <li>${T('<b>القص على الدقة</b>: اختار الموسيقى بالخط الزمني واضغط «طلّع دقات الموسيقى».', '<b>Cutting to the beat</b>: select the music on the timeline and press “Find the beat”.')}</li>
     <li>${T('<b>مقدمة وخاتمة</b>: قوالب جاهزة باسم قناتك وشعارك وألوانك وحساباتك. اختار قالب وعدّله، وينحط بأول الفيديو أو آخره.', '<b>Intro & outro</b>: ready templates with your channel name, logo, colours and accounts. Pick one, change it, and it goes at the start or the end.')}</li>
     <li>${T('<b>فلاتر الصوت</b>: زر «فلاتر» تحت كل قناة بالمكسر. فيها قوالب جاهزة مثل «صوت مايك واضح»، وزر «اسمع قبل وبعد».', '<b>Sound filters</b>: the “FX” button under each mixer channel. Ready-made sets like “Clear mic”, and a “Hear before and after” button.')}</li>
   </ol>`, T('تمام', 'OK'), { noCancel: true, wide: true });
