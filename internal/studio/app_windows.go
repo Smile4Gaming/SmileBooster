@@ -353,9 +353,13 @@ func fileOK(p string) bool { st, err := os.Stat(p); return err == nil && st.Size
 
 // wave is a track's loudness 50 times a second (0..255), as base64.
 func (a *app) wave(stream int) string {
-	raw := filepath.Join(a.cache, fmt.Sprintf("w%d.raw", stream))
+	return a.waveOf(a.info.File, stream, filepath.Join(a.cache, fmt.Sprintf("w%d.raw", stream)))
+}
+
+// waveOf is the same for any video's sound (raw keeps the decoded sound).
+func (a *app) waveOf(file string, stream int, raw string) string {
 	if !fileOK(raw) {
-		if _, err := a.ffmpeg(context.Background(), []string{"-hide_banner", "-loglevel", "error", "-y", "-i", a.info.File,
+		if _, err := a.ffmpeg(context.Background(), []string{"-hide_banner", "-loglevel", "error", "-y", "-i", file,
 			"-map", fmt.Sprintf("0:a:%d", stream), "-ac", "1", "-ar", "2000", "-f", "s16le", raw}, 0, nil); err != nil {
 			return ""
 		}

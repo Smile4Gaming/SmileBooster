@@ -8,6 +8,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"os"
@@ -75,6 +76,73 @@ func (a *app) mediaProxy(file string) {
 	done()
 }
 
+// mediaLook is for another video what prepare is for the opened clip: a
+// picture for the project files, a strip for the timeline and its waves.
+// Everything is made once and kept.
+func (a *app) mediaLook(file string, streams int) {
+	h := sha1.Sum([]byte(strings.ToLower(file)))
+	key := hex.EncodeToString(h[:6])
+	ctx := context.Background()
+	n, _ := a.mediaLen(file)
+	thumb := filepath.Join(a.cache, "vthumb-"+key+".jpg")
+	if !fileOK(thumb) {
+		_, _ = a.ffmpeg(ctx, []string{"-hide_banner", "-loglevel", "error", "-y", "-ss", f3(math.Min(n*0.1, 3)), "-i", file, "-map", "0:v:0",
+			"-vf", "scale=320:180:force_original_aspect_ratio=increase,crop=320:180", "-frames:v", "1", "-q:v", "4", thumb}, 0, nil)
+	}
+	if fileOK(thumb) {
+		a.emit("st_mlook", map[string]any{"file": file, "thumb": a.srv.Add("vt-"+key, thumb)})
+	}
+	count := int(math.Min(120, math.Max(12, n/2)))
+	strip := filepath.Join(a.cache, fmt.Sprintf("vstrip-%s-%d.jpg", key, count))
+	if !fileOK(strip) && n > 0 {
+		_, _ = a.ffmpeg(ctx, []string{"-hide_banner", "-loglevel", "error", "-y", "-hwaccel", "auto", "-i", file, "-map", "0:v:0",
+			"-vf", fmt.Sprintf("fps=%s,scale=160:90:force_original_aspect_ratio=increase,crop=160:90,tile=%dx1", f3(float64(count)/math.Max(n, 1)), count),
+			"-frames:v", "1", "-q:v", "5", strip}, 0, nil)
+	}
+	if fileOK(strip) {
+		a.emit("st_mlook", map[string]any{"file": file, "strip": a.srv.Add(fmt.Sprintf("vs-%s-%d", key, count), strip), "count": count, "len": n})
+	}
+	for k := 0; k < streams && k < 8; k++ {
+		if w := a.waveOf(file, k, filepath.Join(a.cache, fmt.Sprintf("vw-%s-%d.raw", key, k))); w != "" {
+			a.emit("st_mlook", map[string]any{"file": file, "stream": k, "wave": w})
+		}
+	}
+}
+
+// detachAudio makes a sound file of one piece: from in to out of a video's
+// sound track, played at the piece's speed. It goes in the studio's folder.
+func (a *app) detachAudio(file string, stream int, in, out, speed float64) map[string]any {
+	if file == "" {
+		file = a.info.File
+	}
+	if speed <= 0 {
+		speed = 1
+	}
+	if !fileOK(file) || stream < 0 || out-in < 0.05 {
+		return map[string]any{"ok": false}
+	}
+	h := sha1.Sum([]byte(fmt.Sprintf("%s|%d|%.3f|%.3f|%.3f", strings.ToLower(file), stream, in, out, speed)))
+	dst := filepath.Join(a.assetsDir(), "detached-"+hex.EncodeToString(h[:6])+".m4a")
+	if !fileOK(dst) {
+		_ = os.MkdirAll(a.assetsDir(), 0o755)
+		tmp := strings.TrimSuffix(dst, ".m4a") + ".part.m4a"
+		args := []string{"-hide_banner", "-loglevel", "error", "-y", "-ss", f3(in), "-t", f3(out - in), "-i", file,
+			"-map", fmt.Sprintf("0:a:%d", stream), "-vn"}
+		if t := atempo(speed); t != "" {
+			args = append(args, "-af", t)
+		}
+		args = append(args, "-ac", "2", "-ar", "48000", "-c:a", "aac", "-b:a", "192k", tmp)
+		if _, err := a.ffmpeg(context.Background(), args, 0, nil); err != nil {
+			_ = os.Remove(tmp)
+			return map[string]any{"ok": false, "error": err.Error()}
+		}
+		if err := os.Rename(tmp, dst); err != nil {
+			return map[string]any{"ok": false, "error": err.Error()}
+		}
+	}
+	return map[string]any{"ok": true, "file": dst, "url": a.urlFor(dst), "len": math.Round((out-in)/speed*1000) / 1000}
+}
+
 // mediaLen is a video's length (for the progress bar).
 func (a *app) mediaLen(file string) (float64, bool) {
 	log, _ := recorder.RunFFmpeg(context.Background(), []string{"-hide_banner", "-i", file}, nil)
@@ -139,6 +207,18 @@ func (a *app) bindMedia(b func(string, any)) {
 		if MediaKind(file) == "video" {
 			go a.mediaProxy(file)
 		}
+	})
+	// stMediaLook makes what the timeline and the files show for another
+	// video: a picture of it, a strip of pictures and the wave of each sound
+	b("stMediaLook", func(file string, streams int) {
+		if MediaKind(file) == "video" && fileOK(file) {
+			go a.mediaLook(file, streams)
+		}
+	})
+	// stDetachAudio takes the sound of a piece out as its own file (file ""
+	// is the opened clip; stream is its sound track), at the piece's speed
+	b("stDetachAudio", func(file string, stream int, in, out, speed float64) map[string]any {
+		return a.detachAudio(file, stream, in, out, speed)
 	})
 	b("stMediaAdd", func() []map[string]any {
 		files, ok := winsys.PickOpenFiles(i18n.T("أضف ملفات للمشروع"), i18n.T("فيديوهات وصور وأصوات"),

@@ -223,6 +223,9 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .blk .mname svg { width: 14px; height: 14px; flex: none; }
 .bin-thumb.vd { display: grid; place-items: center; background: #1c1430; color: #cdb8ff; }
 .bin-thumb.vd svg { width: 26px; height: 26px; }
+.bin-thumb.vd.pic { background-size: cover; background-position: center; place-items: end start; padding: 5px; }
+.bin-thumb.vd.pic svg { width: 16px; height: 16px; filter: drop-shadow(0 1px 2px #000); }
+.blk.seg.media .mname { text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .blk.gapb { background: repeating-linear-gradient(135deg, #0b0b0d 0 6px, #141418 6px 12px); border: 1px dashed #3a3a44; color: #8a8a96; font-size: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .blk.gapb.sel { border-color: var(--accent); color: #fff; }
 .blk.seg .lbl { position: absolute; left: 6px; top: 3px; font-size: 11px; background: rgba(0, 0, 0, .65); padding: 0 5px; border-radius: 4px; }

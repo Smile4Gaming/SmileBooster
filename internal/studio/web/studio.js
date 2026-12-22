@@ -1196,10 +1196,20 @@ function renderTimeline() {
       const t = S.P.tracks[r.k];
       hh = `<div class="tl-head" data-track="${r.k}"><button class="ibtn${t.mute ? ' off' : ''}" data-mute="${r.k}" title="${t.mute ? T('شغّل الصوت', 'Unmute') : T('اكتم', 'Mute')}"><svg><use href="#i-${t.mute ? 'mute' : 'vol'}"/></svg></button><span class="nm" title="${esc(t.title)}">${esc(t.title)}</span><span class="dim" translate="no">${t.volume}%</span></div>`;
       segs.forEach((s, i) => {
-        const silent = s.src && mediaStreamOf(mediaOf(s.src), r.k) < 0; // another video with no sound for this track
-        const muted = t.mute || (s.mute || []).includes(r.k) || silent;
-        const body = s.src ? '' : `<canvas data-wave="${r.k}" data-in="${s.in}" data-out="${s.out}"></canvas>`;
-        html += `<div class="blk aud${muted ? ' muted' : ''}${s.src ? ' media' : ''}" data-aseg="${s.id}" data-k="${r.k}" style="left:${st[i] * S.px}px;width:${segDur(s) * S.px}px">${body}${fadeMarks(s.fade_in, s.fade_out, false)}</div>`;
+        const m = s.src ? mediaOf(s.src) : null, ms = m ? mediaStreamOf(m, r.k) : -1;
+        const silent = s.src && ms < 0; // another video with no sound for this track
+        const pm = (s.mute || []).includes(r.k), muted = t.mute || pm || silent;
+        // why a row is silent, when the mouse is on it
+        let why = '';
+        if (silent) {
+          const home = S.P.tracks.findIndex((x, k) => mediaStreamOf(m, k) >= 0);
+          why = !(m && m.audio) ? T('الفيديو هذا ما فيه صوت.', 'This video has no sound.')
+            : T(`الفيديو هذا صوته واحد، وتلقاه بصف «${home >= 0 ? S.P.tracks[home].title : ''}».`, `This video has one sound; it is on the "${home >= 0 ? S.P.tracks[home].title : ''}" row.`);
+        } else if (pm) why = T('صوت هالقطعة مكتوم بهالصف، أو انفصل وصار بتراك صوت لحاله.', 'This piece is muted on this row, or its sound was detached to its own sound track.');
+        else if (t.mute) why = T('الصف هذا مكتوم كله.', 'This whole row is muted.');
+        const body = !s.src ? `<canvas data-wave="${r.k}" data-in="${s.in}" data-out="${s.out}"></canvas>`
+          : !silent ? `<canvas data-mwave="${esc(s.src.toLowerCase())}" data-stream="${ms}" data-k="${r.k}" data-in="${s.in}" data-out="${s.out}"></canvas>` : '';
+        html += `<div class="blk aud${muted ? ' muted' : ''}${s.src ? ' media' : ''}" data-aseg="${s.id}" data-k="${r.k}" style="left:${st[i] * S.px}px;width:${segDur(s) * S.px}px"${why ? ` title="${esc(why)}"` : ''}>${body}${fadeMarks(s.fade_in, s.fade_out, false)}</div>`;
       });
     } else if (r.kind === 'ov') {
       const L = lanes(S.P.overlays, (o) => o.start, (o) => o.end);
@@ -1237,8 +1247,32 @@ function renderTimeline() {
   updateTime();
   $('undoBtn').disabled = !S.undo.length; $('redoBtn').disabled = !S.redo.length;
 }
+// what is made once for another video: its picture, strip of pictures and waves
+function mlookOf(file) { return (S.mlook || {})[(file || '').toLowerCase()] || null; }
+function askMediaLook(m) {
+  if (!m || m.kind !== 'video' || !m.file) return;
+  S.mlook = S.mlook || {};
+  const k = m.file.toLowerCase();
+  if (S.mlook[k]) return;
+  S.mlook[k] = { waves: {} };
+  call('stMediaLook', m.file, m.audio || 0).catch(() => {});
+}
+function onMediaLook(d) {
+  const L = S.mlook && S.mlook[(d.file || '').toLowerCase()]; if (!L) return;
+  if (d.thumb) { L.thumb = d.thumb; if (S.rail === 'media') renderRail(); }
+  if (d.strip) { L.strip = d.strip; L.count = d.count; L.len = d.len; renderTimeline(); }
+  if (d.wave) {
+    const bin = atob(d.wave); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    L.waves[d.stream] = a; drawWaves();
+  }
+}
 function stripBg(s, w) {
-  if (s.src) return '';
+  if (s.src) askMediaLook(mediaOf(s.src));
+  if (s.src) { // another video: its own strip
+    const L = mlookOf(s.src); if (!L || !L.strip || !L.count || !L.len) return '';
+    const per = L.len / L.count, tileW = 85, full = L.count * tileW, first = Math.floor(s.in / per);
+    return `background-image:url('${L.strip}');background-size:${full}px 100%;background-position:-${first * tileW}px 0;`;
+  }
   if (!S.media.strip) return '';
   // the strip has one picture per (duration / count) seconds of the source
   const n = S.media.stripCount, per = S.clip.duration / n, tileW = 85;
@@ -1284,8 +1318,9 @@ function drawRuler(W) {
   }
 }
 function drawWaves() {
-  document.querySelectorAll('canvas[data-wave]').forEach((cv) => {
-    const k = +cv.dataset.wave, w = S.waves[k], box = cv.parentElement.getBoundingClientRect();
+  document.querySelectorAll('canvas[data-wave], canvas[data-mwave]').forEach((cv) => {
+    const mw = cv.dataset.mwave != null, k = mw ? +cv.dataset.k : +cv.dataset.wave, box = cv.parentElement.getBoundingClientRect();
+    const w = mw ? ((S.mlook || {})[cv.dataset.mwave] || { waves: {} }).waves[+cv.dataset.stream] : S.waves[k];
     const dpr = window.devicePixelRatio || 1;
     cv.width = Math.max(1, Math.round(box.width * dpr)); cv.height = Math.max(1, Math.round(box.height * dpr));
     if (!w) return;
@@ -2098,6 +2133,8 @@ function inspSeg(g) {
   <div class="hr"></div>
   <div class="lbl" style="color:var(--muted);font-size:12.5px;margin-bottom:4px">${T('اكتم بهالقطعة', 'Mute in this piece')}</div>
   ${S.P.tracks.map((t, k) => `<label class="chk"><input type="checkbox" data-smute="${k}" ${(g.mute || []).includes(k) ? 'checked' : ''}> ${esc(t.title)}</label>`).join('')}
+  <button class="btn small" id="segDetach" style="margin-top:8px">${T('افصل الصوت عن الفيديو', 'Detach the sound')}</button>
+  <div class="foot">${T('صوت القطعة ينحط بتراك صوت لحاله بنفس المكان، وتقدر تحركه أو تقصه أو تحذفه بروحه.', 'The piece’s sound goes to its own sound track at the same place, to move, trim or delete on its own.')}</div>
   <div class="hr"></div>
   <div class="row wrap"><button class="btn small" onclick="splitHere()"><svg><use href="#i-cut"/></svg>${T('قص عند المؤشر', 'Split at the playhead')}</button><button class="btn small danger" onclick="deleteSel()"><svg><use href="#i-del"/></svg>${T('احذف القطعة', 'Delete the piece')}</button></div>`;
 }
@@ -2270,6 +2307,7 @@ function bindSeg(box, g) {
   box.querySelector('#lkCenter').onclick = () => commit(() => lookApply(g, (L) => { L.x = 0; L.y = 0; }));
   box.querySelector('#lkReset').onclick = () => commit(() => { delete g.look; delete g.keys; delete g.key_lin; });
   bindKeys(box, g, 'seg');
+  box.querySelector('#segDetach').onclick = () => detachAudio(g);
   const lbl = (el, v) => { const b = el.closest('.fld') && el.closest('.fld').querySelector('label b'); if (b) b.textContent = v; };
   for (const [id, key] of [['segFi', 'fade_in'], ['segFo', 'fade_out']]) {
     const r = box.querySelector('#' + id);
@@ -2926,6 +2964,7 @@ window.stEvent = (name, d) => {
       const bin = atob(d.data || ''); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
       S.waves[d.track] = a; drawWaves(); break;
     }
+    case 'st_mlook': onMediaLook(d); break;
     case 'st_mproxy':
       if (d.url) { S.urls['vp:' + d.file] = d.url; stageMsg(''); seek(S.t); }
       else if (d.error) { stageMsg(''); toast(T('ما قدرنا نجهّز معاينة هالفيديو. الحفظ بيشتغل عادي.', "Couldn't make a preview of this video. Saving still works."), 'err'); }
@@ -3492,6 +3531,47 @@ function pasteSeg(d, media, t, after) {
   }, T('لصقت قطعة فيديو', 'Pasted a video piece'));
   select('seg', d.id);
 }
+// the sound of a video piece goes to its own place on the sound tracks (at the same
+// time), and the piece itself becomes silent
+async function detachAudio(s) {
+  if (!s) { toast(T('اختار قطعة فيديو أول.', 'Select a video piece first.')); return; }
+  const m = s.src ? mediaOf(s.src) : null, jobs = [];
+  S.P.tracks.forEach((t, k) => {
+    if (t.mute || (s.mute || []).includes(k)) return;
+    const stream = m ? mediaStreamOf(m, k) : t.stream;
+    if (stream == null || stream < 0) return;
+    jobs.push({ k, stream, title: t.title, volume: t.volume });
+  });
+  if (!jobs.length) { toast(T('ما فيه صوت بهالقطعة تقدر تفصله.', 'There is no sound in this piece to detach.')); return; }
+  toast(T('نفصل الصوت...', 'Detaching the sound...'));
+  const got = [];
+  for (const j of jobs) {
+    const r = await call('stDetachAudio', s.src || '', j.stream, s.in, s.out, s.speed || 1).catch(() => null);
+    if (!r || !r.ok) { toast(T('ما قدرنا نفصل الصوت.', "Couldn't detach the sound."), 'err'); return; }
+    got.push({ ...j, ...r });
+  }
+  const base = m ? m.name : (S.clip.title || T('المقطع', 'Clip'));
+  commit(() => {
+    const seg = S.P.segments.find((x) => x.id === s.id); if (!seg) return;
+    const at = starts()[S.P.segments.indexOf(seg)];
+    let rows = S.P.audio_tracks || 1;
+    for (const r of got) {
+      S.urls[r.file] = r.url;
+      const name = got.length > 1 || !m ? `${base} · ${r.title}` : base;
+      S.P.media = S.P.media || [];
+      if (!S.P.media.some((x) => x.file.toLowerCase() === r.file.toLowerCase())) S.P.media.push({ id: uid('m'), kind: 'audio', file: r.file, name, len: r.len });
+      const free = (k) => !S.P.audio.some((x) => (x.track || 0) === k && x.start < at + r.len - 0.01 && x.start + x.len > at + 0.01);
+      let tr = -1;
+      for (let k = 0; k < rows; k++) if (free(k)) { tr = k; break; }
+      if (tr < 0) tr = rows < 8 ? rows++ : 0;
+      S.P.audio.push({ id: uid('a'), kind: 'sfx', file: r.file, name, start: at, in: 0, len: r.len, volume: clamp(r.volume ?? 100, 0, 200),
+        fade_in: seg.fade_in || 0, fade_out: seg.fade_out || 0, track: tr });
+      seg.mute = [...new Set([...(seg.mute || []), r.k])];
+    }
+    S.P.audio_tracks = rows;
+  }, T('فصلت الصوت عن الفيديو', 'Detached the sound from the video'));
+  toast(T('انفصل الصوت ✓ صار بتراك الصوت تحت، تقدر تحركه أو تقصه بروحه.', 'Sound detached ✓ It is on the sound tracks below; move or trim it on its own.'));
+}
 function duplicateSel() {
   const c = copySel(); if (!c) return;
   if (c.kind === 'seg') { pasteSeg(JSON.parse(JSON.stringify(c.data)), c.media, 0, selItem()); return; }
@@ -3513,7 +3593,10 @@ function renderBin(body) {
 }
 function binItem(m) {
   const url = S.urls[m.file] || '';
-  const thumb = m.kind === 'image' ? `<div class="bin-thumb" style="background-image:url('${esc(url)}')"></div>` : m.kind === 'video' ? '<div class="bin-thumb vd"><svg><use href="#i-film"/></svg></div>' : '<div class="bin-thumb au"><svg><use href="#i-music"/></svg></div>';
+  const vt = m.kind === 'video' ? (askMediaLook(m), (mlookOf(m.file) || {}).thumb) : '';
+  const thumb = m.kind === 'image' ? `<div class="bin-thumb" style="background-image:url('${esc(url)}')"></div>`
+    : m.kind === 'video' ? (vt ? `<div class="bin-thumb vd pic" style="background-image:url('${esc(vt)}')"><svg><use href="#i-film"/></svg></div>` : '<div class="bin-thumb vd"><svg><use href="#i-film"/></svg></div>')
+    : '<div class="bin-thumb au"><svg><use href="#i-music"/></svg></div>';
   return `<div class="bin-item" draggable="true" tabindex="0" data-media="${m.id}" title="${esc(m.name)}">${thumb}
     <div class="bin-txt"><div class="bin-name">${esc(m.name)}</div><div class="bin-meta">${m.kind === 'image' ? T('صورة', 'Picture') : m.kind === 'video' ? T('فيديو', 'Video') : T('صوت', 'Sound')}${m.len ? ` · <span translate="no">${fmt(m.len, m.len < 10)}</span>` : ''}${m.kind === 'video' && m.w ? ` · <span translate="no">${m.w}×${m.h}</span>` : ''}</div></div>
     <div class="bin-acts">${m.kind === 'audio' ? `<button class="ibtn" data-bin-play="${m.id}" title="${T('اسمع', 'Listen')}" aria-label="${T('اسمع', 'Listen')}"><svg><use href="#i-play"/></svg></button>` : ''}<button class="ibtn" data-bin-put="${m.id}" title="${T('أضف عند المؤشر', 'Add at the playhead')}" aria-label="${T('أضف عند المؤشر', 'Add at the playhead')}"><svg><use href="#i-plus"/></svg></button><button class="ibtn" data-bin-del="${m.id}" title="${T('شيله من ملفات المشروع', 'Remove from the project files')}" aria-label="${T('شيله من ملفات المشروع', 'Remove from the project files')}"><svg><use href="#i-x"/></svg></button></div></div>`;
@@ -3706,6 +3789,7 @@ const MENUS = () => ({
     mi('copy', T('انسخ', 'Copy'), 'Ctrl+C', '', { off: () => !S.sel || !COPYABLE.includes(S.sel.kind) }),
     mi('paste', T('الصق عند المؤشر', 'Paste at the playhead'), 'Ctrl+V', '', { off: () => !S.copied }),
     mi('dup', T('كرّر', 'Duplicate'), 'Ctrl+D', '', { off: () => !S.sel || !COPYABLE.includes(S.sel.kind) }),
+    mi('detach', T('افصل الصوت عن الفيديو', 'Detach the sound'), '', '', { off: () => !S.sel || S.sel.kind !== 'seg' }),
     mi('del', T('احذف المحدد', 'Delete the selection'), 'Delete', 'del', { off: () => !S.sel }),
     '-',
     mi('split', T('قص عند المؤشر', 'Split at the playhead'), 'S', 'cut'),
@@ -3808,7 +3892,7 @@ function toggleMixer() { S.mixerOff = !S.mixerOff; $('mixer').hidden = S.mixerOf
 const ACTS = {
   open: () => projOpen(''), save: () => projSave(false), saveas: () => projSave(true), versions: () => projVersions(),
   media: () => binAdd(), export: () => openExport(), cover: () => openCover(),
-  undo: () => undo(), redo: () => redo(), history: () => toggleHistory(true), cut: () => cutSel(), copy: () => { if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); }, paste: () => pasteAt(S.t),
+  undo: () => undo(), redo: () => redo(), history: () => toggleHistory(true), cut: () => cutSel(), detach: () => detachAudio(S.sel && S.sel.kind === 'seg' ? selItem() : null), copy: () => { if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); }, paste: () => pasteAt(S.t),
   dup: () => duplicateSel(), del: () => deleteSel(), split: () => splitHere(), in: () => markAt('in'), out: () => markAt('out'),
   cutrange: () => cutRange(), clearrange: () => clearRange(), marker: () => toggleMarker(), reset: () => resetProject(), magnet: () => toggleMagnet(), ripple: () => toggleRipple(), voice: () => recOpen(),
   zin: () => tlZoom(1), zout: () => tlZoom(-1), wide: () => setVertical(false), tall: () => setVertical(true), mixer: () => toggleMixer(), lockpanels: () => lockPanels(), resetpanels: () => resetPanels(),
@@ -3907,6 +3991,7 @@ function tlMenu(e) {
     items.push(mi('pastehere', T('الصق هني', 'Paste here'), 'Ctrl+V', '', { off: () => !S.copied }));
     acts.pastehere = () => pasteAt(t, null, tk);
     if (kindOf) items.push(mi('cut', T('قص (انسخ واحذف)', 'Cut'), 'Ctrl+X'), mi('copy', T('انسخ', 'Copy'), 'Ctrl+C'), mi('dup', T('كرّر', 'Duplicate'), 'Ctrl+D'), mi('del', T('احذف', 'Delete'), 'Delete', 'del'));
+    if (kindOf && kindOf[0] === 'seg') items.push('-', mi('detach', T('افصل الصوت عن الفيديو', 'Detach the sound')));
     items.push('-', mi('splithere', T('قص هني', 'Split here'), 'S', 'cut'), mi('markhere', T('حط علامة هني', 'Add a marker here'), 'M'));
     acts.splithere = () => { seek(t); splitHere(); };
     acts.markhere = () => { seek(t); toggleMarker(); };
