@@ -1838,6 +1838,7 @@ function renderRail() {
   else if (S.rail === 'audio') renderAudioRail(body);
   else if (S.rail === 'trans') renderTransRail(body);
   else if (S.rail === 'color') renderColorRail(body);
+  else if (S.rail === 'bumper') renderBumperRail(body);
   else renderTools(body);
 }
 // searching the sound effects (the list follows each letter; the box keeps the focus)
@@ -2462,7 +2463,7 @@ function inspSeg(g) {
   <div class="row wrap" style="margin-bottom:4px">
     <button class="btn small${g.rev ? ' on' : ''}" id="segRev"><svg><use href="#i-reverse"/></svg>${g.rev ? T('رجّعه للأمام', 'Play it forwards') : T('شغّله بالعكس', 'Play it backwards')}</button>
     <button class="btn small" id="segFreeze"><svg><use href="#i-freeze"/></svg>${T('جمّد اللقطة عند المؤشر', 'Freeze the frame here')}</button>
-    <button class="btn small${g.color ? ' on' : ''}" id="segColor"><svg><use href="#i-color"/></svg>${T('الألوان', 'Colours')}</button></div>
+    <button class="btn small${g.color ? ' on' : ''}" id="segColor"><svg><use href="#i-color"/></svg>${T('الألوان', 'Colours')}</button>${bumpMade(g.src) ? `<button class="btn small" id="segBump"><svg><use href="#i-text"/></svg>${bumpKindOf(g.src) === 'intro' ? T('عدّل المقدمة', 'Change the intro') : T('عدّل الخاتمة', 'Change the outro')}</button>` : ''}</div>
   <div class="hr"></div>
   <div class="lbl" style="color:var(--muted);font-size:12.5px;margin-bottom:6px">${T('شكل الصورة', 'How the picture sits')}</div>
   ${fld(T('الصورة', 'Picture'), '', `<div class="seg wrap" id="lkFit"><button data-v="" class="${L.fit === 'fill' ? '' : 'on'}">${T('كاملة بحواف سوداء', 'Whole, black bars')}</button><button data-v="fill" class="${L.fit === 'fill' ? 'on' : ''}">${T('تعبّي الشاشة', 'Fill the screen')}</button></div>`)}
@@ -2656,6 +2657,7 @@ function bindSeg(box, g) {
   box.querySelector('#segLink').onclick = () => linkUnder(g);
   if (box.querySelector('#segUnlink')) box.querySelector('#segUnlink').onclick = () => unlink(linkedTo(g.id));
   box.querySelector('#segRev').onclick = () => reverseSeg(g);
+  if (box.querySelector('#segBump')) box.querySelector('#segBump').onclick = () => bumpOpen(null, null, bumpMade(g.src));
   box.querySelector('#segFreeze').onclick = () => freezeHere();
   box.querySelector('#segColor').onclick = () => setRail('color');
   const lbl = (el, v) => { const b = el.closest('.fld') && el.closest('.fld').querySelector('label b'); if (b) b.textContent = v; };
@@ -3333,6 +3335,7 @@ window.stEvent = (name, d) => {
     }
     case 'st_mlook': onMediaLook(d); break;
     case 'st_reverse': onReverse(d); break;
+    case 'st_bumper': onBumper(d); break;
     case 'st_mproxy':
       if (d.url) { S.urls['vp:' + d.file] = d.url; stageMsg(''); seek(S.t); }
       else if (d.error) { stageMsg(''); toast(T('ما قدرنا نجهّز معاينة هالفيديو. الحفظ بيشتغل عادي.', "Couldn't make a preview of this video. Saving still works."), 'err'); }
@@ -4518,6 +4521,168 @@ function onReverse(d) {
   toast(T('صارت القطعة تشتغل بالعكس مع صوتها ✓', 'The piece plays backwards with its sound ✓'));
 }
 
+/* ------------------------------------------------------------ the channel's intro and outro (drawn by bumpers.js) */
+const baseName = (f) => (f || '').split(/[\\/]/).pop();
+const bumpKindOf = (f) => (/^(intro|outro)-j[0-9a-f]+\.mp4$/i.exec(baseName(f)) || [])[1] || '';
+function brand() {
+  if (S.brand) return S.brand;
+  let b = {}; try { b = JSON.parse(S.brandRaw || '{}') || {}; } catch (e) { b = {}; }
+  return (S.brand = { name: '', tag: '', msg: T('شكراً للمشاهدة', 'Thanks for watching'), logo: '', round: true, c1: '#ff1f3d', c2: '#ffb347', font: EN ? 'Bangers' : 'Lalezar', handles: {}, intro: { id: 'slam', dur: 4, snd: 'tpl' }, outro: { id: 'endscreen', dur: 10, snd: 'tpl' }, made: {}, ...b });
+}
+const brandKeep = debounce(() => call('stBrand', JSON.stringify(S.brand)).catch(() => {}), 400);
+const bumpMade = (f) => brand().made[baseName(f)] || null;
+// what the drawings read; the example words show until the owner types his own
+async function bumpCfg(b) {
+  let logo = null;
+  if (b.logo) {
+    if (!S.urls[b.logo]) Object.assign(S.urls, await call('stURLs', [b.logo]).catch(() => ({})) || {});
+    if (S.urls[b.logo]) { logo = new Image(); logo.crossOrigin = 'anonymous'; logo.src = S.urls[b.logo]; try { await logo.decode(); } catch (e) { logo = null; } }
+  }
+  await Promise.all([needFont(b.font), needFont('Lalezar'), document.fonts.load('900 40px Tektur').catch(() => {})]);
+  return { name: b.name, tag: b.tag, msg: b.msg, logo, round: b.round, c1: b.c1, c2: b.c2, font: b.font, handles: BUMP_PLACES.map(([k]) => ({ k, v: b.handles[k] || '' })) };
+}
+const bumpDemo = (c) => ({ ...c, name: c.name || (c.logo ? '' : T('اسم قناتك', 'Your channel')), handles: c.handles.some((h) => h.v) ? c.handles : [{ k: 'youtube', v: '@channel' }, { k: 'twitch', v: 'channel' }, { k: 'tiktok', v: '@channel' }] });
+function bumpSize() {
+  if (S.P.vertical.on) return { W: 1080, H: 1920 };
+  const k = clamp(S.clip.h, 720, 1440) / S.clip.h;
+  return { W: Math.round(S.clip.w * k / 2) * 2, H: Math.round(S.clip.h * k / 2) * 2 };
+}
+let bumpRun = null;
+function renderBumperRail(body) {
+  const kind = S.bumpKind = S.bumpKind || 'intro', b = brand(), L = BUMPERS.filter((x) => x.kind === kind), vert = S.P.vertical.on;
+  body.innerHTML = `<div class="chips"><button class="chip${kind === 'intro' ? ' on' : ''}" data-bk="intro">${T('مقدمة', 'Intro')}</button><button class="chip${kind === 'outro' ? ' on' : ''}" data-bk="outro">${T('خاتمة', 'Outro')}</button></div>
+    <h4>${T('وقف بالماوس على القالب تشوفه، واضغط عليه تعدّله وتحطه', 'Point at a template to see it; click to change it and add it')}</h4>
+    <div class="bumps${vert ? ' v' : ''}">${L.map((x) => `<button class="bump" data-bump="${x.id}"><canvas width="${vert ? 180 : 288}" height="${vert ? 320 : 162}"></canvas><span>${T(x.ar, x.en)}</span></button>`).join('')}</div>
+    <div class="foot" style="margin-top:10px">${T('اكتب اسم قناتك وشعارك وحساباتك مرة وحدة، وتنحفظ لكل فيديوهاتك.', 'Type your channel name, logo and accounts once; they are kept for all your videos.')}</div>`;
+  body.querySelectorAll('[data-bk]').forEach((q) => { q.onclick = () => { S.bumpKind = q.dataset.bk; renderRail(); }; });
+  bumpCfg(b).then((c) => {
+    if (!body.querySelector('.bumps')) return;
+    body.querySelectorAll('[data-bump]').forEach((q) => {
+      const t = BUMPERS.find((x) => x.id === q.dataset.bump), cv = q.querySelector('canvas'), pen = bumperPen(cv, t, bumpDemo(c), t.dur), rest = kind === 'intro' ? 2.3 : 3.9; pen(rest);
+      q.onmouseenter = q.onfocus = () => { const run = bumpRun = {}, t0 = performance.now(); const step = () => { if (bumpRun !== run || !cv.isConnected) return; pen(((performance.now() - t0) / 1000) % t.dur); requestAnimationFrame(step); }; step(); };
+      q.onmouseleave = q.onblur = () => { bumpRun = null; pen(rest); };
+      q.onclick = () => { bumpRun = null; bumpOpen(kind, t.id); };
+    });
+  });
+}
+async function bumpOpen(kind, id, made) {
+  if (S.bump) { toast(T('فيه مقدمة أو خاتمة قاعدة تتجهز، انتظرها تخلص.', 'An intro or outro is being made; wait for it.')); return; }
+  if (S.playing) pause();
+  const b = brand();
+  if (made) { kind = made.kind; Object.assign(b, JSON.parse(JSON.stringify({ ...made, kind: undefined }))); id = b[kind].id; }
+  const o = b[kind]; o.id = id;
+  const intro = kind === 'intro', { W, H } = bumpSize(), pk = Math.min(1, 960 / Math.max(W, H));
+  if (!S.sfx) call('stSFX').then((l) => { S.sfx = l || []; S.sfx.forEach((s) => { S.urls[s.file] = s.url; }); }).catch(() => {});
+  const inp = (k, ar, en, ph) => fld(T(ar, en), null, `<input type="text" data-bf="${k}" dir="auto" maxlength="60" value="${esc(b[k] || '')}" placeholder="${esc(ph)}">`);
+  const fonts = [['ar', T('عربي', 'Arabic')], ['en', T('إنجليزي', 'English')], ['me', T('خطوطي', 'My fonts')]].map(([k, n]) => { const l = FONTS.filter((f) => f[2] === k); return l.length ? `<optgroup label="${n}">${l.map((f) => `<option value="${esc(f[0])}"${b.font === f[0] ? ' selected' : ''}>${esc(f[1])}</option>`).join('')}</optgroup>` : ''; }).join('');
+  const snds = () => `<option value="tpl">${T('أصوات القالب', "The template's sounds")}</option><option value="">${T('بدون صوت', 'No sound')}</option>${(S.P.media || []).filter((m) => m.kind === 'audio').map((m) => `<option value="${esc(m.file)}">${esc(m.name)}</option>`).join('')}<option value="+">${T('صوت من جهازك...', 'A sound from your PC...')}</option>`;
+  const html = `<div class="bump-ed${S.P.vertical.on ? ' v' : ''}"><div class="bump-view"><canvas id="bpCv" width="${Math.round(W * pk)}" height="${Math.round(H * pk)}"></canvas>
+      <div class="row"><button class="btn small" id="bpPlay"><svg><use href="#i-play"/></svg>${T('شوفها بالصوت', 'Play it with sound')}</button><span class="dim" id="bpT" translate="no"></span></div></div>
+    <div class="bump-f">
+      ${fld(T('القالب', 'Template'), null, `<select id="bpId">${BUMPERS.filter((x) => x.kind === kind).map((x) => `<option value="${x.id}"${x.id === o.id ? ' selected' : ''}>${T(x.ar, x.en)}</option>`).join('')}</select>`)}
+      ${intro ? '' : inp('msg', 'الكلام الكبير', 'Big words', T('شكراً للمشاهدة', 'Thanks for watching'))}
+      ${inp('name', 'اسم القناة', 'Channel name', T('اسم قناتك', 'Your channel'))}
+      <div id="bpTagBox">${inp('tag', 'سطر صغير (اختياري)', 'Small line (optional)', T('مثال: أقوى لحظات اللعب', 'e.g. Best gaming moments'))}</div>
+      ${fld(T('الشعار', 'Logo'), null, '<div id="bpLogo"></div>')}
+      ${fld(T('الألوان', 'Colours'), null, `<div class="bump-cols">${BUMP_COLORS.map(([a, c]) => `<button data-bc="${a},${c}" style="background:linear-gradient(120deg,${a} 50%,${c} 50%)" aria-label="${T('لونين', 'Two colours')} ${a} ${c}"></button>`).join('')}</div><div class="row" style="margin-top:6px"><input type="color" id="bpC1" aria-label="${T('اللون الأول', 'First colour')}" value="${b.c1}"><input type="color" id="bpC2" aria-label="${T('اللون الثاني', 'Second colour')}" value="${b.c2}"></div>`)}
+      ${fld(T('الخط', 'Font'), null, `<select id="bpFont">${fonts}</select>`)}
+      ${intro ? '' : fld(T('حساباتك (اللي تتركه فاضي ما يطلع، لحد 6)', 'Your accounts (empty ones are left out, up to 6)'), null, `<div class="bump-acc">${BUMP_PLACES.map(([k, n]) => `<label><span translate="no">${k === 'web' ? T('موقع', 'Website') : n}</span><input type="text" dir="ltr" maxlength="50" data-bh="${k}" value="${esc(b.handles[k] || '')}"></label>`).join('')}</div>`)}
+      ${fld(T('المدة', 'Length'), `${o.dur}s`, `<input type="range" id="bpDur" min="${intro ? 3 : 5}" max="${intro ? 8 : 20}" step="0.5" value="${o.dur}">`)}
+      ${fld(T('الصوت', 'Sound'), null, `<select id="bpSnd">${snds()}</select>`)}
+      <div class="foot" id="bpNote"></div></div></div>`;
+  const p = modal(intro ? T('مقدمة للقناة', 'Channel intro') : T('خاتمة للقناة', 'Channel outro'), html, intro ? T('سوّها وحطها بأول الفيديو', 'Make it and put it first') : T('سوّها وحطها بآخر الفيديو', 'Make it and put it last'), { wide: true });
+  const tpl = () => BUMPERS.find((x) => x.id === o.id && x.kind === kind) || BUMPERS.find((x) => x.kind === kind);
+  if (o.snd && o.snd !== 'tpl' && !(S.P.media || []).some((m) => m.file === o.snd)) o.snd = 'tpl';
+  $('bpSnd').value = o.snd;
+  let pen = null, t0 = performance.now(), seq = 0, open = true, playing = [];
+  const hush = () => { playing.forEach((x) => { clearTimeout(x.t); if (x.a) x.a.pause(); }); playing = []; };
+  const note = () => { $('bpNote').textContent = tpl().id === 'endscreen' ? T('المربعات والدائرة أماكن شاشة النهاية باليوتيوب: لما ترفع الفيديو حط عليها الفيديوهات وزر الاشتراك من استوديو يوتيوب.', "The boxes and the circle are places for YouTube's end screen: when you upload, put videos and the subscribe button on them in YouTube Studio.") : ''; $('bpTagBox').hidden = !intro && !['credits', 'streamend'].includes(tpl().id); };
+  const again = async (restart) => { const n = ++seq, c = await bumpCfg(b); if (n !== seq || !open) return; pen = bumperPen($('bpCv'), tpl(), bumpDemo(c), o.dur); if (restart) { hush(); t0 = performance.now(); } $('mOk').disabled = !b.name.trim() && !b.logo; };
+  const soft = debounce(() => again(false), 160);
+  const logoBox = () => {
+    $('bpLogo').innerHTML = `<div class="row wrap">${(S.mySt || []).filter((m) => !/\.gif$/i.test(m.file)).slice(0, 12).map((m) => `<button class="bump-logo${b.logo === m.file ? ' on' : ''}" data-bl="${esc(m.file)}" title="${esc(m.name)}"><img alt="${esc(m.name)}" src="${esc(m.url)}"></button>`).join('')}<button class="btn small" id="bpLogoAdd"><svg><use href="#i-photo"/></svg>${T('اختار صورة', 'Pick a picture')}</button>${b.logo ? `<button class="btn small ghost" id="bpLogoNo">${T('بدون شعار', 'No logo')}</button>` : ''}</div>${b.logo ? `<label class="chk"><input type="checkbox" id="bpRound" ${b.round ? 'checked' : ''}> ${T('قصه دائرة', 'Cut it round')}</label>` : `<div class="foot">${T('بدون شعار يطلع أول حرف من اسم قناتك.', 'With no logo, the first letter of your channel name shows.')}</div>`}`;
+  };
+  logoBox(); note(); again(true);
+  const loop = () => { if (!open || !$('bpCv')) return; const t = ((performance.now() - t0) / 1000) % o.dur; if (pen) pen(t); $('bpT').textContent = `${t.toFixed(1)} / ${o.dur}s`; requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+  const box = $('mBody').firstElementChild;
+  box.oninput = (e) => {
+    const el = e.target, d = el.dataset;
+    if (d.bf) { b[d.bf] = el.value; soft(); } else if (d.bh) { b.handles[d.bh] = el.value; soft(); } else if (el.id === 'bpC1' || el.id === 'bpC2') { b[el.id === 'bpC1' ? 'c1' : 'c2'] = el.value; soft(); }
+    else if (el.id === 'bpDur') { o.dur = +el.value; el.closest('.fld').querySelector('label b').textContent = o.dur + 's'; soft(); }
+    brandKeep();
+  };
+  box.onchange = async (e) => {
+    const el = e.target;
+    if (el.id === 'bpId') { o.id = el.value; note(); again(true); } else if (el.id === 'bpFont') { b.font = el.value; again(false); } else if (el.id === 'bpRound') { b.round = el.checked; again(false); }
+    else if (el.id === 'bpSnd') {
+      hush();
+      if (el.value === '+') { const got = (await binKeep(await call('stMediaAdd').catch(() => []) || [])).filter((m) => m.kind === 'audio'); if (!open) return; el.innerHTML = snds(); if (got.length) o.snd = got[0].file; el.value = o.snd; } else o.snd = el.value;
+    }
+    brandKeep();
+  };
+  box.onclick = async (e) => {
+    const q = (s) => e.target.closest(s); let x;
+    if ((x = q('[data-bc]'))) { [b.c1, b.c2] = x.dataset.bc.split(','); $('bpC1').value = b.c1; $('bpC2').value = b.c2; again(false); }
+    else if ((x = q('[data-bl]'))) { b.logo = x.dataset.bl; logoBox(); again(true); }
+    else if (q('#bpLogoNo')) { b.logo = ''; logoBox(); again(true); }
+    else if (q('#bpLogoAdd')) { const l = await call('stMineAdd', 'sticker').catch(() => null); if (l && l.length && open) { S.mySt = [...l, ...(S.mySt || []).filter((m) => !l.some((n) => n.file === m.file))]; b.logo = l[0].file; S.urls[b.logo] = l[0].url; logoBox(); again(true); } }
+    else if (q('#bpPlay')) { hush(); t0 = performance.now(); for (const s of bumpSounds(tpl(), o)) { const it = { a: null }; it.t = setTimeout(() => { it.a = new Audio(S.urls[s.file]); it.a.volume = Math.min(1, s.vol); it.a.play().catch(() => {}); }, s.at * 1000); playing.push(it); } playing.push({ t: setTimeout(hush, o.dur * 1000) }); }
+    else return;
+    brandKeep();
+  };
+  const ok = await p; open = false; hush();
+  if (S.rail === 'bumper') renderRail();
+  if (ok) bumpMake(kind, tpl(), JSON.parse(JSON.stringify({ ...b, made: undefined })), W, H);
+}
+function bumpSounds(t, o) {
+  if (!o.snd) return [];
+  if (o.snd !== 'tpl') return [{ file: o.snd, at: 0, vol: 0.9 }];
+  return t.cues.map(([id, at, vol]) => { const s = (S.sfx || []).find((x) => x.id === id); return s && at < o.dur ? { file: s.file, at, vol } : null; }).filter(Boolean);
+}
+// every frame is drawn here, sent over, and made into a video
+async function bumpMake(kind, t, b, W, H) {
+  const o = b[kind], fps = S.clip.fps >= 50 ? 60 : 30, n = Math.round(o.dur * fps), say = (p) => stageMsg((kind === 'intro' ? T('نجهّز المقدمة... ', 'Making the intro... ') : T('نجهّز الخاتمة... ', 'Making the outro... ')) + Math.round(p * 100) + '%');
+  const job = S.bump = { kind, made: { ...b, kind }, vert: S.P.vertical.on, name: (kind === 'intro' ? T('مقدمة · ', 'Intro · ') : T('خاتمة · ', 'Outro · ')) + T(t.ar, t.en) }; say(0);
+  try {
+    const c = await bumpCfg(b), plan = await call('stExportPlan', 'copy', false); job.id = plan.job;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const pen = bumperPen(cv, t, c, o.dur), out = new Set();
+    let bad = null;
+    for (let f = 0; f < n; f++) {
+      pen(f / fps); const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.96));
+      const put = fetch(base() + 'up/' + job.id + '/b_' + String(f + 1).padStart(5, '0') + '.jpg', { method: 'PUT', body: blob }).then((r) => { if (!r.ok) throw new Error('upload ' + r.status); }).catch((e) => { bad = e; }).finally(() => out.delete(put));
+      out.add(put); if (out.size >= 5) await Promise.race(out); if (bad) throw bad; if (f % 5 === 0) say(f / n * 0.75);
+    }
+    await Promise.all(out); if (bad) throw bad;
+    await call('stBumper', job.id, { kind, fps, frames: n, h: H, sounds: bumpSounds(t, o) });
+  } catch (e) { if (job.id) call('stJobEnd', job.id).catch(() => {}); onBumper({ job: job.id, error: true }); }
+}
+function onBumper(d) {
+  const j = S.bump; if (!j || j.id !== d.job) return;
+  if (d.pct != null) { stageMsg((j.kind === 'intro' ? T('نجهّز المقدمة... ', 'Making the intro... ') : T('نجهّز الخاتمة... ', 'Making the outro... ')) + Math.round(75 + d.pct * 25) + '%'); return; }
+  S.bump = null; stageMsg('');
+  if (d.error || !d.media) { toast(T('ما قدرنا نجهّزها. جرّب مرة ثانية.', "Couldn't make it. Try again."), 'err'); return; }
+  const m = d.media, B = brand(), keys = Object.keys(B.made); if (keys.length >= 20) delete B.made[keys[0]];
+  B.made[baseName(m.file)] = j.made; brandKeep();
+  const seg = { id: uid('s'), src: m.file, in: 0, out: m.len, speed: 1 }, intro = j.kind === 'intro'; let was = false;
+  commit(() => {
+    mediaFrom(m, j.name);
+    const segs = S.P.segments, k = intro ? 0 : segs.length - 1, old = segs.length > 1 && bumpKindOf(segs[k].src) === j.kind ? segs[k] : null; was = !!old;
+    if (old) S.P.overlays = S.P.overlays.filter((x) => !(x.kind === 'video' && x.src === old.src)); // its upright copy
+    if (intro) { // everything after it moves on
+      const from = old ? (old.gap || 0) + segDur(old) - 0.01 : -1, by = m.len - (old ? segDur(old) : 0), tr = old && segs[1] && segs[1].trans ? segs[1].trans : null;
+      for (const x of S.P.overlays) if (x.start >= from) { x.start += by; x.end += by; }
+      for (const a of S.P.audio) if (!(a.link && segs.some((g) => g.id === a.link)) && a.start >= from) a.start += by;
+      for (const c of S.P.captions.lines || []) if (c.from >= from) { c.from += by; c.to += by; }
+      S.P.markers = (S.P.markers || []).map((q) => (q >= from ? q + by : q));
+      if (old) { if (old.gap) seg.gap = old.gap; segs[0] = seg; if (tr) segs[1].trans = tr; } else segs.unshift(seg);
+    } else if (old) { if (old.gap) seg.gap = old.gap; if (old.trans) seg.trans = old.trans; segs[k] = seg; } else segs.push(seg);
+    if (j.vert) { const a = starts()[S.P.segments.indexOf(seg)]; S.P.overlays.push({ id: uid('o'), kind: 'video', src: m.file, from: 0, speed: 1, start: a, end: a + m.len, x: 0.5, y: 0.5, w: 1, rot: 0, in: 'none', out: 'none', vol: 0, style: { shape: 'rect', bw: 0 } }); }
+  }, intro ? T('حطيت مقدمة', 'Added an intro') : T('حطيت خاتمة', 'Added an outro'));
+  select('seg', seg.id); seek(starts()[S.P.segments.indexOf(seg)] + 0.01);
+  toast(was ? T('تبدلت بالجديدة ✓', 'Replaced with the new one ✓') : intro ? T('انحطت المقدمة بأول الفيديو ✓', 'The intro is at the start of the video ✓') : T('انحطت الخاتمة بآخر الفيديو ✓', 'The outro is at the end of the video ✓'));
+}
+
 /* ------------------------------------------------------------ project files: pictures and sounds kept with the project */
 const binOf = (id) => (S.P.media || []).find((m) => m.id === id);
 function renderBin(body) {
@@ -4776,6 +4941,8 @@ const MENUS = () => ({
     mi('voice', T('سجّل تعليق صوتي...', 'Record a voiceover...'), 'R', 'mic'),
     mi('trans', T('انتقال...', 'Transition...'), '', 'trans'),
     mi('color', T('ألوان...', 'Colours...'), '', 'color'),
+    mi('intro', T('مقدمة للقناة...', 'Channel intro...'), '', 'film'),
+    mi('outro', T('خاتمة للقناة...', 'Channel outro...'), '', 'film'),
     '-',
     mi('atrack', T('أضف تراك صوت', 'Add an audio track'), 'Ctrl+Q', 'track'),
     mi('vtrack', T('أضف تراك فيديو', 'Add a video track'), 'Ctrl+Shift+Q', 'film'),
@@ -4851,6 +5018,7 @@ const ACTS = {
   cutrange: () => cutRange(), clearrange: () => clearRange(), marker: () => toggleMarker(), reset: () => resetProject(), magnet: () => toggleMagnet(), ripple: () => toggleRipple(), voice: () => recOpen(),
   zin: () => tlZoom(1), zout: () => tlZoom(-1), wide: () => setVertical(false), tall: () => setVertical(true), mixer: () => toggleMixer(), lockpanels: () => lockPanels(), resetpanels: () => resetPanels(),
   text: () => setRail('text'), sticker: () => setRail('stickers'), sound: () => setRail('audio'), trans: () => setRail('trans'),
+  intro: () => { S.bumpKind = 'intro'; setRail('bumper'); }, outro: () => { S.bumpKind = 'outro'; setRail('bumper'); },
   atrack: () => addTrack(), vtrack: () => addVTrack(), pip: () => pipPick(), segup: () => { const g = selItem(); if (g && S.sel.kind === 'seg') moveUp(g); }, ovdown: () => { const o = selItem(); if (o) ovDown(o); },
   silence: () => toolGo(0), captions: () => toolGo(1), vertical: () => toolGo(2), zoom: () => toolGo(3),
   keys: () => keysAll(), help: () => studioHelp(),
@@ -4969,6 +5137,7 @@ function studioHelp() {
     <li>${T('<b>ملفات المشروع</b>: أضف صورك وأصواتك (Ctrl+I أو اسحبها من جهازك)، بعدين اسحبها للخط الزمني.', '<b>Project files</b>: add your pictures and sounds (Ctrl+I or drag them from your PC), then drag them to the timeline.')}</li>
     <li>${T('<b>الزر اليمين على الخط الزمني</b> يضيف تراك صوت (Ctrl+Q)، ويلصق ويقص ويحط علامة بنفس المكان.', '<b>Right-click on the timeline</b> to add an audio track (Ctrl+Q), and to paste, split or add a marker right there.')}</li>
     <li>${T('<b>المكسر</b> تحت على الجنب: اسحب الشريط أو اكتب الرقم اللي فوقه عشان تغيّر الصوت.', '<b>The mixer</b> at the bottom side: drag a fader or type the number above it to change the volume.')}</li>
+    <li>${T('<b>مقدمة وخاتمة</b>: قوالب جاهزة باسم قناتك وشعارك وألوانك وحساباتك. اختار قالب وعدّله، وينحط بأول الفيديو أو آخره.', '<b>Intro & outro</b>: ready templates with your channel name, logo, colours and accounts. Pick one, change it, and it goes at the start or the end.')}</li>
     <li>${T('<b>فلاتر الصوت</b>: زر «فلاتر» تحت كل قناة بالمكسر. فيها قوالب جاهزة مثل «صوت مايك واضح»، وزر «اسمع قبل وبعد».', '<b>Sound filters</b>: the “FX” button under each mixer channel. Ready-made sets like “Clear mic”, and a “Hear before and after” button.')}</li>
   </ol>`, T('تمام', 'OK'), { noCancel: true, wide: true });
 }
@@ -5076,7 +5245,7 @@ async function init() {
   try { d = await call('stInit'); } catch (e) { document.body.innerHTML = '<p style="padding:30px">' + esc(String(e)) + '</p>'; return; }
   const lb = $('langBtn'); if (lb) { lb.querySelector('span').textContent = EN ? 'عربي' : 'English'; lb.title = T('لغة الاستوديو بس (البرنامج يظل على لغته)', 'The studio’s language only (the program keeps its own)'); }
   togUI();
-  S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {}; S.capOpt = d.capOpt || {}; S.panels = d.panels || {}; applyPanels();
+  S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {}; S.capOpt = d.capOpt || {}; S.panels = d.panels || {}; S.brandRaw = d.brand || ''; applyPanels();
   const P = S.P;
   P.overlays = P.overlays || []; P.audio = P.audio || []; P.tracks = P.tracks || []; P.segments = P.segments || [];
   P.captions = P.captions || { on: false, lines: [] }; P.captions.lines = P.captions.lines || [];

@@ -240,6 +240,48 @@ func (a *app) reverse(id, file string, in, out float64) {
 	a.emit("st_reverse", map[string]any{"id": id, "media": e})
 }
 
+// bumper makes the intro or outro whose pictures the page put in the job's
+// folder; st_bumper says how far it is and then the new file.
+func (a *app) bumper(job string, bp Bumper) {
+	defer a.endJob(job)
+	fail := func(err error) {
+		if err != nil {
+			config.Logf("bumper: %v", err)
+		}
+		a.emit("st_bumper", map[string]any{"job": job, "error": true})
+	}
+	dir := a.jobDir(job)
+	if dir == "" || !bp.Check() {
+		fail(nil)
+		return
+	}
+	var keep []BumperSound
+	for _, s := range bp.Sounds {
+		if a.serveable(s.File) && MediaKind(s.File) == "audio" && fileOK(s.File) {
+			keep = append(keep, s)
+		}
+	}
+	bp.Sounds = keep
+	_ = os.MkdirAll(a.assetsDir(), 0o755)
+	dst := filepath.Join(a.assetsDir(), bp.Kind+"-"+job+".mp4")
+	tmp := filepath.Join(a.assetsDir(), bp.Kind+"-"+job+".part.mp4")
+	_, err := a.ffmpeg(context.Background(), bp.Args(dir, tmp, stillEncoder(bp.FPS, bp.H)), bp.Len(), func(p float64) { a.emit("st_bumper", map[string]any{"job": job, "pct": p}) })
+	if err == nil {
+		err = os.Rename(tmp, dst)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		fail(err)
+		return
+	}
+	e := a.mediaEntry(dst, filepath.Base(dst))
+	if e == nil {
+		fail(nil)
+		return
+	}
+	a.emit("st_bumper", map[string]any{"job": job, "media": e})
+}
+
 // mediaLen is a video's length (for the progress bar).
 func (a *app) mediaLen(file string) (float64, bool) {
 	log, _ := recorder.RunFFmpeg(context.Background(), []string{"-hide_banner", "-i", file}, nil)
@@ -363,6 +405,7 @@ func (a *app) bindMedia(b func(string, any)) {
 	// stReverse makes a backwards copy of a stretch of a video; it says how far
 	// it is, and the new file, with st_reverse
 	b("stReverse", func(id, file string, in, out float64) { go a.reverse(id, file, in, out) })
+	b("stBumper", func(job string, bp Bumper) { go a.bumper(job, bp) })
 	// stLutPick asks for a colour LUT file and keeps a copy; stLutLoad reads a kept one
 	b("stLutPick", func() map[string]any {
 		src, ok := winsys.PickOpenFile(i18n.T("ملف ألوان (LUT)"), i18n.T("ملفات الألوان"), "*.cube")

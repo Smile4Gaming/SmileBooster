@@ -46,6 +46,8 @@ var (
 	packsJS string
 	//go:embed web/stickers2.js
 	stickers2JS string
+	//go:embed web/bumpers.js
+	bumpersJS string
 	//go:embed web/stickers.js
 	stickersJS string
 	//go:embed web/logo.png
@@ -283,7 +285,7 @@ func (a *app) page() []byte {
 	html := strings.Replace(pageHTML, "/*LOGO*/", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(logoPNG), 1)
 	css := strings.Replace(pageCSS, "/*FONT*/", "data:font/ttf;base64,"+base64.StdEncoding.EncodeToString(fontTTF), 1)
 	html = strings.Replace(html, "/*CSS*/", css, 1)
-	js := packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + pageJS
+	js := packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + bumpersJS + "\n" + pageJS
 	if i18n.English() {
 		html = strings.Replace(html, `<html lang="ar" dir="rtl">`, `<html lang="en" dir="ltr">`, 1)
 		dict := strings.ReplaceAll(string(i18n.DictJSON()), "</", `<\/`)
@@ -1038,8 +1040,8 @@ func (a *app) bind() {
 				"cam": cam, "markers": a.clip.Markers, "src": a.srv.Base() + "f/src"},
 			"cursor": a.trail != nil, "folder": a.outFolder(), "whisper": whisperState(a.dataDir),
 			"capOpt": CapOpts{Model: a.store.Get().CapModel, Words: a.store.Get().CapWords, Fixes: a.store.Get().CapFixes},
-			"panels": a.store.Get().StudioPanels,
-			"cpus":   runtime.NumCPU(), "projectPath": a.projPath,
+			"panels": a.store.Get().StudioPanels, "brand": a.store.Get().StudioBrand,
+			"cpus": runtime.NumCPU(), "projectPath": a.projPath,
 		}
 	})
 	b("stSave", func(p Project) bool {
@@ -1264,6 +1266,12 @@ func (a *app) bind() {
 	b("stPanels", func(p config.StudioPanels) {
 		p.Rail, p.Insp = max(0, min(p.Rail, 2000)), max(0, min(p.Insp, 2000))
 		a.store.Update(func(s *config.Settings) { s.StudioPanels = p })
+	})
+	// what the owner typed for intros and outros (the page's own JSON)
+	b("stBrand", func(js string) {
+		if len(js) < 64<<10 && json.Valid([]byte(js)) {
+			a.store.Update(func(s *config.Settings) { s.StudioBrand = js })
+		}
 	})
 	b("stCapFixes", func(fixes [][2]string) {
 		if len(fixes) > 200 {

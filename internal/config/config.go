@@ -161,6 +161,8 @@ type Settings struct {
 	CapFixes [][2]string `json:"cap_fixes"`
 	// StudioPanels are the studio's side panel widths the user dragged (0 = automatic) and whether they are locked
 	StudioPanels StudioPanels `json:"studio_panels"`
+	// StudioBrand is what the user typed for intros and outros: name, colours, accounts (JSON made by the studio page)
+	StudioBrand string `json:"studio_brand"`
 }
 
 // StudioPanels is the studio layout the user chose.
