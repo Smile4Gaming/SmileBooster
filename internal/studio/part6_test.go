@@ -231,3 +231,56 @@ func TestExportColorAndPip(t *testing.T) {
 		t.Fatalf("border picture, moved: %v", c)
 	}
 }
+
+// videos on tracks above the main one: higher covers lower, faster playback,
+// fades, a hidden track, and one that plays on after the main track
+func TestExportVideoTracks(t *testing.T) {
+	ffmpegOK(t)
+	dir := t.TempDir()
+	clip := makeClip(t, dir)
+	mk := func(name, c string) string {
+		f := filepath.Join(dir, name+".mp4")
+		run(t, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c="+c+":s=320x180:r=30:d=4", "-f", "lavfi", "-i", "sine=f=1500:d=4",
+			"-vf", "scale=out_color_matrix=bt709", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", f)
+		return f
+	}
+	red, blue := mk("red", "red"), mk("blue", "blue")
+	p := New(Info{File: clip, Duration: 8, Width: 640, Height: 360, FPS: 30,
+		Tracks: []string{"Mix", "Game", "Mic", "Discord"}, Kinds: []string{"mix", "allbut", "input", "app"}})
+	p.Media = []MediaItem{{ID: "r", Kind: "video", File: red, Len: 4, W: 320, H: 180, FPS: 30, Audio: 1}, {ID: "b", Kind: "video", File: blue, Len: 4, W: 320, H: 180, FPS: 30, Audio: 1}}
+	p.Segments = []Segment{{ID: "a", In: 0, Out: 4, Speed: 1}}
+	p.VTracks = []VTrack{{}, {}, {Hide: true}}
+	full := func(id, src string, vt int, a, b, speed float64) Overlay {
+		return Overlay{ID: id, Kind: "video", Src: src, VT: vt, Start: a, End: b, Speed: speed, X: 0.5, Y: 0.5, W: 1, Vol: 100, In: "none", Out: "none", Style: map[string]any{"shape": "rect"}}
+	}
+	p.Overlays = []Overlay{full("hid", red, 3, 0, 1, 1), full("top", blue, 2, 2, 3.5, 2), full("low", red, 1, 1, 9, 1), full("tail", red, 9, 5, 6, 1)}
+	p.Overlays[2].FadeIn = 1
+	p.Normalize()
+	if p.Overlays[0].ID != "low" || p.Overlays[0].End != 5 || p.Overlays[1].ID != "top" || p.OutDuration() != 6 {
+		t.Fatalf("%v %+v", p.OutDuration(), p.Overlays)
+	}
+	o := testOpts(dir, 640, 360)
+	for _, v := range p.Overlays {
+		o.Overlays = append(o.Overlays, OverlayMedia{ID: v.ID})
+	}
+	args, err := BuildExport(p, o, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, args...)
+	if d, _ := probe(t, o.Out); d < 5.9 || d > 6.15 {
+		t.Fatalf("length %v", d)
+	}
+	px := func(at string) [3]int { return pixel(t, o.Out, at, 400, 60) }
+	if a, b := pixel(t, clip, "0.5", 400, 60), px("0.5"); !near(a, b, 12) {
+		t.Fatalf("hidden track shows: %v %v", a, b)
+	}
+	if c := px("2.8"); c[2] < 200 || c[0] > 60 {
+		t.Fatalf("the higher track is on top: %v", c)
+	}
+	for _, at := range []string{"3.8", "4.5"} {
+		if c := px(at); c[0] < 200 || c[2] > 60 {
+			t.Fatalf("lower track at %s: %v", at, c)
+		}
+	}
+}

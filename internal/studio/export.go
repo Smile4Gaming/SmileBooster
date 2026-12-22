@@ -200,6 +200,14 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 	for j, ov := range p.Overlays {
 		m, ok := byID[ov.ID]
 		if ov.Kind == "video" {
+			if ov.VT > 0 && ov.VT <= len(p.VTracks) {
+				if p.VTracks[ov.VT-1].Hide {
+					continue
+				}
+				if p.VTracks[ov.VT-1].Mute {
+					ov.Vol = 0
+				}
+			}
 			var snd string
 			cur, snd = pipOverlay(p, o, ov, m, j, fps, cur, &args, &nextIn, &g)
 			if snd != "" {
@@ -648,6 +656,11 @@ func (p *Project) pieces() []piece {
 			out = append(out, piece{seg: -1, dur: s.Gap})
 		}
 		out = append(out, piece{seg: i, dur: s.Dur(), trans: s.Trans})
+	}
+	if len(p.Segments) > 0 { // a video on a track above plays on after the main one: over black
+		if tail := p.topEnd() - p.mainEnd(); tail > 0.02 {
+			out = append(out, piece{seg: -1, dur: tail})
+		}
 	}
 	return out
 }

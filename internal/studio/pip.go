@@ -27,17 +27,20 @@ func pipOverlay(p *Project, o ExportOpts, ov Overlay, m OverlayMedia, j, fps int
 	in := *nextIn
 	*nextIn++
 	length := ov.End - ov.Start
+	if ov.Speed <= 0 {
+		ov.Speed = 1
+	}
 	if o.HWDecode {
 		*args = append(*args, "-hwaccel", "auto")
 	}
-	*args = append(*args, "-ss", f3(ov.From), "-t", f3(length), "-i", ov.Src)
+	*args = append(*args, "-ss", f3(ov.From), "-t", f3(length*ov.Speed), "-i", ov.Src)
 	w, h := PipSize(ov, mi, o.OW)
 	crop := ""
 	if w == h && mi.W != mi.H {
 		crop = "crop='min(iw,ih)':'min(iw,ih)',"
 	}
 	lbl := fmt.Sprintf("[pip%d]", j)
-	*g = append(*g, fmt.Sprintf("[%d:v:0]setpts=PTS-STARTPTS,fps=%d,%sscale=%d:%d:flags=bicubic%s,setsar=1,format=yuva420p%s", in, fps, crop, w, h, lutStep(o.Luts[ov.ID]), lbl))
+	*g = append(*g, fmt.Sprintf("[%d:v:0]setpts=(PTS-STARTPTS)/%s,fps=%d,%sscale=%d:%d:flags=bicubic%s,setsar=1,format=yuva420p%s", in, f3(ov.Speed), fps, crop, w, h, lutStep(o.Luts[ov.ID]), lbl))
 	if m.Mask != "" {
 		*args = append(*args, "-i", m.Mask)
 		*g = append(*g, fmt.Sprintf("[%d:v]format=gray,scale=%d:%d[pm%d]", *nextIn, w, h, j), fmt.Sprintf("%s[pm%d]alphamerge[pa%d]", lbl, j, j))
@@ -69,6 +72,12 @@ func pipOverlay(p *Project, o ExportOpts, ov Overlay, m OverlayMedia, j, fps int
 	if ov.Out == "fade" || ov.Out == "pop" {
 		chain += fmt.Sprintf(",fade=t=out:st=%s:d=%s:alpha=1", f3(ov.End-d), f3(d))
 	}
+	if ov.FadeIn > 0 {
+		chain += fmt.Sprintf(",fade=t=in:st=%s:d=%s:alpha=1", f3(ov.Start), f3(ov.FadeIn))
+	}
+	if ov.FadeOut > 0 {
+		chain += fmt.Sprintf(",fade=t=out:st=%s:d=%s:alpha=1", f3(ov.End-ov.FadeOut), f3(ov.FadeOut))
+	}
 	*g = append(*g, fmt.Sprintf("%s[ov%d]", chain, j))
 	ts, xs, ys := make([]float64, len(keys)), make([]float64, len(keys)), make([]float64, len(keys))
 	for i, k := range keys {
@@ -84,8 +93,18 @@ func pipOverlay(p *Project, o ExportOpts, ov Overlay, m OverlayMedia, j, fps int
 	snd := ""
 	if ov.Vol > 0 && mi.Audio > 0 {
 		snd = fmt.Sprintf("[ps%d]", j)
-		*g = append(*g, fmt.Sprintf("[%d:a:0]asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=%s,adelay=delays=%d:all=1,apad=whole_dur=%s%s",
-			in, f3(float64(ov.Vol)/100), int(math.Round(ov.Start*1000)), f3(p.OutDuration()), snd))
+		fx := ""
+		if a := atempo(ov.Speed); a != "" {
+			fx = "," + a
+		}
+		if ov.FadeIn > 0 {
+			fx += ",afade=t=in:d=" + f3(ov.FadeIn)
+		}
+		if ov.FadeOut > 0 {
+			fx += fmt.Sprintf(",afade=t=out:st=%s:d=%s", f3(length-ov.FadeOut), f3(ov.FadeOut))
+		}
+		*g = append(*g, fmt.Sprintf("[%d:a:0]asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo%s,volume=%s,adelay=delays=%d:all=1,apad=whole_dur=%s%s",
+			in, fx, f3(float64(ov.Vol)/100), int(math.Round(ov.Start*1000)), f3(p.OutDuration()), snd))
 	}
 	return next, snd
 }

@@ -40,6 +40,8 @@ type Project struct {
 	Markers []float64 `json:"markers,omitempty"`
 	// sound tracks for placed sounds (at least one), and the project's files
 	AudioTracks int `json:"audio_tracks"`
+	// VTracks are the video tracks above the main one, lowest first
+	VTracks []VTrack `json:"vtracks,omitempty"`
 	// Rows are the mixer channels of the audio tracks (one per track, by index)
 	Rows  []Bus       `json:"rows,omitempty"`
 	Media []MediaItem `json:"media,omitempty"`
@@ -197,6 +199,15 @@ func normKeys(keys []Key, lo, hi, smax float64) []Key {
 	return keep
 }
 
+// MaxVideoTracks is how many video tracks can sit above the main one.
+const MaxVideoTracks = 4
+
+// VTrack is one video track above the main one.
+type VTrack struct {
+	Mute bool `json:"mute,omitempty"`
+	Hide bool `json:"hide,omitempty"`
+}
+
 // Transition joins a piece to the one before it.
 type Transition struct {
 	Type string  `json:"type"` // fade | fadeblack | whip | zoom | glitch | dissolve
@@ -234,9 +245,15 @@ type Overlay struct {
 	KeyLin bool  `json:"key_lin,omitempty"`
 	// kind "video", a video over the video: Src is one of the project's files,
 	// From where in it this starts, Vol its sound (%); Style has its shape
-	From  float64 `json:"from,omitempty"`
-	Vol   int     `json:"vol,omitempty"`
-	Color *Color  `json:"color,omitempty"`
+	// VT is the video track it sits on (1 = just above the main one; 0 = on the
+	// texts row, over everything); FadeIn/FadeOut fade its picture and sound
+	From    float64 `json:"from,omitempty"`
+	Speed   float64 `json:"speed,omitempty"` // 0 = normal
+	VT      int     `json:"vt,omitempty"`
+	FadeIn  float64 `json:"fade_in,omitempty"`
+	FadeOut float64 `json:"fade_out,omitempty"`
+	Vol     int     `json:"vol,omitempty"`
+	Color   *Color  `json:"color,omitempty"`
 }
 
 // AudioClip is music or a sound effect placed on the final video.
@@ -545,6 +562,7 @@ func (p *Project) Normalize() {
 		}
 	}
 	p.Segments = segs
+	p.normVideos()
 	// the whole video's fades fit in it
 	f := &p.Fade
 	f.In, f.Out = clamp(f.In, 0, 10), clamp(f.Out, 0, 10)
@@ -562,22 +580,15 @@ func (p *Project) Normalize() {
 	}
 	p.Zoom.Level = clamp(p.Zoom.Level, 1.1, 3)
 	out := p.OutDuration()
-	var ovs []Overlay
+	ovs := []Overlay{}
 	for _, o := range p.Overlays {
 		o.Start = clamp(o.Start, 0, out)
 		o.End = clamp(o.End, o.Start, out)
+		if o.Kind != "video" {
+			o.VT = 0
+		}
 		o.W = clamp(o.W, 0.02, 1.5)
 		o.Keys = normKeys(o.Keys, -0.5, 1.5, 10)
-		if o.Kind == "video" {
-			m, ok := p.video(o.Src)
-			if !ok || m.Len <= 0 || m.W <= 0 || m.H <= 0 {
-				continue
-			}
-			o.From = clamp(o.From, 0, math.Max(0, m.Len-0.1))
-			o.End = math.Min(o.End, o.Start+m.Len-o.From)
-			o.Vol = int(clamp(float64(o.Vol), 0, 200))
-			o.Color = o.Color.normalize()
-		}
 		if o.End-o.Start >= 0.1 {
 			ovs = append(ovs, o)
 		}
@@ -656,9 +667,67 @@ func (p *Project) OutDuration() float64 {
 	if len(p.Segments) == 0 {
 		return 0
 	}
-	st := p.Starts()
+	return math.Max(p.mainEnd(), p.topEnd())
+}
+
+// mainEnd is where the main video track ends.
+func (p *Project) mainEnd() float64 {
 	n := len(p.Segments) - 1
-	return st[n] + p.Segments[n].Dur()
+	return p.Starts()[n] + p.Segments[n].Dur()
+}
+
+// topEnd is where the last video on the tracks above ends (it can play on
+// after the main track, over black).
+func (p *Project) topEnd() float64 {
+	end := 0.0
+	for _, o := range p.Overlays {
+		if o.Kind == "video" && o.VT > 0 {
+			end = math.Max(end, o.End)
+		}
+	}
+	return end
+}
+
+// normVideos keeps the videos over the video within their files and tracks,
+// and puts the ones on tracks first, lowest track first (the drawing order).
+func (p *Project) normVideos() {
+	if len(p.VTracks) > MaxVideoTracks {
+		p.VTracks = p.VTracks[:MaxVideoTracks]
+	}
+	var keep []Overlay
+	for _, o := range p.Overlays {
+		if o.Kind == "video" {
+			m, ok := p.video(o.Src)
+			if !ok || m.Len <= 0 || m.W <= 0 || m.H <= 0 {
+				continue
+			}
+			if o.Speed <= 0 {
+				o.Speed = 1
+			}
+			o.Speed = clamp(o.Speed, 0.25, 4)
+			o.Start = math.Max(0, o.Start)
+			o.From = clamp(o.From, 0, math.Max(0, m.Len-0.1))
+			o.End = math.Min(o.End, o.Start+(m.Len-o.From)/o.Speed)
+			d := math.Max(0, o.End-o.Start)
+			o.FadeOut = math.Round(clamp(o.FadeOut, 0, d)*100) / 100
+			o.FadeIn = math.Round(clamp(o.FadeIn, 0, d-o.FadeOut)*100) / 100
+			o.Vol = int(clamp(float64(o.Vol), 0, 200))
+			o.VT = int(clamp(float64(o.VT), 0, float64(len(p.VTracks))))
+			o.Color = o.Color.normalize()
+			if d < 0.1 {
+				continue
+			}
+		}
+		keep = append(keep, o)
+	}
+	rank := func(o Overlay) int {
+		if o.Kind == "video" && o.VT > 0 {
+			return o.VT
+		}
+		return MaxVideoTracks + 1
+	}
+	sort.SliceStable(keep, func(i, j int) bool { return rank(keep[i]) < rank(keep[j]) })
+	p.Overlays = keep
 }
 
 // ToOutput maps a moment of the source to the final video (ok=false when that

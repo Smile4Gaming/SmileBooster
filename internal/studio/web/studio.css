@@ -530,3 +530,11 @@ kbd { font: 11px/1 Tektur, monospace; direction: ltr; padding: 3px 6px; border-r
 .trans-card.look.on { box-shadow: 0 0 0 1px var(--accent); }
 .blk.ovb.pip { background: #3a2a5c; color: #e8ddff; }
 .blk .lk { width: 12px; height: 12px; margin-inline-end: 4px; vertical-align: -2px; }
+
+/* video tracks */
+.blk.seg.up .vw { position: absolute; left: 0; right: 0; bottom: 0; height: 17px; background: rgba(12, 6, 24, .72); pointer-events: none; }
+.blk.seg.up .vw.muted { opacity: .35; }
+.blk.seg.up .mname { top: 14px; }
+.blk.seg.up.hid { opacity: .35; }
+.piecebox { z-index: 20; }
+#toasts, .toasts, .toast { pointer-events: none; } /* a message never gets in the way of a drag */
