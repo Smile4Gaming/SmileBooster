@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -16,10 +17,16 @@ type Format struct {
 	Name    string  `json:"name"`
 	Ext     string  `json:"ext"`
 	VCodec  string  `json:"vcodec,omitempty"`
-	Height  int     `json:"height"` // the short side; 0 = as the clip
-	FPS     int     `json:"fps"`    // 0 = as the clip
-	Rate    string  `json:"rate"`   // quality | kbps | size
+	Height  int     `json:"height"`      // the short side; 0 = as the clip
+	W       int     `json:"w,omitempty"` // the exact size, when the owner gives one
+	H       int     `json:"h,omitempty"`
+	Fit     string  `json:"fit,omitempty"` // another shape than the video: blur | bars | fill
+	Pos     int     `json:"pos,omitempty"` // fill: what stays, 1 (left or top) .. 100; 50 = the middle
+	FPS     int     `json:"fps"`           // 0 = as the clip
+	Rate    string  `json:"rate"`          // quality | kbps | size
 	Quality int     `json:"quality"`
+	Pct     int     `json:"pct,omitempty"`   // the exact quality, 1..100; 0 = by Quality
+	Speed   string  `json:"speed,omitempty"` // fast | best; "" = in between
 	Kbps    int     `json:"kbps,omitempty"`
 	MB      float64 `json:"mb,omitempty"`
 	ACodec  string  `json:"acodec,omitempty"`
@@ -74,6 +81,30 @@ func ParseFormat(js string) (*Format, bool) {
 	}
 	f.Height, f.FPS = lim(f.Height, 120, 4320, 0), lim(f.FPS, 5, 240, 0)
 	f.Quality, f.AKbps = lim(f.Quality, 1, 5, 4), lim(f.AKbps, 32, 512, 192)
+	f.Pct, f.Pos = lim(f.Pct, 1, 100, 0), lim(f.Pos, 1, 100, 50)
+	if f.Pct > 0 {
+		f.Quality = 1 + int(math.Round(float64(f.Pct)/25))
+	}
+	if f.Speed != "fast" && f.Speed != "best" {
+		f.Speed = ""
+	}
+	if f.Fit != "bars" && f.Fit != "fill" {
+		f.Fit = "blur"
+	}
+	if f.W > 0 && f.H > 0 && f.VCodec != "" {
+		f.W, f.H = even(float64(lim(f.W, 160, 7680, 0))), even(float64(lim(f.H, 160, 7680, 0)))
+		if big := max(f.W, f.H); f.Ext == "gif" && big > 1280 {
+			f.W, f.H = max(even(float64(f.W)*1280/float64(big)), 32), max(even(float64(f.H)*1280/float64(big)), 32)
+		} else if f.VCodec == "h264" && big > 4096 { // more than H.264 encoders take
+			if slices.Contains(c[0], "hevc") {
+				f.VCodec = "hevc"
+			} else {
+				f.W, f.H = even(float64(f.W)*4096/float64(big)), even(float64(f.H)*4096/float64(big))
+			}
+		}
+	} else {
+		f.W, f.H = 0, 0
+	}
 	if f.ARate != 44100 || f.ACodec == "opus" { // Opus always works at 48000
 		f.ARate = 48000
 	}
@@ -135,19 +166,7 @@ func (f *Format) videoKbps(dur float64) int {
 		if dur <= 0 {
 			return 0
 		}
-		sound := 0
-		switch f.ACodec {
-		case "none":
-		case "pcm16":
-			sound = 1536
-		case "pcm24":
-			sound = 2304
-		case "flac":
-			sound = 1000
-		default:
-			sound = f.AKbps
-		}
-		return max(150, int(f.MB*8*1024*0.94/dur)-sound)
+		return max(150, int(f.MB*8*1024*1.024*0.96/dur)-f.soundKbps())
 	}
 	return 0
 }
@@ -156,7 +175,17 @@ func (f *Format) videoKbps(dur float64) int {
 // Hardware asked for one.
 func (f *Format) VideoArgs(enc string, fps, h int, noB bool, dur float64) []string {
 	q, k := f.Quality-1, f.videoKbps(dur)
-	at := func(v ...int) string { return strconv.Itoa(v[q]) }
+	at := func(v ...int) string { // the encoder's number for the quality; the exact one lies between two levels
+		if f.Pct == 0 {
+			return strconv.Itoa(v[q])
+		}
+		x := float64(f.Pct) / 25
+		i := min(int(x), len(v)-2)
+		return strconv.Itoa(int(math.Round(float64(v[i]) + (float64(v[i+1])-float64(v[i]))*(x-float64(i)))))
+	}
+	pace := func(fast, mid, best string) string {
+		return cmp.Or(map[string]string{"fast": fast, "best": best}[f.Speed], mid)
+	}
 	rate := func() []string {
 		return []string{"-b:v", fmt.Sprintf("%dk", k), "-maxrate", fmt.Sprintf("%dk", k*13/10), "-bufsize", fmt.Sprintf("%dk", k*2)}
 	}
@@ -164,8 +193,8 @@ func (f *Format) VideoArgs(enc string, fps, h int, noB bool, dur float64) []stri
 	var a []string
 	switch f.VCodec {
 	case "vp9":
-		speed := "4"
-		if h > 1080 {
+		speed := pace("6", "4", "2")
+		if h > 1080 && f.Speed == "" {
 			speed = "5"
 		}
 		a = []string{"-c:v", "libvpx-vp9", "-deadline", "good", "-cpu-used", speed, "-row-mt", "1", "-tile-columns", "2", "-g", gop}
@@ -203,28 +232,28 @@ func (f *Format) VideoArgs(enc string, fps, h int, noB bool, dur float64) []stri
 		}
 		switch {
 		case strings.HasSuffix(enc, "_nvenc"):
-			a = append(a, "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-spatial-aq", "1", "-g", gop, "-bf", map[bool]string{true: "0", false: "2"}[noB])
+			a = append(a, "-preset", pace("p3", "p5", "p7"), "-tune", "hq", "-rc", "vbr", "-spatial-aq", "1", "-g", gop, "-bf", map[bool]string{true: "0", false: "2"}[noB])
 			if k > 0 {
 				a = append(append(a, rate()...), "-multipass", "fullres")
 			} else {
 				a = append(a, "-cq", cq, "-b:v", "0")
 			}
 		case strings.HasSuffix(enc, "_amf"):
-			a = append(a, "-usage", "transcoding", "-quality", "quality", "-g", gop)
+			a = append(a, "-usage", "transcoding", "-quality", pace("speed", "quality", "quality"), "-g", gop)
 			if k > 0 {
 				a = append(append(a, "-rc", "vbr_peak"), rate()...)
 			} else {
 				a = append(a, "-rc", "cqp", "-qp_i", cq, "-qp_p", cq)
 			}
 		case strings.HasSuffix(enc, "_qsv"):
-			a = append(a, "-preset", "medium", "-g", gop)
+			a = append(a, "-preset", pace("veryfast", "medium", "veryslow"), "-g", gop)
 			if k > 0 {
 				a = append(a, rate()...)
 			} else {
 				a = append(a, "-global_quality", cq)
 			}
 		case enc == "libsvtav1":
-			a = append(a, "-preset", "8", "-g", gop)
+			a = append(a, "-preset", pace("10", "8", "5"), "-g", gop)
 			if k > 0 {
 				a = append(a, "-b:v", fmt.Sprintf("%dk", k))
 			} else {
@@ -273,7 +302,10 @@ func (f *Format) AudioArgs() []string {
 // OutArgs are the end of the command for this format, and the graph changed to
 // make only what the file holds.
 func (f *Format) OutArgs(g []string, enc string, fps, h int, noB bool, dur float64) (graph []string, args []string) {
-	graph = g
+	graph = f.fitGraph(g)
+	if f.W > 0 {
+		h = min(f.W, f.H)
+	}
 	video, audio := !f.AudioOnly(), f.ACodec != "none"
 	vout := "[vout]"
 	if f.Ext == "gif" { // its 256 colours are picked from the video itself
@@ -353,4 +385,63 @@ func keepFor(g []string, want []string) []string {
 		}
 	}
 	return out
+}
+
+// Inner is the size the edited video (cw x ch) is made at for this format; it
+// is then put in the format's own frame when the two have different shapes.
+func (f *Format) Inner(cw, ch int) (int, int) {
+	if f.W == 0 || cw <= 0 || ch <= 0 {
+		return even(float64(cw)), even(float64(ch))
+	}
+	kw, kh := float64(f.W)/float64(cw), float64(f.H)/float64(ch)
+	if math.Abs(kw/kh-1) < 0.012 { // the same shape
+		return f.W, f.H
+	}
+	k := math.Min(kw, kh)
+	if f.Fit == "fill" {
+		k = math.Max(kw, kh)
+		return max(even(float64(cw)*k), f.W), max(even(float64(ch)*k), f.H)
+	}
+	return max(min(even(float64(cw)*k), f.W), 2), max(min(even(float64(ch)*k), f.H), 2)
+}
+
+// fitGraph puts the finished picture in the format's own frame.
+func (f *Format) fitGraph(g []string) []string {
+	if f.W == 0 || f.AudioOnly() {
+		return g
+	}
+	out := make([]string, len(g))
+	for i, s := range g {
+		out[i] = strings.ReplaceAll(s, "[vout]", "[vwhole]")
+	}
+	end := fmt.Sprintf(",setsar=1,format=%s[vout]", f.PixFmt())
+	switch f.Fit {
+	case "fill":
+		p := float64(f.Pos-1) / 99
+		if f.Pos == 50 {
+			p = 0.5
+		}
+		return append(out, fmt.Sprintf("[vwhole]crop=%d:%d:(iw-ow)*%s:(ih-oh)*%s%s", f.W, f.H, f3(p), f3(p), end))
+	case "bars":
+		return append(out, fmt.Sprintf("[vwhole]pad=%d:%d:(ow-iw)/2:(oh-ih)/2:black%s", f.W, f.H, end))
+	}
+	return append(out, "[vwhole]split=2[vfb][vfw]",
+		fmt.Sprintf("[vfb]scale=%d:%d:force_original_aspect_ratio=increase:flags=bilinear,crop=%d:%d,boxblur=6:2,eq=brightness=-0.08,scale=%d:%d:flags=bicubic,setsar=1[vfbg]",
+			max(even(float64(f.W)/4), 40), max(even(float64(f.H)/4), 40), max(even(float64(f.W)/4), 40), max(even(float64(f.H)/4), 40), f.W, f.H),
+		"[vfbg][vfw]overlay=(W-w)/2:(H-h)/2"+end)
+}
+
+// soundKbps is about what the sound takes.
+func (f *Format) soundKbps() int {
+	switch f.ACodec {
+	case "none":
+		return 0
+	case "pcm16":
+		return f.ARate * 32 / 1000
+	case "pcm24":
+		return f.ARate * 48 / 1000
+	case "flac":
+		return 900
+	}
+	return f.AKbps
 }

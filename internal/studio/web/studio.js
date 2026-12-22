@@ -1739,7 +1739,7 @@ function select(kind, id, idx) {
   const fresh = kind === 'ov' && !(S.sel && S.sel.kind === 'ov' && S.sel.id === id);
   S.sel = kind ? { kind, id, idx } : null; S.fx = null;
   renderTimeline(); renderInspector(); renderOverlaysAt(S.t);
-  if (kind === 'trans') setRail('trans');
+  if (kind === 'trans' || S.rail === 'trans') setRail('trans');
   else if (S.rail === 'color' || (S.rail === 'text' && S.textTab && S.textTab !== 'looks')) renderRail();
   if (fresh) fxPlay(selItem()); // selecting a text or sticker shows how it moves
 }
@@ -1813,7 +1813,7 @@ function deleteSel() {
 /* ------------------------------------------------------------ left panel: what can be added */
 function setRail(tab) {
   S.rail = tab;
-  renderRail(); navRender();
+  renderRail(); navRender(); if (S.P && !S.sel) renderInspector();
 }
 function renderRail() {
   const body = $('railBody');
@@ -2165,7 +2165,7 @@ function bindEdgeFade(body) {
   }
 }
 function renderTransRail(body) {
-  const s = S.sel && S.sel.kind === 'trans' ? S.P.segments.find((x) => x.id === S.sel.id) : null;
+  const s = cutNear();
   const n = S.P.segments.length;
   body.innerHTML = edgeFadeBox() + (n < 2 ? `<div class="foot">${T('الانتقالات تنحط بين قطعتين. قص الفيديو أول («قص هني» تحت)، بعدين اضغط على المعيّن بين القطعتين.', 'Transitions go between two pieces. Split the video first ("Split here" below), then click the diamond between the pieces.')}</div>`
     : !s ? `<div class="foot">${T('اضغط على المعيّن ◆ بين قطعتين بالخط الزمني، واختار الانتقال هني.', 'Click the ◆ diamond between two pieces on the timeline, then pick the transition here.')}</div>`
@@ -2188,14 +2188,14 @@ function renderTransRail(body) {
 }
 $('railBody').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tr]'); if (!b) return;
-  if (!S.sel || S.sel.kind !== 'trans') { toast(T('اختار مكان الانتقال أول: اضغط على المعيّن ◆ بين قطعتين بالخط الزمني.', 'Pick where the transition goes first: click the ◆ diamond between two pieces on the timeline.')); return; }
-  const id = S.sel.id, type = b.dataset.tr;
+  const near = cutNear(); if (!near) { toast(T('الانتقالات تنحط بين قطعتين. قص الفيديو أول.', 'Transitions go between two pieces. Split the video first.')); return; }
+  const id = near.id, type = b.dataset.tr; if (!S.sel || S.sel.id !== id) select('trans', id);
   commit(() => { const s = S.P.segments.find((x) => x.id === id); if (!s) return; if (type === 'none') delete s.trans; else s.trans = { type, dur: s.trans ? s.trans.dur : 0.5 }; });
   renderRail();
   const st = starts(), i = S.P.segments.findIndex((x) => x.id === id); if (i > 0) seek(Math.max(0, st[i] - 0.8));
 });
 function applyTransAll() {
-  const s = S.sel && S.P.segments.find((x) => x.id === S.sel.id); if (!s || !s.trans) return;
+  const s = cutNear(); if (!s || !s.trans) return;
   commit(() => S.P.segments.forEach((g, i) => { if (i > 0) g.trans = { ...s.trans }; }));
 }
 
@@ -2226,7 +2226,7 @@ function renderTools(body) {
     ${capOpt().fixes.length ? `<div class="fld" style="margin-top:8px"><label>${T('تصحيحات محفوظة', 'Saved fixes')}</label><div class="fix-chips">${capOpt().fixes.map(([f, w], i) => `<span class="fix-chip"><s>${esc(f)}</s>←<b>${esc(w) || T('(تنحذف)', '(removed)')}</b><button data-fixdel="${i}" title="${T('احذف التصحيح', 'Remove the fix')}">×</button></span>`).join('')}</div></div>` : ''}
     ${S.capJob.need ? whisperPanel(W) : `<button class="btn small" style="margin-top:8px" ${S.capJob.busy ? 'disabled' : ''} onclick="runCaptions()">${S.capJob.busy ? T('جاري الكتابة...', 'Writing...') : (S.P.captions.lines || []).length ? T('اكتبها من جديد', 'Write them again') : T('اكتب الكلام', 'Write the words')}</button>`}
     ${S.capJob.busy || S.capJob.msg ? `<div class="prog"><i style="width:${Math.round(S.capJob.pct * 100)}%"></i></div><div class="foot">${esc(S.capJob.msg)}</div>` : ''}
-    ${(S.P.captions.lines || []).length ? `<label class="chk"><input type="checkbox" id="capOn" ${S.P.captions.on ? 'checked' : ''}> ${T('اعرض الترجمة على الفيديو', 'Show captions on the video')}</label><button class="btn small ghost" onclick="select('cap', null, 0)">${T('عدّل الكلمات والشكل', 'Edit the words and look')}</button>` : `<button class="btn small ghost" style="margin-top:8px" onclick="capAddLine()">${T('أو اكتبها بيدك: أضف سطر عند المؤشر', 'Or type it yourself: add a line at the playhead')}</button>`}
+    ${(S.P.captions.lines || []).length ? `<label class="chk"><input type="checkbox" id="capOn" ${S.P.captions.on ? 'checked' : ''}> ${T('اعرض الترجمة على الفيديو', 'Show captions on the video')}</label><button class="btn small ghost" onclick="select('cap', null, 0); $('insp').querySelector('[data-cline]').scrollIntoView({ block: 'center' })">${T('عدّل الكلمات والشكل', 'Edit the words and look')}</button>` : `<button class="btn small ghost" style="margin-top:8px" onclick="capAddLine()">${T('أو اكتبها بيدك: أضف سطر عند المؤشر', 'Or type it yourself: add a line at the playhead')}</button>`}
   </div>
   <div class="tool"><h5><svg><use href="#i-phone"/></svg>${T('نسخة طولية 9:16', 'Vertical 9:16')}</h5>
     <p>${T('للتيك توك والريلز والشورتس. اختار الشكل، وحدد مكان الكاميرا ووسط اللعب من المعاينة.', 'For TikTok, Reels and Shorts. Pick a layout and mark the camera and the middle of the game on the preview.')}</p>
@@ -2394,7 +2394,7 @@ function renderInspector(light) { renderInspector0(light); foldInsp($('insp')); 
 function renderInspector0(light) {
   const box = $('insp'), s = S.sel;
   if (light && s && s.kind === 'ov' && document.activeElement && box.contains(document.activeElement)) return; // don't disturb typing
-  if (!s) { box.innerHTML = inspProject(); bindProject(box); return; }
+  if (!s) { inspTool(box); return; }
   if (s.kind === 'seg') { const g = S.P.segments.find((x) => x.id === s.id); if (g) { box.innerHTML = inspSeg(g); bindSeg(box, g); return; } }
   if (s.kind === 'gap') {
     const g = S.P.segments.find((x) => x.id === s.id);
@@ -2411,8 +2411,8 @@ function renderInspector0(light) {
   if (s.kind === 'au') { const a = S.P.audio.find((x) => x.id === s.id); if (a) { box.innerHTML = inspAu(a); bindAu(box, a); return; } }
   if (s.kind === 'trk') { box.innerHTML = inspTrack(s.idx); bindTrack(box, s.idx); return; }
   if (s.kind === 'cap') { box.innerHTML = inspCaptions(); bindCaptions(box); return; }
-  if (s.kind === 'trans') { box.innerHTML = `<h3>${T('انتقال', 'Transition')}</h3><div class="sub">${T('اختار نوع الانتقال ومدته من اللوحة الثانية.', 'Pick the transition and its length in the other panel.')}</div><button class="btn small danger" onclick="deleteSel()">${T('شيل الانتقال', 'Remove the transition')}</button>`; return; }
-  box.innerHTML = inspProject(); bindProject(box);
+  if (s.kind === 'trans') { p9Trans(box); return; }
+  inspTool(box);
 }
 function inspProject() {
   const mic = S.P.tracks.some((t) => t.kind === 'mic');
@@ -2769,8 +2769,9 @@ function bindTrack(box, k) {
   box.querySelector('#trMute').onchange = (e) => commit(() => { S.P.tracks[k].mute = e.target.checked; });
 }
 function inspCaptions() {
-  const st = capStyle(), lines = S.P.captions.lines || [], cur = S.sel.idx || 0;
+  const st = capStyle(), lines = S.P.captions.lines || [], cur = S.sel && S.sel.kind === 'cap' ? S.sel.idx || 0 : lines.findIndex((l) => S.t >= l.from && S.t < l.to);
   return `<h3>${T('الترجمة', 'Captions')}</h3><div class="sub">${T('عدّل أي كلمة غلط، والشكل يتطبق على كل الأسطر.', 'Fix any wrong word; the look applies to every line.')}</div>
+  <button class="btn small" id="cAdd" style="margin-bottom:8px"><svg><use href="#i-plus"/></svg>${T('أضف سطر عند المؤشر', 'Add a line at the playhead')}</button>
   <div class="lbl">${T('أشكال جاهزة (وقف بالماوس تشوفها)', 'Ready looks (point to see them)')}</div>${capLookCards()}
   <div class="grid2">${fld(T('الكلمة وقت ما تنقال', 'The word being said'), null, `<select id="cWord">${CAP_WORDS.map(([k, ar, en]) => `<option value="${k}"${(st.word || '') === k ? ' selected' : ''}>${T(ar, en)}</option>`).join('')}</select>`)}
     ${fld(T('كم كلمة بالشاشة', 'Words on screen'), null, `<select id="cChunk">${[[0, 'السطر كامل', 'Whole line'], [1, '1', '1'], [2, '2', '2'], [3, '3', '3'], [4, '4', '4'], [5, '5', '5'], [6, '6', '6']].map(([k, ar, en]) => `<option value="${k}"${(st.chunk || 0) === k ? ' selected' : ''}>${T(ar, en)}</option>`).join('')}</select>`)}</div>
@@ -2785,7 +2786,6 @@ function inspCaptions() {
   <button class="btn small" id="cRepl" style="margin-top:6px">${T('بدّلها بكل الأسطر', 'Replace in every line')}</button>
   <div class="foot">${T('البرنامج يحفظ التصحيح، وبالمقاطع الجاية يبدّل هالكلمة بروحه.', 'The fix is saved, and in later clips this word is replaced automatically.')}</div>
   <div class="hr"></div>
-  <button class="btn small" id="cAdd" style="margin-bottom:8px"><svg><use href="#i-plus"/></svg>${T('أضف سطر عند المؤشر', 'Add a line at the playhead')}</button>
   <div style="max-height:46vh;overflow:auto">${lines.map((l, i) => `<div class="list-item" style="flex-direction:column;align-items:stretch${i === cur ? ';border-color:var(--accent)' : ''}"><div class="row"><button class="ibtn" data-cgo="${i}"><svg><use href="#i-play"/></svg></button><span class="cap-times" dir="ltr" translate="no"><input type="text" class="cap-t" data-ct="${i}" data-end="0" value="${fmt(l.from)}" title="${T('وقت البداية', 'Start time')}"> → <input type="text" class="cap-t" data-ct="${i}" data-end="1" value="${fmt(l.to)}" title="${T('وقت النهاية', 'End time')}"></span><span class="spacer"></span><button class="ibtn" data-cdel="${i}"><svg><use href="#i-x"/></svg></button></div><textarea data-cline="${i}" dir="auto" style="min-height:38px">${esc(l.text)}</textarea></div>`).join('')}</div>`;
 }
 function bindCaptions(box) {
@@ -3274,6 +3274,7 @@ window.stEvent = (name, d) => {
     case 'st_reverse': onReverse(d); break;
     case 'st_bumper': onBumper(d); break;
     case 'st_beats': onBeats(d); break;
+    case 'st_size': onSizeTest(d); break;
     case 'st_mproxy':
       if (d.url) { S.urls['vp:' + d.file] = d.url; stageMsg(''); seek(S.t); }
       else if (d.error) { stageMsg(''); toast(T('ما قدرنا نجهّز معاينة هالفيديو. الحفظ بيشتغل عادي.', "Couldn't make a preview of this video. Saving still works."), 'err'); }
@@ -4985,7 +4986,7 @@ function bindSplit(id, key) {
 }
 bindSplit('splitRail', 'rail');
 bindSplit('splitInsp', 'insp');
-navInit();
+navInit(); softInit();
 window.addEventListener('themechange', () => { if (S.P) renderTimeline(); });
 window.addEventListener('focus', () => { if (window.stThemeGet) call('stThemeGet').then((v) => { if (typeof v === 'string' && v && JSON.stringify(ThemeKit.get()) !== JSON.stringify(JSON.parse(v))) ThemeKit.set(v); }).catch(() => {}); });
 function toggleMixer() { S.mixerOff = !S.mixerOff; $('mixer').hidden = S.mixerOff; renderTimeline(); if (!S.mixerOff) mixFit(); }
@@ -5204,7 +5205,7 @@ $('stage').addEventListener('pointerdown', (e) => {
 function renderAll() {
   if (S.trim) { renderTrim(); requestDraw(); return; }
   renderTimeline(); renderInspector(); renderMixer();
-  if (S.rail === 'tools' || S.rail === 'trans' || S.rail === 'color') renderRail();
+  if (S.rail === 'tools' || S.rail === 'trans' || S.rail === 'color' || (S.rail === 'shorts' && !S.sel)) renderRail();
   capShown = null;
   renderOverlaysAt(S.t); requestDraw();
 }

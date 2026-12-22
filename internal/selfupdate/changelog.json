@@ -7,8 +7,8 @@
     "en": "A new layout: seven sections in the menu, each section's pages as tabs on top, and six big buttons on the home page."
    },
    {
-    "ar": "ترتيب جديد للاستوديو: كل الأدوات بقائمة وحدة على الجنب (أساسي، تلقائي، قناتي) مع بحث، واللوحات توسعها وتثبتها، والخيارات القليلة الاستخدام تحت «خيارات أكثر».",
-    "en": "A new studio layout: every tool in one side list (basics, automatic, my channel) with a search, panels you widen and lock, and rarely used options under “More options”."
+    "ar": "ترتيب جديد للاستوديو: كل الأدوات بقائمة وحدة على الجنب (أساسي، تلقائي، قناتي) مع بحث، واللوحات توسعها وتثبتها، والخيارات القليلة الاستخدام تحت «خيارات أكثر». وإعدادات الأداة اللي تختارها تطلع على الجهة الثانية وتبقى.",
+    "en": "A new studio layout: every tool in one side list (basics, automatic, my channel) with a search, panels you widen and lock, and rarely used options under “More options”. The settings of the tool you pick show on the other side and stay there."
    },
    {
     "ar": "ألوان الواجهة: عشرة ألوان جاهزة أو لون من عندك، ويتغير بالبرنامج والاستوديو مع بعض.",
@@ -19,8 +19,8 @@
     "en": "My games: every game on your PC on one page, and new games are added by themselves."
    },
    {
-    "ar": "حفظ الفيديو بأكثر من صيغة: MP4 و MOV و MKV و WebM و AVI و GIF، أو الصوت بس MP3 و WAV و M4A و FLAC و OPUS. تسوي إعدادك الخاص وتسميه وتعدله، والنجمة تحطه أول القائمة.",
-    "en": "Save in many formats: MP4, MOV, MKV, WebM, AVI and GIF, or sound only as MP3, WAV, M4A, FLAC and OPUS. Make, name and edit your own settings, and star the ones you use most."
+    "ar": "حفظ الفيديو بأكثر من صيغة: MP4 و MOV و MKV و WebM و AVI و GIF، أو الصوت بس MP3 و WAV و M4A و FLAC و OPUS. تسوي إعدادك الخاص وتسميه وتعدله، والنجمة تحطه أول القائمة. تختار الشكل (عرضي، طولي، مربع وغيرها) أو تكتب العرض والطول بنفسك، وحجم الملف ينقاس من مقطعك نفسه قبل الحفظ.",
+    "en": "Save in many formats: MP4, MOV, MKV, WebM, AVI and GIF, or sound only as MP3, WAV, M4A, FLAC and OPUS. Make, name and edit your own settings, and star the ones you use most. Pick a shape (landscape, vertical, square and more) or type the width and height, and the file size is measured on your own clip before saving."
    },
    {
     "ar": "تحفظ أكثر من نسخة من الفيديو مرة وحدة.",

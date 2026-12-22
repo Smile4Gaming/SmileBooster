@@ -92,7 +92,8 @@ function capAddLine() {
   const nx = L.find((l) => l.from > a), to = Math.min(outDur(), nx ? nx.from : Infinity, a + 2.5);
   if (to - a < 0.3) { toast(T('المكان ضيق هني. حرّك المؤشر.', 'There is too little room here. Move the playhead.')); return; }
   const l = { from: a, to: Math.round(to * 100) / 100, text: T('اكتب الكلام هني', 'Type the words here') };
-  commit(() => { L.push(l); L.sort((p, q) => p.from - q.from); S.P.captions.on = true; }); select('cap', null, S.P.captions.lines.findIndex((p) => p.from === l.from));
+  commit(() => { L.push(l); L.sort((p, q) => p.from - q.from); S.P.captions.on = true; }); const i = S.P.captions.lines.findIndex((p) => p.from === l.from); select('cap', null, i);
+  setTimeout(() => { const ta = $('insp').querySelector(`[data-cline="${i}"]`); if (ta) { ta.scrollIntoView({ block: 'center' }); ta.focus(); ta.select(); } }, 30);
 }
 // the cards with the looks: they play while the mouse is on them
 function capLookCards() {
@@ -259,7 +260,8 @@ function capsFor(src, P = S.P) {
 /* ------------------------------------------------------------ short clips */
 S8.sh = { len: 30, count: 5, tall: true, caps: true, list: null, sel: new Set(), play: null, look: 'beast' };
 const WHY = { mark: ['علّمتها أنت', 'You marked it'], mic: ['حماس بصوتك', 'You got loud'], voice: ['حماس الشباب', 'Friends got loud'], game: ['صوت اللعبة قوي', 'Loud game'] };
-function renderShorts(body) {
+function renderShorts(body) { renderShorts0(body); shortsSide(); }
+function renderShorts0(body) {
   const q = S8.sh, V = S.P.vertical, n = q.list ? q.list.filter((m) => q.sel.has(m.id)).length : 0;
   const seg = (id, cur, L) => `<div class="seg wrap" id="${id}">${L.map(([v, ar, en]) => `<button data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${T(ar, en)}</button>`).join('')}</div>`;
   body.innerHTML = `<h4>${T('البرنامج يسمع المقطع ويطلع أحمى اللحظات، وتحفظها مقاطع قصيرة', 'The program listens to the clip, finds the best moments, and saves them as short clips')}</h4>

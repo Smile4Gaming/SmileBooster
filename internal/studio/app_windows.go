@@ -89,6 +89,7 @@ type app struct {
 	lastVer  time.Time         // when the editing was last kept as a version
 	jobs     map[string]string // job -> folder
 	cancel   context.CancelFunc
+	testStop context.CancelFunc // the size test that is running
 	busy     atomic.Bool
 	frameMu  sync.Mutex
 	fxMu     sync.Mutex
@@ -594,6 +595,14 @@ func (a *app) presetFor(name string, vertical bool) (preset, bool) {
 		if p.fps == 0 {
 			p.fps = max(min(a.info.FPS, 240), 24)
 		}
+		if f.W > 0 { // the owner's own size
+			cw, ch := a.info.Width, a.info.Height
+			if vertical {
+				cw, ch = 1080, 1920
+			}
+			p.w, p.h = f.Inner(cw, ch)
+			return p, true
+		}
 		h := f.Height
 		if vertical {
 			if h == 0 {
@@ -750,6 +759,11 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 	}
 	defer a.end()
 	defer a.endJob(job)
+	a.mu.Lock()
+	if a.testStop != nil {
+		a.testStop()
+	}
+	a.mu.Unlock()
 	dir := a.jobDir(job)
 	p.Source = a.info.File
 	p.Normalize()
@@ -880,10 +894,76 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 				}
 			}
 		}
-		c = a.addClip(out, dur, pr.w, pr.h, codec, []string{"Mix"}, true, []string{"mix"}, nil)
+		w, h := pr.w, pr.h
+		if pr.f != nil && pr.f.W > 0 {
+			w, h = pr.f.W, pr.f.H
+		}
+		c = a.addClip(out, dur, w, h, codec, []string{"Mix"}, true, []string{"mix"}, nil)
 	}
 	config.Logf(i18n.T("انحفظ المونتاج: %s"), out)
 	a.emit("st_export", map[string]any{"done": true, "clip": c, "secs": time.Since(start).Seconds()})
+}
+
+// sizeTest tells the page how big the file will be, from parts of the video
+// saved the same way. A new test, or saving, stops the one before.
+func (a *app) sizeTest(key string, p *Project, name string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	a.mu.Lock()
+	if a.testStop != nil {
+		a.testStop()
+	}
+	a.testStop = cancel
+	a.mu.Unlock()
+	fail := func() {
+		if ctx.Err() != context.Canceled {
+			a.emit("st_size", map[string]any{"key": key, "error": true})
+		}
+	}
+	p.Source = a.info.File
+	p.Normalize()
+	pr, ok := a.presetFor(name, p.Vertical.On)
+	if !ok || a.busy.Load() || (pr.f != nil && pr.f.AudioOnly()) {
+		fail()
+		return
+	}
+	var enc string
+	var noB bool
+	if pr.codec != "" {
+		var err error
+		if enc, noB, err = recorder.PickEncoder(pr.codec); err != nil {
+			fail()
+			return
+		}
+	}
+	ext := "mp4"
+	if pr.f != nil {
+		ext = pr.f.Ext
+	}
+	tmp, err := os.CreateTemp(a.cache, "size-*."+ext)
+	if err != nil {
+		fail()
+		return
+	}
+	out := tmp.Name()
+	_ = tmp.Close()
+	defer os.Remove(out)
+	args, length := BuildSizeTest(p, ExportOpts{Format: pr.f, OW: pr.w, OH: pr.h, FPS: pr.fps, Encoder: enc, NoB: noB, Quality: pr.quality, TargetMB: pr.targetMB,
+		HWDecode: true, VideoArgs: recorder.VideoArgs, Out: out})
+	if args == nil {
+		fail()
+		return
+	}
+	if _, err := a.ffmpeg(ctx, args, 0, nil); err != nil {
+		fail()
+		return
+	}
+	st, err := os.Stat(out)
+	if err != nil || st.Size() == 0 {
+		fail()
+		return
+	}
+	a.emit("st_size", map[string]any{"key": key, "mb": WholeMB(st.Size(), length, p, pr.f)})
 }
 
 // exportCopy saves the kept pieces without making the picture again.
@@ -1186,6 +1266,10 @@ func (a *app) bind() {
 		}
 		id, _ := a.newJob()
 		return map[string]any{"ok": true, "job": id, "w": pr.w, "h": pr.h, "fps": pr.fps}
+	})
+	b("stSizeTest", func(key string, p Project, name string) {
+		p.Duration = a.info.Duration
+		go a.sizeTest(key, &p, name)
 	})
 	b("stExportRun", func(job string, p Project, preset string, m ExportMedia) {
 		p.Duration = a.info.Duration
