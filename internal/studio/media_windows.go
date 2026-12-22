@@ -312,6 +312,52 @@ func (a *app) bindMedia(b func(string, any)) {
 			go a.mediaLook(file, streams)
 		}
 	})
+	// the owner's own stickers and fonts, kept in the studio's folder for every
+	// project; hiding one leaves its file, for the projects that use it
+	b("stMineAdd", func(kind string) []map[string]string {
+		title, pat := i18n.T("أضف ملصقات"), "*.png;*.gif;*.webp;*.jpg;*.jpeg"
+		if kind == "font" {
+			title, pat = i18n.T("أضف خطوط"), "*.ttf;*.otf;*.woff2;*.woff"
+		}
+		files, ok := winsys.PickOpenFiles(title, i18n.T("ملفات"), pat, winsys.DesktopDir())
+		if !ok {
+			return nil
+		}
+		var out []map[string]string
+		_ = os.MkdirAll(a.assetsDir(), 0o755)
+		for _, src := range files {
+			ext := strings.ToLower(filepath.Ext(src))
+			if !strings.Contains(";"+pat+";", ";*"+ext+";") {
+				continue
+			}
+			h := sha1.Sum([]byte(strings.ToLower(src)))
+			name := strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
+			dst := filepath.Join(a.assetsDir(), minePrefix(kind)+hex.EncodeToString(h[:6])+"-"+name+ext)
+			if err := copyFile(src, dst); err != nil {
+				continue
+			}
+			_ = os.Remove(dst + ".hidden")
+			out = append(out, map[string]string{"file": dst, "name": name, "url": a.urlFor(dst)})
+		}
+		return out
+	})
+	b("stMineList", func(kind string) []map[string]string {
+		out := []map[string]string{}
+		files, _ := filepath.Glob(filepath.Join(a.assetsDir(), minePrefix(kind)+"*"))
+		for _, f := range files {
+			p := strings.SplitN(strings.TrimSuffix(filepath.Base(f), filepath.Ext(f)), "-", 3)
+			if filepath.Ext(f) == ".hidden" || fileThere(f+".hidden") || len(p) != 3 {
+				continue
+			}
+			out = append(out, map[string]string{"file": f, "name": p[2], "url": a.urlFor(f)})
+		}
+		return out
+	})
+	b("stMineHide", func(file string) {
+		if a.serveable(file) && fileOK(file) {
+			_ = os.WriteFile(file+".hidden", nil, 0o644)
+		}
+	})
 	// stFreeze makes a still video of one frame of a video ("" = the opened clip)
 	b("stFreeze", func(file string, at float64) map[string]any { return a.freeze(file, at) })
 	// stReverse makes a backwards copy of a stretch of a video; it says how far
@@ -391,4 +437,33 @@ func (a *app) bindMedia(b func(string, any)) {
 		}
 		return out
 	})
+}
+
+func minePrefix(kind string) string {
+	if kind == "font" {
+		return "myfont-"
+	}
+	return "mysticker-"
+}
+
+func fileThere(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// serveFonts puts the text fonts where the page reads them (f/font-<name>).
+func (a *app) serveFonts() {
+	dir := filepath.Join(a.dataDir, "textfonts") // one copy for every clip
+	_ = os.MkdirAll(dir, 0o755)
+	list, _ := textFonts.ReadDir("web/fonts")
+	for _, e := range list {
+		b, err := textFonts.ReadFile("web/fonts/" + e.Name())
+		if err != nil {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		if st, err := os.Stat(p); err != nil || st.Size() != int64(len(b)) {
+			if err := os.WriteFile(p, b, 0o644); err != nil {
+				config.Logf("font %s: %v", e.Name(), err)
+			}
+		}
+		a.srv.Add("font-"+strings.TrimSuffix(e.Name(), ".woff2"), p)
+	}
 }

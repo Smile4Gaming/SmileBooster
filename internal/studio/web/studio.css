@@ -16,36 +16,11 @@
   --neon-box: 0 0 6px rgba(255, 43, 63, .8), 0 0 18px rgba(255, 43, 63, .45), inset 0 0 8px rgba(255, 43, 63, .35);
   --warn: #ffb547;
   --ok: #7dffa8;
-  --font: "Segoe UI Variable Text", "Segoe UI", Inter, Tahoma, "Noto Sans Arabic", sans-serif;
+  --font: "Segoe UI Variable Text", "Segoe UI", Inter, Tahoma, sans-serif;
   --display: Tektur, "Segoe UI Variable Display", "Segoe UI", sans-serif;
   --track-v: #3d0b14;
   --track-a: #1a0a0d;
 }
-/* fonts for texts on the video (free licences: web/fonts/LICENSES.txt) */
-@font-face { font-family: "Cairo"; src: url(/*F:cairo.arabic*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF; }
-@font-face { font-family: "Cairo"; src: url(/*F:cairo.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Lalezar"; src: url(/*F:lalezar.arabic*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF; }
-@font-face { font-family: "Lalezar"; src: url(/*F:lalezar.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Changa"; src: url(/*F:changa.arabic*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF; }
-@font-face { font-family: "Changa"; src: url(/*F:changa.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Rakkas"; src: url(/*F:rakkas.arabic*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF; }
-@font-face { font-family: "Rakkas"; src: url(/*F:rakkas.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Lemonada"; src: url(/*F:lemonada.arabic*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF; }
-@font-face { font-family: "Lemonada"; src: url(/*F:lemonada.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Reem Kufi"; src: url(/*F:reem-kufi.arabic*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF; }
-@font-face { font-family: "Reem Kufi"; src: url(/*F:reem-kufi.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Aref Ruqaa"; src: url(/*F:aref-ruqaa.arabic*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF; }
-@font-face { font-family: "Aref Ruqaa"; src: url(/*F:aref-ruqaa.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Marhey"; src: url(/*F:marhey.arabic*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF; }
-@font-face { font-family: "Marhey"; src: url(/*F:marhey.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Blaka"; src: url(/*F:blaka.arabic*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF; }
-@font-face { font-family: "Blaka"; src: url(/*F:blaka.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Bangers"; src: url(/*F:bangers.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Anton"; src: url(/*F:anton.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Bebas Neue"; src: url(/*F:bebas-neue.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Luckiest Guy"; src: url(/*F:luckiest-guy.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Permanent Marker"; src: url(/*F:permanent-marker.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
-@font-face { font-family: "Press Start 2P"; src: url(/*F:press-start-2p.latin*/) format("woff2"); font-weight: 1 1000; unicode-range: U+0000-05FF,U+1E00-20CF; }
 @font-face { font-family: Tektur; src: url(/*FONT*/) format("truetype"); font-weight: 400 700; font-display: block; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -181,7 +156,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .tile { aspect-ratio: 1; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); display: grid; place-items: center; cursor: pointer; padding: 6px; overflow: hidden; }
 .tile:hover { border-color: var(--accent); background: var(--surface2); }
-.tile img { max-width: 100%; max-height: 100%; }
+.tile { min-width: 0; min-height: 0; } .tile img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .tile.emo { font-size: 30px; font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; aspect-ratio: 1; }
 .tiles.emo { grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .tiles.emo .tile { padding: 0; border-radius: 8px; font-size: 24px; }
@@ -569,3 +544,18 @@ kbd { font: 11px/1 Tektur, monospace; direction: ltr; padding: 3px 6px; border-r
 .tpls .tpl { margin: 0; height: 66px; padding: 0; }
 .tpls .tpl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tpls canvas { width: 100%; height: 100%; object-fit: contain; }
+
+/* fonts, moves and more stickers */
+.fonts { display: flex; flex-direction: column; gap: 6px; }
+.fontrow { display: flex; flex-direction: column; gap: 1px; align-items: stretch; text-align: center; padding: 7px 10px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 62px; }
+.fontrow span { font-size: 24px; line-height: 1.5; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.fontrow i { font-style: normal; font-size: 11px; color: var(--muted); }
+.fontrow:hover { border-color: var(--accent); } .fontrow.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tiles.words, .tiles.lines, .tiles.bubbles { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.tile.wide { aspect-ratio: 16 / 9; }
+.tiles.flags { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); }
+.tiles.flags .tile { aspect-ratio: 4 / 3; }
+.tiles.lines .tile, .tiles.bubbles .tile, .tiles.arrows .tile, .tiles.shapes .tile { background: #2b2226; }
+.tile.mine { position: relative; padding: 0; } .tile.mine > button:first-child { all: unset; cursor: pointer; width: 100%; height: 100%; display: grid; place-items: center; padding: 6px; box-sizing: border-box; }
+.tile.mine > button:first-child:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tile.mine .ibtn { position: absolute; top: 2px; inset-inline-end: 2px; background: rgba(0, 0, 0, .6); }

@@ -877,35 +877,67 @@ function updateTime() {
 }
 
 /* ------------------------------------------------------------ text, stickers, pictures */
-const FONTS = [
-  ['Cairo', 'Cairo'], ['Lalezar', 'Lalezar'], ['Changa', 'Changa'], ['Rakkas', 'Rakkas'], ['Lemonada', 'Lemonada'], ['Reem Kufi', 'Reem Kufi'], ['Aref Ruqaa', 'Aref Ruqaa'], ['Marhey', 'Marhey'], ['Blaka', 'Blaka'],
-  ['Bangers', 'Bangers', 'en'], ['Anton', 'Anton', 'en'], ['Bebas Neue', 'Bebas Neue', 'en'], ['Luckiest Guy', 'Luckiest Guy', 'en'], ['Permanent Marker', 'Permanent Marker', 'en'], ['Press Start 2P', 'Press Start 2P', 'en'],
-  ['Segoe UI', 'Segoe UI'], ['Segoe UI Black', 'Segoe UI Black'], ['Arial Black', 'Arial Black'], ['Impact', 'Impact'],
-  ['Tektur', 'Tektur'], ['Tahoma', 'Tahoma'], ['Sakkal Majalla', 'Sakkal Majalla'], ['Arabic Typesetting', 'Arabic Typesetting'], ['Comic Sans MS', 'Comic Sans MS'],
-];
+// [family, name, kind (ar: Arabic and English, en: English only, win: Windows' own, me: the owner's), file]
+const FONTS = [...(window.FONT_PACK || []).map(([n, f, k]) => [n, n, k, f]), ...['Segoe UI', 'Segoe UI Black', 'Arial Black', 'Impact', 'Tektur', 'Tahoma', 'Sakkal Majalla', 'Arabic Typesetting', 'Comic Sans MS'].map((n) => [n, n, 'win'])];
+{ // the browser reads a font file only when something is written with it
+  const st = document.createElement('style');
+  st.textContent = (window.FONT_PACK || []).map(([n, f, k, latin]) => (k === 'ar' ? `@font-face{font-family:"${n}";src:url(f/font-${f}.arabic) format("woff2");font-weight:1 1000;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF}` : '')
+    + (latin ? `@font-face{font-family:"${n}";src:url(f/font-${f}.latin) format("woff2");font-weight:1 1000;unicode-range:U+0000-05FF,U+1E00-20CF}` : '')).join('\n');
+  document.head.appendChild(st);
+}
 // text looks: the starting point; everything can be changed afterwards
 const TEMPLATES = [
-  { id: 'classic', ar: 'كلاسيك', en: 'Classic', style: { font: 'Segoe UI Black', size: 0.075, color: '#ffffff', stroke: '#000000', sw: 0.16, shadow: true, box: '' } },
-  { id: 'neon', ar: 'نيون', en: 'Neon', style: { font: 'Segoe UI Black', size: 0.08, color: '#ffe3e6', stroke: '#ff2b3f', sw: 0.05, glow: '#ff2b3f', shadow: false, box: '' } },
-  { id: 'boxed', ar: 'صندوق أحمر', en: 'Red box', style: { font: 'Segoe UI Black', size: 0.06, color: '#ffffff', stroke: '', sw: 0, shadow: false, box: '#e01426' } },
-  { id: 'title', ar: 'عنوان كبير', en: 'Big title', style: { font: 'Tektur', size: 0.12, color: '#ffffff', stroke: '#e01426', sw: 0.1, shadow: true, box: '' } },
-  { id: 'caption', ar: 'شريط أسود', en: 'Black bar', style: { font: 'Segoe UI', size: 0.055, color: '#ffd23f', stroke: '', sw: 0, shadow: false, box: 'rgba(0,0,0,0.78)' } },
-  { id: 'comic', ar: 'كوميك', en: 'Comic', style: { font: 'Impact', size: 0.09, color: '#ffd23f', stroke: '#000000', sw: 0.2, shadow: true, box: '' } },
+  { id: 'classic', in: 'pop', ar: 'كلاسيك', en: 'Classic', style: { font: 'Segoe UI Black', size: 0.075, color: '#ffffff', stroke: '#000000', sw: 0.16, shadow: true, box: '' } },
+  { id: 'neon', in: 'fade', loop: 'pulse', ar: 'نيون', en: 'Neon', style: { font: 'Segoe UI Black', size: 0.08, color: '#ffe3e6', stroke: '#ff2b3f', sw: 0.05, glow: '#ff2b3f', shadow: false, box: '' } },
+  { id: 'boxed', in: 'slide-right', ar: 'صندوق أحمر', en: 'Red box', style: { font: 'Segoe UI Black', size: 0.06, color: '#ffffff', stroke: '', sw: 0, shadow: false, box: '#e01426' } },
+  { id: 'title', in: 'zoom', ar: 'عنوان كبير', en: 'Big title', style: { font: 'Tektur', size: 0.12, color: '#ffffff', stroke: '#e01426', sw: 0.1, shadow: true, box: '' } },
+  { id: 'caption', in: 'slide-up', ar: 'شريط أسود', en: 'Black bar', style: { font: 'Segoe UI', size: 0.055, color: '#ffd23f', stroke: '', sw: 0, shadow: false, box: 'rgba(0,0,0,0.78)' } },
+  { id: 'comic', in: 'drop', ar: 'كوميك', en: 'Comic', style: { font: 'Impact', size: 0.09, color: '#ffd23f', stroke: '#000000', sw: 0.2, shadow: true, box: '' } },
   // the looks people use now
-  { id: 'tiktok', ar: 'تيك توك', en: 'Short video', style: { font: 'Cairo', size: 0.065, color: '#111111', stroke: '', sw: 0, hl: '#ffffff' } },
-  { id: 'beast', ar: 'تحدي', en: 'Challenge', style: { font: 'Lalezar', size: 0.11, color: '#ffe11a', stroke: '#000000', sw: 0.17, hs: [0.05, 0.08, '#000000'] } },
-  { id: 'fire', ar: 'نار', en: 'Fire', style: { font: 'Lalezar', size: 0.11, color: '#ffb300', grad: ['#fff27a', '#ff2a00'], stroke: '#3a0500', sw: 0.12, glow: '#ff5a00' } },
-  { id: 'gold', ar: 'ذهب', en: 'Gold', style: { font: 'Changa', size: 0.1, color: '#ffd76a', grad: ['#fff6c8', '#c98a12'], stroke: '#4a2c00', sw: 0.06, ext: [0.1, '#6b4300'] } },
-  { id: 'ice', ar: 'ثلج', en: 'Ice', style: { font: 'Changa', size: 0.095, color: '#c9f3ff', grad: ['#ffffff', '#46b7ff'], stroke: '#06305c', sw: 0.1, glow: '#58c8ff' } },
-  { id: 'three', ar: 'مجسّم', en: '3D', style: { font: 'Lalezar', size: 0.11, color: '#ffffff', stroke: '', sw: 0, ext: [0.17, '#e01426'], hs: [0.12, 0.24, 'rgba(0,0,0,0.45)'] } },
-  { id: 'double', ar: 'حدين', en: 'Double edge', style: { font: 'Changa', size: 0.095, color: '#ffffff', stroke: '#e01426', sw: 0.12, s2: '#ffffff', sw2: 0.26 } },
-  { id: 'hollow', ar: 'مفرّغ', en: 'Hollow', style: { font: 'Cairo', size: 0.11, color: 'none', stroke: '#ffffff', sw: 0.05, shadow: false } },
-  { id: 'glitch', ar: 'خلل', en: 'Glitch', style: { font: 'Changa', size: 0.1, color: '#ffffff', stroke: '', sw: 0, split: ['#ff0050', '#00e5ff', 0.045] } },
-  { id: 'marker', ar: 'قلم تعليم', en: 'Highlighter', style: { font: 'Marhey', size: 0.07, color: '#16120a', stroke: '', sw: 0, hl: '#ffe94a', skew: -0.08 } },
-  { id: 'royal', ar: 'ملكي', en: 'Royal', style: { font: 'Aref Ruqaa', size: 0.11, color: '#ffe9b0', grad: ['#fffbe6', '#e0b04a'], stroke: '#2b1500', sw: 0.05, shadow: true } },
-  { id: 'horror', ar: 'رعب', en: 'Horror', style: { font: 'Rakkas', size: 0.12, color: '#d10d1a', grad: ['#ff3b3b', '#5a0008'], stroke: '#000000', sw: 0.1, glow: '#7a0010' } },
-  { id: 'fun', ar: 'مرح', en: 'Fun', style: { font: 'Lemonada', size: 0.08, color: '#ffffff', stroke: '#7a2bff', sw: 0.16, hs: [0.04, 0.07, '#ffc93c'] } },
-  { id: 'fast', ar: 'سرعة', en: 'Fast', style: { font: 'Cairo', size: 0.09, color: '#ffffff', stroke: '', sw: 0, box: '#111111', skew: -0.22, grad: ['#ffffff', '#ff5566'] } },
+  { id: 'tiktok', in: 'pop', ar: 'تيك توك', en: 'Short video', style: { font: 'Cairo', size: 0.065, color: '#111111', stroke: '', sw: 0, hl: '#ffffff' } },
+  { id: 'beast', in: 'zoom', loop: 'beat', ar: 'تحدي', en: 'Challenge', style: { font: 'Lalezar', size: 0.11, color: '#ffe11a', stroke: '#000000', sw: 0.17, hs: [0.05, 0.08, '#000000'] } },
+  { id: 'fire', in: 'pop', loop: 'shake', ar: 'نار', en: 'Fire', style: { font: 'Lalezar', size: 0.11, color: '#ffb300', grad: ['#fff27a', '#ff2a00'], stroke: '#3a0500', sw: 0.12, glow: '#ff5a00' } },
+  { id: 'gold', in: 'zoom', ar: 'ذهب', en: 'Gold', style: { font: 'Changa', size: 0.1, color: '#ffd76a', grad: ['#fff6c8', '#c98a12'], stroke: '#4a2c00', sw: 0.06, ext: [0.1, '#6b4300'] } },
+  { id: 'ice', in: 'slide-down', loop: 'float', ar: 'ثلج', en: 'Ice', style: { font: 'Changa', size: 0.095, color: '#c9f3ff', grad: ['#ffffff', '#46b7ff'], stroke: '#06305c', sw: 0.1, glow: '#58c8ff' } },
+  { id: 'three', in: 'drop', ar: 'مجسّم', en: '3D', style: { font: 'Lalezar', size: 0.11, color: '#ffffff', stroke: '', sw: 0, ext: [0.17, '#e01426'], hs: [0.12, 0.24, 'rgba(0,0,0,0.45)'] } },
+  { id: 'double', in: 'pop', loop: 'pulse', ar: 'حدين', en: 'Double edge', style: { font: 'Changa', size: 0.095, color: '#ffffff', stroke: '#e01426', sw: 0.12, s2: '#ffffff', sw2: 0.26 } },
+  { id: 'hollow', in: 'zoom', ar: 'مفرّغ', en: 'Hollow', style: { font: 'Cairo', size: 0.11, color: 'none', stroke: '#ffffff', sw: 0.05, shadow: false } },
+  { id: 'glitch', in: 'fade', loop: 'shake', ar: 'خلل', en: 'Glitch', style: { font: 'Changa', size: 0.1, color: '#ffffff', stroke: '', sw: 0, split: ['#ff0050', '#00e5ff', 0.045] } },
+  { id: 'marker', in: 'words', ar: 'قلم تعليم', en: 'Highlighter', style: { font: 'Marhey', size: 0.07, color: '#16120a', stroke: '', sw: 0, hl: '#ffe94a', skew: -0.08 } },
+  { id: 'royal', in: 'fade', ar: 'ملكي', en: 'Royal', style: { font: 'Aref Ruqaa', size: 0.11, color: '#ffe9b0', grad: ['#fffbe6', '#e0b04a'], stroke: '#2b1500', sw: 0.05, shadow: true } },
+  { id: 'horror', in: 'zoom', loop: 'shake', ar: 'رعب', en: 'Horror', style: { font: 'Rakkas', size: 0.12, color: '#d10d1a', grad: ['#ff3b3b', '#5a0008'], stroke: '#000000', sw: 0.1, glow: '#7a0010' } },
+  { id: 'fun', in: 'drop', loop: 'swing', ar: 'مرح', en: 'Fun', style: { font: 'Lemonada', size: 0.08, color: '#ffffff', stroke: '#7a2bff', sw: 0.16, hs: [0.04, 0.07, '#ffc93c'] } },
+  { id: 'fast', in: 'slide-left', ar: 'سرعة', en: 'Fast', style: { font: 'Cairo', size: 0.09, color: '#ffffff', stroke: '', sw: 0, box: '#111111', skew: -0.22, grad: ['#ffffff', '#ff5566'] } },
+  { id: 'candy', ar: 'حلاوة', en: 'Candy', in: 'drop', style: { font: 'Baloo Bhaijaan 2', size: 0.1, color: '#ff8fd0', grad: ['#ffd1ec', '#ff3d9a'], stroke: '#ffffff', sw: 0.12, s2: '#b3126a', sw2: 0.24 } },
+  { id: 'toxic', ar: 'سام', en: 'Toxic', in: 'pop', loop: 'shake', style: { font: 'Rakkas', size: 0.115, color: '#b7ff2a', grad: ['#efff8a', '#4fbf00'], stroke: '#0c2600', sw: 0.12, glow: '#8dff00' } },
+  { id: 'night', ar: 'بنفسجي مضيء', en: 'Violet glow', in: 'fade', loop: 'pulse', style: { font: 'Alexandria', size: 0.085, color: '#f0e4ff', stroke: '#9b5cff', sw: 0.05, glow: '#8a3dff' } },
+  { id: 'cyan', ar: 'سماوي مضيء', en: 'Cyan glow', in: 'zoom', loop: 'pulse', style: { font: 'Readex Pro', size: 0.085, color: '#e6fdff', stroke: '#19e3ff', sw: 0.05, glow: '#00c8ff' } },
+  { id: 'sunset', ar: 'غروب', en: 'Sunset', in: 'slide-up', style: { font: 'Almarai', size: 0.095, color: '#ff8a5c', grad: ['#ffd36e', '#ff2f7d'], stroke: '#2a0a26', sw: 0.09 } },
+  { id: 'ocean', ar: 'بحر', en: 'Ocean', in: 'slide-right', loop: 'float', style: { font: 'Marhey', size: 0.095, color: '#7ff0e4', grad: ['#d6fff6', '#0a8fd6'], stroke: '#03304a', sw: 0.11 } },
+  { id: 'silver', ar: 'فضي', en: 'Silver', in: 'zoom', style: { font: 'Changa', size: 0.1, color: '#e8edf2', grad: ['#ffffff', '#8b97a5'], stroke: '#1c232b', sw: 0.06, ext: [0.1, '#48525e'] } },
+  { id: 'bronze', ar: 'نحاسي', en: 'Bronze', in: 'drop', style: { font: 'Jomhuria', size: 0.16, color: '#e9a36a', grad: ['#ffdcb8', '#9a4c17'], stroke: '#2e1300', sw: 0.05, ext: [0.07, '#5a2a0c'] } },
+  { id: 'block', ar: 'مجسّم أصفر', en: 'Yellow 3D', in: 'drop', style: { font: 'Lalezar', size: 0.115, color: '#ffe11a', stroke: '#111111', sw: 0.05, ext: [0.2, '#c45a00'] } },
+  { id: 'block2', ar: 'مجسّم أزرق', en: 'Blue 3D', in: 'spin', style: { font: 'Lalezar', size: 0.115, color: '#ffffff', stroke: '#04224d', sw: 0.05, ext: [0.2, '#1766e0'] } },
+  { id: 'retro', ar: 'قديم', en: 'Retro', in: 'slide-left', style: { font: 'Lemonada', size: 0.085, color: '#ffe8c2', stroke: '#7a2417', sw: 0.1, hs: [0.09, 0.11, '#2aa198'] } },
+  { id: 'pop2', ar: 'بوب', en: 'Pop art', in: 'pop', loop: 'beat', style: { font: 'Baloo Bhaijaan 2', size: 0.11, color: '#ffffff', stroke: '#111111', sw: 0.14, hs: [0.09, 0.1, '#ff2b8a'] } },
+  { id: 'green', ar: 'أخضر الربح', en: 'Win green', in: 'zoom', loop: 'beat', style: { font: 'Alexandria', size: 0.095, color: '#2bff88', stroke: '#00331a', sw: 0.16, shadow: true } },
+  { id: 'redbig', ar: 'خطر', en: 'Danger', in: 'zoom', loop: 'shake', style: { font: 'Cairo', size: 0.11, color: '#ff1f35', stroke: '#ffffff', sw: 0.13, s2: '#000000', sw2: 0.26 } },
+  { id: 'blackwhite', ar: 'أبيض وأسود', en: 'Black on white', in: 'slide-up', style: { font: 'Alexandria', size: 0.075, color: '#000000', stroke: '', sw: 0, box: '#ffffff' } },
+  { id: 'bluebox', ar: 'صندوق أزرق', en: 'Blue box', in: 'slide-right', style: { font: 'Almarai', size: 0.065, color: '#ffffff', stroke: '', sw: 0, box: '#1766e0' } },
+  { id: 'greenbox', ar: 'صندوق أخضر', en: 'Green box', in: 'pop', style: { font: 'Almarai', size: 0.065, color: '#062414', stroke: '', sw: 0, box: '#2bff88' } },
+  { id: 'purplehl', ar: 'سطور بنفسجي', en: 'Violet lines', in: 'words', style: { font: 'Tajawal', size: 0.07, color: '#ffffff', stroke: '', sw: 0, hl: '#7a2bff' } },
+  { id: 'redhl', ar: 'سطور حمر', en: 'Red lines', in: 'words', style: { font: 'Tajawal', size: 0.07, color: '#ffffff', stroke: '', sw: 0, hl: '#e01426' } },
+  { id: 'blackhl', ar: 'سطور سود', en: 'Black lines', in: 'type', style: { font: 'Readex Pro', size: 0.065, color: '#ffffff', stroke: '', sw: 0, hl: '#000000' } },
+  { id: 'glitch2', ar: 'خلل بنفسجي', en: 'Violet glitch', in: 'fade', loop: 'shake', style: { font: 'Noto Kufi Arabic', size: 0.085, color: '#ffffff', stroke: '', sw: 0, split: ['#9b5cff', '#23ff9c', 0.05] } },
+  { id: 'hollow2', ar: 'مفرّغ أحمر', en: 'Red hollow', in: 'zoom', style: { font: 'Alexandria', size: 0.11, color: 'none', stroke: '#ff2b3f', sw: 0.05, glow: '' } },
+  { id: 'hollow3', ar: 'مفرّغ مجسّم', en: 'Hollow shadow', in: 'slide-left', style: { font: 'Changa', size: 0.11, color: 'none', stroke: '#ffd23f', sw: 0.05 } },
+  { id: 'news', ar: 'خبر عاجل', en: 'Breaking', in: 'slide-right', loop: 'blink', style: { font: 'Noto Kufi Arabic', size: 0.06, color: '#ffffff', stroke: '', sw: 0, box: '#b80012', skew: -0.18 } },
+  { id: 'story', ar: 'قصة', en: 'Story', in: 'type', style: { font: 'Amiri', size: 0.09, color: '#fff6e0', stroke: '#000000', sw: 0.05, shadow: true } },
+  { id: 'diwani', ar: 'خط فخم', en: 'Calligraphy', in: 'fade', style: { font: 'Gulzar', size: 0.085, color: '#ffffff', stroke: '#000000', sw: 0.05, glow: '#d9a441' } },
+  { id: 'kufi', ar: 'كوفي', en: 'Kufi', in: 'zoom', style: { font: 'Reem Kufi', size: 0.105, color: '#ffffff', stroke: '#0a0306', sw: 0.1, hs: [0.05, 0.06, '#e01426'] } },
+  { id: 'hand', ar: 'خط يد', en: 'Handwriting', in: 'type', loop: 'swing', style: { font: 'Playpen Sans Arabic', size: 0.08, color: '#ffffff', stroke: '#111111', sw: 0.1 } },
+  { id: 'gothic', ar: 'أسطوري', en: 'Legend', in: 'fade', loop: 'float', style: { font: 'Blaka', size: 0.13, color: '#ffd76a', grad: ['#fff1c0', '#b5651d'], stroke: '#1a0a00', sw: 0.07, glow: '#ff7a00' } },
+  { id: 'digital', ar: 'رقمي', en: 'Digital', in: 'type', loop: 'blink', style: { font: 'Handjet', size: 0.12, color: '#6dff6d', stroke: '#002a00', sw: 0.05, glow: '#1fff1f' } },
 ];
 const ANIMS = [['none', 'بدون', 'None'], ['fade', 'تلاشي', 'Fade'], ['pop', 'يكبر فجأة', 'Pop'], ['slide-up', 'من تحت', 'From below'],
   ['slide-down', 'من فوق', 'From above'], ['slide-left', 'من اليمين', 'From the right'], ['slide-right', 'من اليسار', 'From the left'], ['type', 'كتابة حرف حرف', 'Typewriter'],
@@ -919,7 +951,7 @@ const LOOPS = [
   ['float', 'يطفو', 'Float', 60, (u) => ({ jy: 0.014 * Math.sin(u * 2 * Math.PI) })],
   ['blink', 'يومض', 'Blink', 24, (u) => ({ lop: u < 0.5 ? 1 : 0.25 })],
 ];
-const stickerById = (id) => (window.STICKERS || []).find((s) => s.id === id);
+const stickerById = (id) => (window.STICKER_MAP || new Map()).get(id);
 const imgCache = {};
 function loadImg(src) {
   if (imgCache[src]) return imgCache[src];
@@ -940,12 +972,15 @@ function renderOverlay(o, OW, OH, typeP = 1) {
     const size = Math.max(8, (st.size || 0.07) * OH);
     const font = `900 ${size}px "${st.font || 'Segoe UI Black'}", "Segoe UI", Tahoma, sans-serif`;
     let text = o.text || '';
-    const lines = text.split('\n');
+    const lines = text.split('\n'); needFont(st.font);
     const m = document.createElement('canvas').getContext('2d'); m.font = font;
-    const lw = lines.map((l) => m.measureText(l).width);
+    m.textBaseline = 'middle';
+    const box = lines.map((l) => m.measureText(l)), lw = box.map((q) => q.width);
+    // some fonts reach far above or below their line
+    const reach = Math.max(0, ...box.map((q) => Math.max(q.actualBoundingBoxAscent - size * 0.04, q.actualBoundingBoxDescent + size * 0.04) - size * 0.59));
     const sw = (st.sw || 0) * size, sw2 = (st.sw2 || 0) * size, ext = st.ext ? st.ext[0] * size : 0, hs = st.hs || null;
     const pad = Math.max(st.box ? size * 0.35 : 0, st.hl ? size * 0.32 : 0, Math.max(sw, sw2) + size * 0.1, ext + size * 0.1, hs ? Math.max(hs[0], hs[1]) * size + sw : 0, st.split ? size * 0.15 : 0, st.glow ? size * 0.4 : 0);
-    const lh = size * (st.hl ? 1.42 : 1.18), skew = st.skew || 0;
+    const lh = size * (st.hl ? 1.42 : 1.18) + reach * 2, skew = st.skew || 0;
     h = Math.ceil(lines.length * lh + pad * 2);
     w = Math.ceil(Math.max(...lw, size * 0.5) + pad * 2 + Math.abs(skew) * h);
     const shown = Math.ceil([...text].length * typeP);
@@ -1059,8 +1094,10 @@ function renderOverlaysAt(t, force) {
   if (S.trim || !S.view) return;
   const layer = $('ovLayer'), fs = frameSize(), k = S.view.w / fs.w;
   const keep = new Set();
+  const now = t;
   for (const o of S.P.overlays) {
-    const sel = S.sel && S.sel.kind === 'ov' && S.sel.id === o.id;
+    const sel = S.sel && S.sel.kind === 'ov' && S.sel.id === o.id, fx = S.fx && S.fx.id === o.id;
+    t = fx ? S.fx.at : now; // its move is being shown
     if (!(t >= o.start && t < o.end) && (!sel || o.vt)) continue;
     if (vtOff(o)) continue;
     keep.add(o.id);
@@ -1073,7 +1110,7 @@ function renderOverlaysAt(t, force) {
       bindOverlayDrag(el);
     }
     // paused on the selected one: show it whole (not half-way through its entrance)
-    const a = !S.playing && sel ? { op: 1, dx: 0, dy: 0, sc: 1, type: 1 } : animAt(o, t);
+    const a = !S.playing && sel && !fx ? { op: 1, dx: 0, dy: 0, sc: 1, type: 1 } : animAt(o, t);
     // moving over time: drawn straight, then placed, sized and turned with CSS
     const pip = o.kind === 'video';
     const kv = hasKeys(o) || pip ? ovNow(o, t) : null, rend = kv ? { ...o, rot: 0 } : o;
@@ -1093,6 +1130,7 @@ function renderOverlaysAt(t, force) {
     });
     e.el.classList.toggle('sel', !!sel);
   }
+  t = now;
   for (const id of Object.keys(OV.els)) if (!keep.has(id)) { OV.els[id].el.remove(); delete OV.els[id]; }
   renderPieceBox();
 }
@@ -1711,10 +1749,12 @@ $('tlHeads').addEventListener('click', (ev) => {
 });
 
 function select(kind, id, idx) {
-  S.sel = kind ? { kind, id, idx } : null;
+  const fresh = kind === 'ov' && !(S.sel && S.sel.kind === 'ov' && S.sel.id === id);
+  S.sel = kind ? { kind, id, idx } : null; S.fx = null;
   renderTimeline(); renderInspector(); renderOverlaysAt(S.t);
   if (kind === 'trans') setRail('trans');
-  else if (S.rail === 'color') renderRail();
+  else if (S.rail === 'color' || (S.rail === 'text' && S.textTab && S.textTab !== 'looks')) renderRail();
+  if (fresh) fxPlay(selItem()); // selecting a text or sticker shows how it moves
 }
 function splitSeg(s, at) {
   const o = { ...s }, segs = S.P.segments;
@@ -1793,60 +1833,202 @@ $('railTabs').addEventListener('click', (e) => { const b = e.target.closest('but
 function renderRail() {
   const body = $('railBody');
   if (S.rail === 'media') renderBin(body);
-  else if (S.rail === 'text') {
-    body.innerHTML = `<h4>${T('اضغط على شكل عشان تضيف نص عند المؤشر', 'Click a look to add text at the playhead')}</h4>` +
-      `<div class="tpls">${TEMPLATES.map((t) => `<button class="tpl" data-tpl="${t.id}" title="${esc(T(t.ar, t.en))}" aria-label="${esc(T(t.ar, t.en))}"><canvas data-prev="${t.id}" width="250" height="126"></canvas></button>`).join('')}</div>`;
-    textFontsReady();
-    TEMPLATES.forEach((t) => {
-      const cv = body.querySelector(`[data-prev="${t.id}"]`);
-      const c = renderOverlay({ kind: 'text', text: T(t.ar, t.en), style: { ...t.style, size: 0.5 } }, 250, 120);
-      const ctx = cv.getContext('2d'); const k = Math.min(1, 236 / c.width, 112 / c.height);
-      ctx.drawImage(c, (250 - c.width * k) / 2, (126 - c.height * k) / 2, c.width * k, c.height * k);
-    });
-  } else if (S.rail === 'stickers') {
-    const cats = [['words', 'كلمات', 'Words'], ['emoji', 'إيموجي', 'Emoji'], ['arrows', 'أسهم', 'Arrows'], ['shapes', 'أشكال', 'Shapes'], ['bubbles', 'فقاعات', 'Bubbles'], ['bursts', 'انفجارات', 'Bursts'], ['social', 'قناتك', 'Channel']];
-    const list = (window.STICKERS || []).filter((s) => s.cat === S.stickerCat);
-    body.innerHTML = `<div class="chips">${cats.map(([id, ar, en]) => `<button class="chip${S.stickerCat === id ? ' on' : ''}" data-cat="${id}">${T(ar, en)}</button>`).join('')}</div>` +
-      `<div class="tiles${S.stickerCat === 'emoji' ? ' emo' : ''}">${list.map((s) => s.emoji ? `<button class="tile emo" data-st="${s.id}" title="${esc(s.name)}">${s.emoji}</button>`
-        : `<button class="tile" data-st="${s.id}" title="${esc(s.name)}"><img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(s.svg)}"></button>`).join('')}</div>` +
-      `<h4>${T('صورك', 'Your pictures')}</h4><button class="btn small" onclick="importImage()"><svg><use href="#i-photo"/></svg>${T('أضف صورة أو GIF', 'Add a picture or GIF')}</button><div class="foot" style="margin-top:6px">${T('الصور اللي تضيفها تنحفظ بـ«ملفات المشروع» بعد.', 'Pictures you add are kept in “Project files” too.')}</div>`;
-  } else if (S.rail === 'audio') renderAudioRail(body);
+  else if (S.rail === 'text') renderTextRail(body);
+  else if (S.rail === 'stickers') renderStickerRail(body);
+  else if (S.rail === 'audio') renderAudioRail(body);
   else if (S.rail === 'trans') renderTransRail(body);
   else if (S.rail === 'color') renderColorRail(body);
   else renderTools(body);
 }
 // searching the sound effects (the list follows each letter; the box keeps the focus)
 $('railBody').addEventListener('input', (e) => {
-  if (e.target.id !== 'sfxQ') return;
-  S.sfxQ = e.target.value;
+  const box = e.target.id, key = { sfxQ: 'sfxQ', stQ: 'stQ', fontQ: 'fontQ' }[box]; if (!key) return;
+  S[key] = e.target.value; S.stMax = 0;
   const pos = e.target.selectionStart;
   renderRail();
-  const q = $('sfxQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); }
+  const q = $(box); if (q) { q.focus(); q.setSelectionRange(pos, pos); }
 });
 $('railBody').addEventListener('click', (e) => {
   const tpl = e.target.closest('[data-tpl]'); if (tpl) { addText(tpl.dataset.tpl); return; }
-  const cat = e.target.closest('[data-cat]'); if (cat) { S.stickerCat = cat.dataset.cat; renderRail(); return; }
-  const st = e.target.closest('[data-st]'); if (st) { addSticker(st.dataset.st); }
+  const cat = e.target.closest('[data-cat]'); if (cat) { S.stickerCat = cat.dataset.cat; S.stQ = ''; S.stMax = 0; renderRail(); return; }
+  const st = e.target.closest('[data-st]'); if (st) { addSticker(st.dataset.st); return; }
+  const b = e.target.closest('[data-em], [data-ssub], [data-ttab], [data-move], [data-font], [data-fcat], [data-myst], [data-mydel]'); if (!b) return;
+  const d = b.dataset;
+  if (d.em != null) addSticker(null, d.em);
+  else if (d.ssub != null) { S.stSub = { ...(S.stSub || {}), [S.stickerCat]: d.ssub }; S.stMax = 0; renderRail(); }
+  else if (d.ttab) { S.textTab = d.ttab; renderRail(); }
+  else if (d.move != null) useMove(d.move);
+  else if (d.font) useFont(d.font);
+  else if (d.fcat) { S.fontCat = d.fcat; S.fontQ = ''; renderRail(); }
+  else if (d.myst) addMine(d.myst);
+  else if (d.mydel) { call('stMineHide', d.mydel).catch(() => {}); S.mySt = S.mySt.filter((x) => x.file !== d.mydel); renderRail(); }
 });
 function placeTime(len) { const od = outDur(); const a = clamp(S.t, 0, Math.max(0, od - 0.5)); return [a, Math.min(od, a + len)]; }
-// the text fonts load once, when they are first needed; then everything drawn with them is drawn again
-let fontsWait = null;
-function textFontsReady() {
-  if (!fontsWait) fontsWait = Promise.all(FONTS.map(([f]) => document.fonts.load(`900 40px "${f}"`, 'Aa سمايل').catch(() => {}))).then(() => {
-    renderOverlaysAt(S.t, true); capShown = null; renderCaptionAt(S.t); if (S.rail === 'text') renderRail();
-  });
-  return fontsWait;
+// a text font is read when it is first needed; then what is written with it is drawn again
+const FONT_WAIT = {};
+let fontRaf = 0;
+function needFont(f) {
+  if (!f || FONT_WAIT[f]) return FONT_WAIT[f] || Promise.resolve();
+  const known = FONTS.find((x) => x[0] === f); if (!known || known[2] === 'win') return (FONT_WAIT[f] = Promise.resolve());
+  return (FONT_WAIT[f] = document.fonts.load(`900 40px "${f}"`, known[2] === 'en' ? 'Aa' : 'Aa سمايل').catch(() => {}).then(() => {
+    cancelAnimationFrame(fontRaf);
+    fontRaf = requestAnimationFrame(() => {
+      if (!S.P) return;
+      renderOverlaysAt(S.t, true); capShown = null; renderCaptionAt(S.t);
+      document.querySelectorAll('canvas[data-mv]').forEach((cv) => { if (cv.mv && !(mvRun && mvRun.cv === cv)) { cv.mv.still = null; mvDraw(cv, 0.72); } });
+    });
+  }));
 }
-function addText(tid) {
+const textFontsReady = () => Promise.all(S.P.overlays.filter((o) => o.kind === 'text').map((o) => needFont((o.style || {}).font)));
+
+/* small live pictures of a text move or look: they play while the mouse is on them */
+const MV_LEN = 2.4;
+function mvDraw(cv, p) { // p: 0..1 of the whole show
+  const x = cv.getContext('2d'), w = cv.width, h = cv.height, m = cv.mv, o = m.o, t = p * MV_LEN, a = animAt(o, Math.min(t, MV_LEN - 0.001));
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h);
+  if (!m.still) { m.still = renderOverlay(o, w, h); m.k = Math.min(1, (w - 14) / m.still.width, (h - 14) / m.still.height); }
+  const im = a.type < 1 ? renderOverlay(o, w, h, a.type) : m.still, k = m.k * a.sc;
+  x.globalAlpha = clamp(a.op, 0, 1);
+  x.translate(w / 2 + a.dx * w * 1.6 + a.jx * h * 3, h / 2 + (a.dy * 1.8 + a.jy * 3) * h); x.rotate(a.rot * Math.PI / 180); x.scale(k, k);
+  x.drawImage(im, -im.width / 2, -im.height / 2);
+}
+let mvRun = null;
+function mvPlay(cv) {
+  if (mvRun) mvStop(mvRun.cv);
+  const t0 = performance.now(), run = mvRun = { cv };
+  const step = () => { if (mvRun !== run || !cv.isConnected) return; mvDraw(cv, Math.min(1, ((performance.now() - t0) / 1000 % (MV_LEN + 0.35)) / MV_LEN)); requestAnimationFrame(step); };
+  step();
+}
+function mvStop(cv) { if (mvRun && mvRun.cv === cv) mvRun = null; mvDraw(cv, 0.72); }
+function mvBind(cv, o) {
+  cv.dataset.mv = '1'; cv.mv = { o: { kind: 'text', in: 'none', out: 'none', ...o, rot: 0, keys: null, start: 0, end: MV_LEN } };
+  if (o.style) needFont(o.style.font);
+  mvDraw(cv, 0.72);
+  const b = cv.closest('button');
+  b.onmouseenter = b.onfocus = () => mvPlay(cv); b.onmouseleave = b.onblur = () => mvStop(cv);
+}
+/* the move of the selected text or sticker on the big preview, without moving the playhead */
+function fxPlay(o, part) {
+  if (!o || o.kind === 'video' || S.playing || S.trim) return;
+  const len = o.end - o.start, inn = o.in === 'type' ? typeDur(o) : o.in === 'words' ? wordsDur(o, (o.text || '').split(/\s+/).length) : o.in === 'drop' ? 0.7 : o.in && o.in !== 'none' ? animDur(o) : 0;
+  const parts = [];
+  if (part !== 'out') parts.push([0, Math.min(len, inn + (o.loop ? 1.8 : 0.35))]);
+  if (part === 'out' || (!part && o.out && o.out !== 'none')) parts.push([Math.max(0, len - animDur(o) - 0.3), len - 0.001]);
+  if (!part && !inn && !o.loop && (!o.out || o.out === 'none')) return;
+  const fx = S.fx = { id: o.id, at: o.start, t0: performance.now() }, total = parts.reduce((n, p) => n + p[1] - p[0], 0);
+  const step = () => {
+    if (S.fx !== fx) return;
+    let q = (performance.now() - fx.t0) / 1000;
+    if (q >= total || S.playing || !S.P.overlays.includes(o)) { S.fx = null; renderOverlaysAt(S.t); return; }
+    for (const [a, b] of parts) { if (q <= b - a) { fx.at = o.start + a + q; break; } q -= b - a; }
+    renderOverlaysAt(S.t); requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+const OUT_NAMES = { zoom: ['يكبر ويختفي', 'Grows away'], spin: ['يلف ويطلع', 'Spins away'], pop: ['يصغر فجأة', 'Shrinks'], 'slide-up': ['لفوق', 'Up'], 'slide-down': ['لتحت', 'Down'], 'slide-left': ['لليسار', 'To the left'], 'slide-right': ['لليمين', 'To the right'] };
+const isGif = (o) => o.kind === 'image' && /\.gif$/i.test(o.src || '');
+const TEXT_TABS = [['looks', 'الأشكال', 'Looks'], ['fonts', 'الخطوط', 'Fonts'], ['in', 'الدخول', 'In'], ['out', 'الخروج', 'Out'], ['loop', 'حركة مستمرة', 'Keeps moving']];
+// what the text panel works on: the selected text, or for the moves any selected sticker or picture
+const moveTarget = () => { const o = selItem(); return o && S.sel.kind === 'ov' && o.kind !== 'video' ? o : null; };
+function renderTextRail(body) {
+  const tab = S.textTab = S.textTab || 'looks', o = moveTarget(), txt = o && o.kind === 'text' ? o : null;
+  const chips = `<div class="chips">${TEXT_TABS.map(([k, ar, en]) => `<button class="chip${tab === k ? ' on' : ''}" data-ttab="${k}">${T(ar, en)}</button>`).join('')}</div>`;
+  if (tab === 'looks') {
+    body.innerHTML = chips + `<h4>${T('وقف بالماوس على الشكل تشوف حركته، واضغط عليه ينضاف', 'Point at a look to see it move; click to add it')}</h4><div class="tpls">${TEMPLATES.map((t) => `<button class="tpl" data-tpl="${t.id}" title="${esc(T(t.ar, t.en))}" aria-label="${esc(T(t.ar, t.en))}"><canvas width="250" height="126"></canvas></button>`).join('')}</div>`;
+    body.querySelectorAll('[data-tpl]').forEach((b) => { const t = TEMPLATES.find((x) => x.id === b.dataset.tpl); mvBind(b.querySelector('canvas'), { text: T(t.ar, t.en), style: { ...t.style, size: 0.5 }, in: t.in, out: 'fade', loop: t.loop }); });
+  } else if (tab === 'fonts') renderFontList(body, chips, txt);
+  else {
+    const list = tab === 'loop' ? [['', 'بدون', 'None'], ...LOOPS] : ANIMS.filter(([k]) => (tab === 'in' || !['type', 'words', 'drop'].includes(k)) && !(o && isGif(o) && ['type', 'pop', 'words', 'zoom', 'drop', 'spin'].includes(k)) && !(o && !txt && ['type', 'words'].includes(k)));
+    const cur = o ? (tab === 'loop' ? o.loop || '' : o[tab] || 'none') : null;
+    body.innerHTML = chips + `<h4>${o ? T('وقف بالماوس على الحركة تشوفها، واضغط عليها تنحط على اللي اخترته', 'Point at a move to see it; click to use it on what you selected') : T('اختار نص أو ملصق بالأول، بعدين اضغط على الحركة', 'Select a text or sticker first, then click a move')}</h4>` +
+      (o && isGif(o) && tab === 'loop' ? `<div class="foot">${T('الصور المتحركة (GIF) تتحرك بروحها.', 'GIFs already move by themselves.')}</div>` : `<div class="trans-grid">${list.map(([k, ar, en]) => `<button class="trans-card${cur === k ? ' on' : ''}" data-move="${k}"><canvas class="demo" width="150" height="84"></canvas>${tab === 'out' && OUT_NAMES[k] ? T(...OUT_NAMES[k]) : T(ar, en)}</button>`).join('')}</div>`);
+    const look = txt ? { text: (txt.text || '').split('\n')[0].slice(0, 18) || 'Aa', style: { ...txt.style, size: 0.42 } } : { text: T('سمايل قيمنق', 'Smile Gaming'), style: { font: 'Lalezar', size: 0.42, color: '#ffffff', stroke: '#e01426', sw: 0.12 } };
+    body.querySelectorAll('[data-move]').forEach((b) => { const k = b.dataset.move; mvBind(b.querySelector('canvas'), { ...(o && !txt ? { kind: o.kind, src: o.src, w: 0.3 } : look), in: tab === 'in' ? k : 'none', out: tab === 'out' ? k : 'none', loop: tab === 'loop' ? k : '' }); });
+  }
+}
+function useMove(k) {
+  const o = moveTarget(), tab = S.textTab;
+  if (!o) { toast(T('اختار نص أو ملصق من الخط الزمني أو المعاينة أول.', 'Select a text or sticker on the timeline or preview first.')); return; }
+  commit(() => { if (tab === 'loop') { if (k) o.loop = k; else delete o.loop; } else o[tab] = k; });
+  $('railBody').querySelectorAll('[data-move]').forEach((b) => b.classList.toggle('on', b.dataset.move === k));
+  fxPlay(o, tab);
+}
+function renderFontList(body, chips, txt) {
+  const q = (S.fontQ || '').trim().toLowerCase(), cat = S.fontCat || 'ar', cur = txt ? (txt.style || {}).font : '';
+  const list = FONTS.filter((f) => (q ? f[1].toLowerCase().includes(q) : f[2] === cat)), n = (k) => FONTS.filter((f) => f[2] === k).length;
+  body.innerHTML = chips + `<input type="search" id="fontQ" placeholder="${T('دوّر على خط بالاسم...', 'Find a font by name...')}" value="${esc(S.fontQ || '')}" style="width:100%;margin-bottom:8px">
+    <div class="chips">${[['ar', 'عربي', 'Arabic'], ['en', 'إنجليزي', 'English'], ['me', 'خطوطي', 'My fonts'], ['win', 'خطوط ويندوز', 'Windows fonts']].map(([k, a, e]) => `<button class="chip${cat === k && !q ? ' on' : ''}" data-fcat="${k}">${T(a, e)} <b translate="no">${n(k)}</b></button>`).join('')}</div>
+    ${cat === 'me' && !q ? `<button class="btn small" id="fontAdd" style="margin-bottom:8px"><svg><use href="#i-plus"/></svg>${T('أضف خط من جهازك', 'Add a font from your PC')}</button><div class="foot" style="margin-bottom:8px">${T('الخطوط اللي تضيفها تبقى لكل مشاريعك.', 'Fonts you add stay for all your projects.')}</div>` : ''}
+    <div class="fonts">${list.map(([f, name, k]) => `<button class="fontrow${cur === f ? ' on' : ''}" data-font="${esc(f)}"><span style="font-family:'${esc(f)}'" dir="auto">${k === 'en' ? 'Smile Gaming 123' : esc((txt && txt.text || '').split('\n')[0].slice(0, 22)) || 'سمايل قيمنق 123'}</span><i translate="no" dir="ltr">${esc(name)}</i></button>`).join('')}</div>`;
+  const add = body.querySelector('#fontAdd'); if (add) add.onclick = () => call('stMineAdd', 'font').then((l) => { if (l && l.length) { mineFonts(l); renderRail(); } }).catch(() => {});
+}
+function useFont(f) {
+  const o = moveTarget();
+  if (!o || o.kind !== 'text') { addText('classic', f); return; }
+  commit(() => { o.style = o.style || {}; o.style.font = f; }); needFont(f).then(() => renderOverlaysAt(S.t, true));
+  $('railBody').querySelectorAll('[data-font]').forEach((b) => b.classList.toggle('on', b.dataset.font === f));
+}
+// the owner's own fonts and stickers, kept for every project
+function mineFonts(list) {
+  for (const m of list || []) {
+    if (FONTS.some((f) => f[0] === m.name)) continue;
+    try { document.fonts.add(new FontFace(m.name, `url("${m.url}")`, { weight: '1 1000' })); FONTS.push([m.name, m.name, 'me', m.file]); } catch (e) { /* not a font */ }
+  }
+}
+function mineLoad() {
+  call('stMineList', 'font').then((l) => { mineFonts(l); textFontsReady(); }).catch(() => {});
+  call('stMineList', 'sticker').then((l) => { S.mySt = l || []; if (S.rail === 'stickers') renderRail(); }).catch(() => {});
+}
+
+const ST_CATS = [['words', 'كلمات', 'Words'], ['emoji', 'إيموجي', 'Emoji'], ['flags', 'أعلام', 'Flags'], ['lines', 'خطوط', 'Lines'], ['arrows', 'أسهم', 'Arrows'], ['shapes', 'أشكال', 'Shapes'], ['bubbles', 'فقاعات', 'Bubbles'], ['bursts', 'انفجارات', 'Bursts'], ['social', 'قناتك', 'Channel'], ['mine', 'ملصقاتي', 'My stickers']];
+const EMO_CATS = [[0, 'وجوه', 'Faces'], [1, 'ناس وأيادي', 'People'], [3, 'حيوانات وطبيعة', 'Nature'], [4, 'أكل', 'Food'], [6, 'رياضة ولعب', 'Play'], [5, 'سفر وأماكن', 'Travel'], [7, 'أغراض', 'Things'], [8, 'رموز', 'Symbols']];
+// Arabic is searched without its small differences
+const plain = (x) => x.toLowerCase().replace(/[\u064b-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+function renderStickerRail(body) {
+  const cat = S.stickerCat, q = plain((S.stQ || '').trim()), sub = S.stSub || {};
+  const subs = cat === 'words' ? [['ar', 'عربي', 'Arabic'], ['en', 'إنجليزي', 'English']] : cat === 'flags' ? [['r', 'مستطيل', 'Rectangle'], ['c', 'دائرة', 'Circle'], ['h', 'قلب', 'Heart']] : cat === 'emoji' ? EMO_CATS : null;
+  const on = subs ? (sub[cat] ?? subs[0][0]) : null, EP = window.EMOJI_PACK || [];
+  let list;
+  if (cat === 'mine') list = (S.mySt || []).filter((m) => !q || plain(m.name).includes(q));
+  else if (cat === 'emoji') list = (q ? EP.flat() : EP[+on] || []).filter((e) => !q || plain(e).includes(q)).map((e) => e.split('|'));
+  else list = (window.STICKERS || []).filter((x) => x.cat === cat && (!q || plain(x.name).includes(q)) && (cat !== 'flags' || x.form === on) && (cat !== 'words' || q || hasArabic(x.name) === (on === 'ar')));
+  if (q && cat !== 'mine') { // the word itself before words that only contain it
+    const rank = (x) => { const w = plain(cat === 'emoji' ? x[1] : x.name).split(/\s+/); return w[0] === q ? 0 : w.includes(q) ? 1 : w.some((y) => y.startsWith(q)) ? 2 : 3; };
+    list = list.map((x) => [rank(x), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  }
+  const max = S.stMax || 90, more = list.length > max && cat !== 'emoji';
+  const tile = (x) => (cat === 'emoji' ? `<button class="tile emo" data-em="${x[0]}" title="${esc((x[1] || '').split(' ').slice(0, 3).join(' '))}">${x[0]}</button>`
+    : cat === 'mine' ? `<div class="tile mine"><button data-myst="${esc(x.file)}" title="${esc(x.name)}"><img alt="${esc(x.name)}" src="${esc(x.url)}"></button><button class="ibtn" data-mydel="${esc(x.file)}" title="${T('شيله من ملصقاتي', 'Remove from my stickers')}" aria-label="${T('شيله من ملصقاتي', 'Remove from my stickers')}"><svg><use href="#i-del"/></svg></button></div>`
+    : `<button class="tile${['lines', 'bubbles', 'words'].includes(cat) ? ' wide' : ''}" data-st="${esc(x.id)}" title="${esc(x.name)}"><img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(x.svg)}"></button>`);
+  body.innerHTML = `<div class="chips">${ST_CATS.map(([id, ar, en]) => `<button class="chip${cat === id ? ' on' : ''}" data-cat="${id}">${T(ar, en)}</button>`).join('')}</div>
+    <input type="search" id="stQ" placeholder="${T('دوّر بهالقسم...', 'Search this section...')}" value="${esc(S.stQ || '')}" style="width:100%;margin-bottom:8px">` +
+    (subs && !(q && cat !== 'flags') ? `<div class="chips">${subs.map(([k, ar, en]) => `<button class="chip${String(on) === String(k) ? ' on' : ''}" data-ssub="${k}">${T(ar, en)}</button>`).join('')}</div>` : '') +
+    (cat === 'mine' ? `<button class="btn small" id="mySt" style="margin-bottom:8px"><svg><use href="#i-plus"/></svg>${T('أضف صور أو GIF', 'Add pictures or GIFs')}</button><div class="foot" style="margin-bottom:8px">${T('تنحفظ هني وتلقاها بكل مشاريعك.', 'They stay here for all your projects.')}</div>` : '') +
+    (list.length ? `<div class="tiles ${cat}${cat === 'emoji' ? ' emo' : ''}">${(more ? list.slice(0, max) : list).map(tile).join('')}</div>` : cat === 'mine' && !q ? '' : `<div class="foot">${T('ما لقينا شي بهالاسم.', 'Nothing by that name.')}</div>`) +
+    (more ? `<button class="btn small ghost" id="stMore" style="width:100%;margin-top:8px">${T('اعرض أكثر', 'Show more')} (<span translate="no">${list.length - max}</span>)</button>` : '') +
+    (cat === 'mine' ? '' : `<h4>${T('صورك', 'Your pictures')}</h4><button class="btn small" onclick="importImage()"><svg><use href="#i-photo"/></svg>${T('أضف صورة أو GIF', 'Add a picture or GIF')}</button><div class="foot" style="margin-top:6px">${T('الصور اللي تضيفها تنحفظ بـ«ملفات المشروع» بعد.', 'Pictures you add are kept in “Project files” too.')}</div>`);
+  const m = body.querySelector('#mySt'); if (m) m.onclick = () => call('stMineAdd', 'sticker').then((l) => { if (l && l.length) { const had = new Set(l.map((x) => x.file)); S.mySt = [...l, ...(S.mySt || []).filter((x) => !had.has(x.file))]; renderRail(); } }).catch(() => {});
+  const mo = body.querySelector('#stMore');
+  if (mo) { const go = () => { if (!mo.isConnected) return; const y = body.scrollTop; S.stMax = max + 120; renderRail(); $('railBody').scrollTop = y; }; mo.onclick = go; if (S.stObs) S.stObs.disconnect(); S.stObs = new IntersectionObserver((e) => { if (e[0].isIntersecting && body.scrollTop > 0) go(); }, { root: body }); S.stObs.observe(mo); }
+}
+function addMine(file) {
+  const m = (S.mySt || []).find((x) => x.file === file); if (!m) return;
+  S.urls[m.file] = m.url;
+  const [a, b] = placeTime(2.5), o = { id: uid('o'), kind: 'image', src: m.file, start: a, end: b, x: 0.5, y: 0.45, w: 0.22, rot: 0, in: 'fade', out: 'fade' };
+  commit(() => S.P.overlays.push(o)); select('ov', o.id);
+}
+function addText(tid, font) {
   const t = TEMPLATES.find((x) => x.id === tid) || TEMPLATES[0];
   const [a, b] = placeTime(3);
-  const o = { id: uid('o'), kind: 'text', start: a, end: b, x: 0.5, y: 0.3, w: 0.3, rot: 0, in: 'pop', out: 'fade', text: T('اكتب هني', 'Your text'), style: JSON.parse(JSON.stringify(t.style)) };
+  const o = { id: uid('o'), kind: 'text', start: a, end: b, x: 0.5, y: 0.3, w: 0.3, rot: 0, in: t.in || 'pop', out: 'fade', text: T('اكتب هني', 'Your text'), style: JSON.parse(JSON.stringify(t.style)) };
+  if (t.loop) o.loop = t.loop; if (font) o.style.font = font; needFont(o.style.font);
   commit(() => S.P.overlays.push(o));
   select('ov', o.id);
   setTimeout(() => { const ta = $('ovText'); if (ta) { ta.focus(); ta.select(); } }, 30);
 }
-function addSticker(id) {
-  const s = stickerById(id); if (!s) return;
+function addSticker(id, emoji) {
+  const s = emoji ? { emoji } : stickerById(id); if (!s) return;
   const [a, b] = placeTime(2.5);
   const o = { id: uid('o'), kind: s.emoji ? 'emoji' : 'sticker', src: s.emoji || s.id, start: a, end: b, x: 0.5, y: 0.45, w: s.emoji ? 0.1 : clamp(0.22 * s.w / 300, 0.12, 0.4), rot: 0, in: 'pop', out: 'fade' };
   commit(() => S.P.overlays.push(o));
@@ -2488,8 +2670,7 @@ function bindSeg(box, g) {
 function animSelect(id, v, out) {
   const pip = S.sel && S.sel.kind === 'ov' && (selItem() || {}).kind === 'video';
   const it = selItem() || {}, gif = it.kind === 'image' && /\.gif$/i.test(it.src || '');
-  const list = ANIMS.filter(([k]) => !(out && ['type', 'words', 'drop'].includes(k)) && !((pip || gif) && ['type', 'pop', 'words', 'zoom', 'drop', 'spin'].includes(k)) && !(['type', 'words'].includes(k) && it.kind !== 'text'));
-  const outName = { zoom: ['يكبر ويختفي', 'Grows away'], spin: ['يلف ويطلع', 'Spins away'], pop: ['يصغر فجأة', 'Shrinks'], 'slide-up': ['لفوق', 'Up'], 'slide-down': ['لتحت', 'Down'], 'slide-left': ['لليسار', 'To the left'], 'slide-right': ['لليمين', 'To the right'] };
+  const outName = OUT_NAMES, list = ANIMS.filter(([k]) => !(out && ['type', 'words', 'drop'].includes(k)) && !((pip || gif) && ['type', 'pop', 'words', 'zoom', 'drop', 'spin'].includes(k)) && !(['type', 'words'].includes(k) && it.kind !== 'text'));
   return `<select id="${id}">${list.map(([k, ar, en]) => `<option value="${k}"${v === k ? ' selected' : ''}>${out && outName[k] ? T(...outName[k]) : T(ar, en)}</option>`).join('')}</select>`;
 }
 function inspOv(o) {
@@ -2498,7 +2679,7 @@ function inspOv(o) {
   return `<h3>${isText ? T('نص', 'Text') : o.kind === 'video' ? (o.vt ? vtName(o.vt) : T('فيديو فوق الفيديو', 'Video on top')) : o.kind === 'image' ? T('صورة', 'Picture') : T('ملصق', 'Sticker')}</h3><div class="sub" translate="no" dir="ltr">${fmt(o.start)} → ${fmt(o.end)}</div>
   ${isText ? fld(T('الكلام', 'Words'), null, `<textarea id="ovText" dir="auto">${esc(o.text)}</textarea>`) +
     fld(T('شكل جاهز', 'Ready look'), null, `<select id="ovTpl"><option value="">${T('اختار شكل...', 'Pick a look...')}</option>${TEMPLATES.map((t) => `<option value="${t.id}">${T(t.ar, t.en)}</option>`).join('')}</select>`) +
-    `<div class="grid2">${fld(T('الخط', 'Font'), null, `<select id="ovFont">${FONTS.map(([f, n, en]) => `<option value="${esc(f)}"${st.font === f ? ' selected' : ''} style="font-family:'${esc(f)}'">${esc(n)}${en ? T(' (إنجليزي بس)', ' (English only)') : ''}</option>`).join('')}</select>`)}
+    `<div class="grid2">${fld(T('الخط', 'Font'), null, `<select id="ovFont">${FONTS.map(([f, n, en]) => `<option value="${esc(f)}"${st.font === f ? ' selected' : ''} style="font-family:'${esc(f)}'">${esc(n)}${en === 'en' ? T(' (إنجليزي بس)', ' (English only)') : ''}</option>`).join('')}</select>`)}
       ${fld(T('اللون', 'Colour'), null, `<div class="row"><input type="color" id="ovColor" value="${toHex(st.color || '#ffffff')}"><input type="color" id="ovStroke" value="${toHex(st.stroke || '#000000')}" title="${T('لون الحدود', 'Outline colour')}"></div>`)}</div>
     ${fld(T('حجم الخط', 'Text size'), Math.round((st.size || 0.07) * 1000) / 10, `<input type="range" id="ovSize" data-show="100" min="0.02" max="0.3" step="0.005" value="${st.size || 0.07}">`)}
     ${fld(T('سماكة الحدود', 'Outline'), null, `<input type="range" id="ovSw" data-show="100" min="0" max="0.35" step="0.01" value="${st.sw || 0}">`)}
@@ -2506,7 +2687,7 @@ function inspOv(o) {
     : fld(T('الحجم', 'Size'), Math.round(o.w * 100) + '%', `<input type="range" id="ovW" data-show="100" data-unit="%" min="0.03" max="1" step="0.01" value="${o.w}">`)}
   ${o.kind === 'video' ? pipFields(o) : ''}
   ${fld(T('الميلان', 'Rotation'), rotNow + '°', `<input type="range" id="ovRot" data-unit="°" min="-180" max="180" step="1" value="${rotNow}">`)}
-  <div class="grid2">${fld(T('الدخول', 'In'), null, animSelect('ovIn', o.in, false))}${fld(T('الخروج', 'Out'), null, animSelect('ovOut', o.out, true))}</div>
+  ${o.kind === 'video' ? '' : `<div class="row wrap" style="margin-bottom:8px"><button class="btn small" id="ovSee"><svg><use href="#i-play"/></svg>${T('شوف الحركة', 'See the move')}</button><button class="btn small" id="ovMoves">${T('كل الحركات بالصور', 'All moves in pictures')}</button>${isText ? `<button class="btn small" id="ovFonts">${T('كل الخطوط', 'All fonts')}</button>` : ''}</div>`}<div class="grid2">${fld(T('الدخول', 'In'), null, animSelect('ovIn', o.in, false))}${fld(T('الخروج', 'Out'), null, animSelect('ovOut', o.out, true))}</div>
   ${o.kind === 'video' || /\.gif$/i.test(o.kind === 'image' ? o.src : '') ? '' : fld(T('حركة مستمرة', 'Keeps moving'), null, `<select id="ovLoop"><option value="">${T('بدون', 'None')}</option>${LOOPS.map(([k, ar, en]) => `<option value="${k}"${o.loop === k ? ' selected' : ''}>${T(ar, en)}</option>`).join('')}</select>`)}
   <div class="grid2">${fld(T('يبدأ', 'Starts'), null, `<input type="number" id="ovStart" step="0.1" min="0" value="${o.start.toFixed(2)}">`)}${fld(T('ينتهي', 'Ends'), null, `<input type="number" id="ovEnd" step="0.1" min="0" value="${o.end.toFixed(2)}">`)}</div>
   ${keysSection(o, 'ov')}
@@ -2531,7 +2712,7 @@ function bindOv(box, o) {
     q('ovText').onfocus = () => { before = JSON.stringify(S.P); };
     q('ovText').oninput = live(() => { o.text = q('ovText').value; });
     q('ovText').onblur = () => { if (before && JSON.stringify(S.P) !== before) { pushUndo(before); saveSoon(); } before = null; };
-    q('ovFont').onchange = save(() => { st().font = q('ovFont').value; textFontsReady(); });
+    q('ovFont').onchange = save(() => { st().font = q('ovFont').value; needFont(st().font); });
     q('ovColor').onchange = save(() => { st().color = q('ovColor').value; delete st().grad; });
     q('ovStroke').onchange = save(() => { st().stroke = q('ovStroke').value; if (!st().sw) st().sw = 0.12; });
     q('ovSize').oninput = liveU(() => { st().size = +q('ovSize').value; }); q('ovSize').onchange = done;
@@ -2543,10 +2724,12 @@ function bindOv(box, o) {
   q('ovRot').oninput = liveU(() => { if (hasKeys(o)) keyUpsert(o, keyTime(o, 'ov'), { ...ovNow(o), rot: +q('ovRot').value }); else o.rot = +q('ovRot').value; }); q('ovRot').onchange = done;
   bindKeys(box, o, 'ov');
   if (o.kind === 'video') bindPip(box, o, liveU, done);
-  if (q('ovLoop')) q('ovLoop').onchange = save(() => { if (q('ovLoop').value) o.loop = q('ovLoop').value; else delete o.loop; });
-  if (q('ovTpl')) q('ovTpl').onchange = save(() => { const t = TEMPLATES.find((x) => x.id === q('ovTpl').value); if (t) o.style = { ...JSON.parse(JSON.stringify(t.style)), size: st().size || t.style.size }; });
-  q('ovIn').onchange = save(() => { o.in = q('ovIn').value; });
-  q('ovOut').onchange = save(() => { o.out = q('ovOut').value; });
+  if (q('ovSee')) q('ovSee').onclick = () => fxPlay(o);
+  if (q('ovMoves')) q('ovMoves').onclick = () => { S.textTab = 'in'; setRail('text'); };
+  if (q('ovFonts')) q('ovFonts').onclick = () => { S.textTab = 'fonts'; setRail('text'); };
+  if (q('ovLoop')) q('ovLoop').onchange = () => { commit(() => { if (q('ovLoop').value) o.loop = q('ovLoop').value; else delete o.loop; }); fxPlay(o, 'loop'); };
+  if (q('ovTpl')) q('ovTpl').onchange = save(() => { const t = TEMPLATES.find((x) => x.id === q('ovTpl').value); if (t) needFont(t.style.font); if (t) o.style = { ...JSON.parse(JSON.stringify(t.style)), size: st().size || t.style.size }; });
+  q('ovIn').onchange = () => { commit(() => { o.in = q('ovIn').value; }); fxPlay(o, 'in'); }; q('ovOut').onchange = () => { commit(() => { o.out = q('ovOut').value; }); fxPlay(o, 'out'); };
   q('ovStart').onchange = save(() => { const len = o.end - o.start; o.start = Math.max(0, +q('ovStart').value); o.end = Math.max(o.start + 0.1, o.vt ? o.start + len : Math.min(o.start + len, outDur())); if (o.vt) { o.start = vtFit(o.vt, o.id, o.start, len); o.end = o.start + len; } });
   q('ovEnd').onchange = save(() => { o.end = Math.max(o.start + 0.1, +q('ovEnd').value); });
 }
@@ -4912,7 +5095,7 @@ async function init() {
     $('saveState').textContent = S.projPath ? projLabel() : T('التعديلات تنحفظ تلقائياً، والمقطع الأصلي ما يتغيّر', 'Edits save automatically; the original clip never changes');
   }
   rangeHint();
-  if (S.P.overlays.some((o) => o.kind === 'text')) textFontsReady();
+  textFontsReady(); mineLoad();
   window.addEventListener('resize', debounce(() => { layoutStage(); if (!S.trim) { renderTimeline(); mixFit(); } }, 120));
   seek(0);
 }

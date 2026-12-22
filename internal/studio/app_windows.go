@@ -16,7 +16,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -43,6 +42,10 @@ var (
 	pageCSS string
 	//go:embed web/studio.js
 	pageJS string
+	//go:embed web/packs.js
+	packsJS string
+	//go:embed web/stickers2.js
+	stickers2JS string
 	//go:embed web/stickers.js
 	stickersJS string
 	//go:embed web/logo.png
@@ -173,6 +176,7 @@ func runStudio(file string, trim bool, projectPath string) {
 		return
 	}
 	a.srv = srv
+	a.serveFonts()
 	defer srv.Close()
 	srv.Page = a.page
 	srv.UpDir = func(job string) string { a.mu.Lock(); defer a.mu.Unlock(); return a.jobs[job] }
@@ -278,12 +282,8 @@ func studioLang(s config.Settings) string {
 func (a *app) page() []byte {
 	html := strings.Replace(pageHTML, "/*LOGO*/", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(logoPNG), 1)
 	css := strings.Replace(pageCSS, "/*FONT*/", "data:font/ttf;base64,"+base64.StdEncoding.EncodeToString(fontTTF), 1)
-	css = fontMark.ReplaceAllStringFunc(css, func(m string) string {
-		b, _ := textFonts.ReadFile("web/fonts/" + fontMark.FindStringSubmatch(m)[1] + ".woff2")
-		return "data:font/woff2;base64," + base64.StdEncoding.EncodeToString(b)
-	})
 	html = strings.Replace(html, "/*CSS*/", css, 1)
-	js := stickersJS + "\n" + pageJS
+	js := packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + pageJS
 	if i18n.English() {
 		html = strings.Replace(html, `<html lang="ar" dir="rtl">`, `<html lang="en" dir="ltr">`, 1)
 		dict := strings.ReplaceAll(string(i18n.DictJSON()), "</", `<\/`)
@@ -306,9 +306,6 @@ func (a *app) emit(name string, data any) {
 
 // ffmpeg runs the engine for a job, reporting progress (0..1) from its
 // -progress output against the expected length.
-// fontMark is where a text font goes in the style sheet: /*F:cairo.arabic*/
-var fontMark = regexp.MustCompile(`/\*F:([a-z0-9.-]+)\*/`)
-
 func (a *app) ffmpeg(ctx context.Context, args []string, length float64, progress func(float64)) (string, error) {
 	return recorder.RunFFmpeg(ctx, args, func(line string) {
 		if progress == nil || length <= 0 {
