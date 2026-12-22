@@ -76,7 +76,8 @@ type app struct {
 	busy     atomic.Bool
 	frameMu  sync.Mutex
 	fxMu     sync.Mutex
-	fxN      int // "Hear before and after" pieces made so far
+	revMu    sync.Mutex // one reverse at a time
+	fxN      int        // "Hear before and after" pieces made so far
 	voiceMu  sync.Mutex
 	voiceF   *os.File // the voiceover being recorded (pieces from the page)
 	quit     atomic.Bool
@@ -660,6 +661,13 @@ type ExportMedia struct {
 	Overlays map[string]FrameList `json:"overlays"`
 	Captions FrameList            `json:"captions"`
 	CapY     int                  `json:"cap_y"`
+	// videos over the video: their drawn shape and border
+	Pips map[string]struct {
+		Mask  string `json:"mask"`
+		Frame string `json:"frame"`
+	} `json:"pips"`
+	Luts  map[string]string `json:"luts"`   // colour tables
+	LutOf map[string]string `json:"lut_of"` // piece or overlay id -> its table
 }
 
 func (a *app) addClip(out string, dur float64, w, h int, codec string, tracks []string, edited bool, kinds []string, trail *recorder.CursorTrail) recorder.Clip {
@@ -719,6 +727,27 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 		if ov.Kind == "image" && strings.EqualFold(filepath.Ext(ov.Src), ".gif") && a.serveable(ov.Src) {
 			o.Overlays = append(o.Overlays, OverlayMedia{ID: ov.ID, GIF: ov.Src})
 		}
+	}
+	for id, pm := range m.Pips {
+		om := OverlayMedia{ID: id}
+		if pm.Mask != "" {
+			om.Mask = filepath.Join(dir, safeFile(pm.Mask))
+		}
+		if pm.Frame != "" {
+			om.Frame = filepath.Join(dir, safeFile(pm.Frame))
+		}
+		o.Overlays = append(o.Overlays, om)
+	}
+	o.Luts = map[string]string{}
+	for id, key := range m.LutOf {
+		path := filepath.Join(dir, "lut_"+safeFile(key)+".cube")
+		if !fileOK(path) {
+			if err := WriteCube(path, m.Luts[key]); err != nil {
+				a.emit("st_export", map[string]any{"error": i18n.T("ما قدرنا نجهّز الألوان للحفظ.")})
+				return
+			}
+		}
+		o.Luts[id] = path
 	}
 	if len(m.Captions.Files) > 0 {
 		list := filepath.Join(dir, "captions.txt")

@@ -31,7 +31,9 @@ type OverlayMedia struct {
 	ID   string
 	List string // concat list of drawn frames (PNG), times from the overlay's start
 	GIF  string // or an animated picture the owner added
-	W, H int    // size of the frames in pixels
+	// a video over the video: its shape (white shows) and its border, both WxH
+	Mask, Frame string
+	W, H        int // size of the frames in pixels
 }
 
 // ExportOpts are the choices for one export.
@@ -44,7 +46,8 @@ type ExportOpts struct {
 	TargetMB    float64 // fit under this size (Discord); 0 = by quality
 	HWDecode    bool    // decode on the graphics card
 	Overlays    []OverlayMedia
-	CaptionList string // concat list of caption pictures (OW x CaptionH), from 0
+	Luts        map[string]string // colour table file of a piece or a video overlay, by its id
+	CaptionList string            // concat list of caption pictures (OW x CaptionH), from 0
 	CaptionY    int
 	GraphFile   string // the filter graph is written here (too long for a command line)
 	GraphFlag   string // "-/filter_complex" (FFmpeg 7+) or "-filter_complex_script"
@@ -149,7 +152,7 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			continue
 		}
 		s := p.Segments[pc.seg]
-		cut := fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d", vIn[pc.seg], f3(s.In), f3(s.Out), f3(s.Speed), fps)
+		cut := fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d", vIn[pc.seg], f3(s.In), f3(s.Out), f3(s.Speed), fps) + lutStep(o.Luts[s.ID])
 		sw, sh := p.Width, p.Height
 		if s.Src != "" {
 			if m, ok := p.video(s.Src); ok && m.W > 0 && m.H > 0 {
@@ -189,12 +192,21 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 
 	// ---- overlays
 	cur := vb
+	var pipSound []string // the sound of videos over the video
 	byID := map[string]OverlayMedia{}
 	for _, m := range o.Overlays {
 		byID[m.ID] = m
 	}
 	for j, ov := range p.Overlays {
 		m, ok := byID[ov.ID]
+		if ov.Kind == "video" {
+			var snd string
+			cur, snd = pipOverlay(p, o, ov, m, j, fps, cur, &args, &nextIn, &g)
+			if snd != "" {
+				pipSound = append(pipSound, snd)
+			}
+			continue
+		}
 		if !ok || (m.List == "" && m.GIF == "") {
 			continue
 		}
@@ -398,6 +410,7 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		}
 		mixIn = append(mixIn, bus)
 	}
+	mixIn = append(mixIn, pipSound...)
 	loud := loudChain(p.Loud) + p.edgeFade(true) // the whole sound evened to the platform's loudness, then the video's own fade
 	if len(mixIn) == 1 {
 		g = append(g, "[voice]alimiter=limit=0.97:level=0"+loud+"[aout]")

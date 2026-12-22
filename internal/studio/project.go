@@ -140,8 +140,19 @@ type Segment struct {
 	FadeOut float64 `json:"fade_out,omitempty"`
 	// Keys move the picture over time (size, place, turn); At is the time in
 	// the piece's source, so the points stay on the same moment when it is trimmed
-	Keys   []Key `json:"keys,omitempty"`
-	KeyLin bool  `json:"key_lin,omitempty"` // straight changes instead of smooth ones
+	Keys   []Key  `json:"keys,omitempty"`
+	KeyLin bool   `json:"key_lin,omitempty"` // straight changes instead of smooth ones
+	Color  *Color `json:"color,omitempty"`   // changed colours
+	// Rev: this piece plays backwards (Src is the turned file); it was made
+	// from this stretch, so it can be turned back
+	Rev *RevOf `json:"rev,omitempty"`
+}
+
+// RevOf is what a backwards piece was made from.
+type RevOf struct {
+	Src string  `json:"src,omitempty"`
+	In  float64 `json:"in"`
+	Out float64 `json:"out"`
 }
 
 // Key is one point of a movement over time: at that moment the piece (or the
@@ -206,7 +217,7 @@ type Track struct {
 // page draws it; the export gets the drawn picture.
 type Overlay struct {
 	ID    string         `json:"id"`
-	Kind  string         `json:"kind"` // text | sticker | emoji | image
+	Kind  string         `json:"kind"` // text | sticker | emoji | image | video
 	Start float64        `json:"start"`
 	End   float64        `json:"end"`
 	X     float64        `json:"x"` // centre, 0..1 of the frame
@@ -221,6 +232,11 @@ type Overlay struct {
 	// Keys move it over time: place, size (Scale times its own) and turn
 	Keys   []Key `json:"keys,omitempty"`
 	KeyLin bool  `json:"key_lin,omitempty"`
+	// kind "video", a video over the video: Src is one of the project's files,
+	// From where in it this starts, Vol its sound (%); Style has its shape
+	From  float64 `json:"from,omitempty"`
+	Vol   int     `json:"vol,omitempty"`
+	Color *Color  `json:"color,omitempty"`
 }
 
 // AudioClip is music or a sound effect placed on the final video.
@@ -236,6 +252,10 @@ type AudioClip struct {
 	FadeIn  float64 `json:"fade_in"`
 	FadeOut float64 `json:"fade_out"`
 	Track   int     `json:"track"` // which sound track (row) it sits on
+	// Link ties it to a video piece (its id): they move together. LinkAt is the
+	// moment of that piece's video where the sound starts.
+	Link   string  `json:"link,omitempty"`
+	LinkAt float64 `json:"link_at,omitempty"`
 }
 
 // MediaItem is a file brought into the project ("project media"), ready to
@@ -474,6 +494,7 @@ func (p *Project) Normalize() {
 			}
 		}
 		s.Keys = normKeys(s.Keys, -1.5, 1.5, 5)
+		s.Color = s.Color.normalize()
 		if s.Speed <= 0 {
 			s.Speed = 1
 		}
@@ -547,6 +568,16 @@ func (p *Project) Normalize() {
 		o.End = clamp(o.End, o.Start, out)
 		o.W = clamp(o.W, 0.02, 1.5)
 		o.Keys = normKeys(o.Keys, -0.5, 1.5, 10)
+		if o.Kind == "video" {
+			m, ok := p.video(o.Src)
+			if !ok || m.Len <= 0 || m.W <= 0 || m.H <= 0 {
+				continue
+			}
+			o.From = clamp(o.From, 0, math.Max(0, m.Len-0.1))
+			o.End = math.Min(o.End, o.Start+m.Len-o.From)
+			o.Vol = int(clamp(float64(o.Vol), 0, 200))
+			o.Color = o.Color.normalize()
+		}
 		if o.End-o.Start >= 0.1 {
 			ovs = append(ovs, o)
 		}
@@ -649,7 +680,7 @@ func (p *Project) OnlyCuts() bool {
 		return false
 	}
 	for _, s := range p.Segments {
-		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 || s.Gap > 0 || s.FadeIn > 0 || s.FadeOut > 0 || p.Fade.fades() || s.Src != "" || s.Look != nil || len(s.Keys) > 0 {
+		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 || s.Gap > 0 || s.FadeIn > 0 || s.FadeOut > 0 || p.Fade.fades() || s.Src != "" || s.Look != nil || len(s.Keys) > 0 || s.Color != nil {
 			return false
 		}
 	}

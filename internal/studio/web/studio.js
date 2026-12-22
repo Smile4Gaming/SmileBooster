@@ -143,6 +143,8 @@ function normalize() {
   P.segments.forEach((s) => {
     ownKeys(s);
     if (s.look) s.look = { ...s.look };
+    if (s.rev) s.rev = { ...s.rev };
+    colorNorm(s);
     const dd = s.src ? (mediaOf(s.src).len || 0) : d;
     s.in = clamp(s.in, 0, dd); s.out = clamp(s.out, 0, dd); s.speed = clamp(s.speed || 1, 0.25, 4);
     if (s.look) {
@@ -173,7 +175,17 @@ function normalize() {
     if (f.in + f.out > od && f.in + f.out > 0) { const k = od / (f.in + f.out); f.in *= k; f.out *= k; }
     f.in = Math.round(f.in * 100) / 100; f.out = Math.round(f.out * 100) / 100;
   }
-  P.overlays.forEach((o) => { o.start = clamp(o.start, 0, od); o.end = clamp(o.end, o.start, od); });
+  P.overlays = P.overlays.filter((o) => o.kind !== 'video' || mediaOf(o.src));
+  P.overlays.forEach((o) => {
+    o.start = clamp(o.start, 0, od); o.end = clamp(o.end, o.start, od);
+    if (o.kind === 'video') { // it plays no longer than its file
+      const len = mediaOf(o.src).len || 0;
+      o.from = Math.round(clamp(+o.from || 0, 0, Math.max(0, len - 0.1)) * 1000) / 1000;
+      o.end = Math.min(o.end, o.start + len - o.from); o.w = clamp(o.w, 0.02, 1.5); o.vol = Math.round(clamp(+o.vol || 0, 0, 200));
+      colorNorm(o);
+    }
+  });
+  linkSync(true);
   P.overlays = P.overlays.filter((o) => o.end - o.start >= 0.1);
   P.audio.forEach((a) => { a.start = Math.max(0, a.start); a.len = Math.min(a.len, od - a.start); });
   P.audio = P.audio.filter((a) => a.len >= 0.05);
@@ -188,13 +200,16 @@ function cutOut(cuts) {
     const out = [];
     let carry = 0; // the gap before a piece removed whole stays before the next one
     for (const s0 of S.P.segments) {
+      const nOut = out.length;
       const s = carry ? { ...s0, gap: (s0.gap || 0) + carry } : s0; carry = 0;
-      if (s.src || c.to <= s.in || c.from >= s.out) { out.push(s); continue; } // cuts are times in the opened clip only
+      // cuts are times in the opened clip; one with an id is for that piece only
+      if ((c.id ? c.id !== s.id : s.src) || c.to <= s.in || c.from >= s.out) { out.push(s); continue; }
       n++;
       const keepA = c.from - s.in >= 0.1, keepB = s.out - c.to >= 0.1;
-      if (!keepA && !keepB) { carry = s.gap || 0; continue; }
+      if (!keepA && !keepB) { carry = s.gap || 0; linkSplit(s, []); continue; }
       if (keepA) { const a = { ...s, out: c.from }; if (keepB) delete a.fade_out; out.push(a); }
       if (keepB) { const b = { ...s, in: c.to, id: uid('s') }; if (keepA) { delete b.trans; delete b.gap; delete b.fade_in; } out.push(b); }
+      linkSplit(s, out.slice(nOut));
     }
     S.P.segments = out;
   }
@@ -245,7 +260,7 @@ function afterHistory() { projDefaults(); normalize(); saveSoon(); refreshZoom()
 function stepName(b, a) {
   const J = JSON.stringify, byId = (l) => new Map((l || []).map((x) => [x.id, x]));
   const first = (x, y, keys) => keys.find((k) => J(x[k]) !== J(y[k]));
-  const ovName = (o) => (o.kind === 'text' ? T('نص', 'text') : o.kind === 'image' ? T('صورة', 'picture') : T('ملصق', 'sticker'));
+  const ovName = (o) => (o.kind === 'text' ? T('نص', 'text') : o.kind === 'image' ? T('صورة', 'picture') : o.kind === 'video' ? T('فيديو فوق الفيديو', 'video on top') : T('ملصق', 'sticker'));
   const move = T('الحركة مع الوقت', 'Movement over time');
   if (J(b.segments) !== J(a.segments)) {
     const B = byId(b.segments), A = byId(a.segments);
@@ -261,9 +276,9 @@ function stepName(b, a) {
     if (J(b.segments.map((x) => x.id)) !== J(a.segments.map((x) => x.id))) return T('حركت قطعة فيديو', 'Moved a video piece');
     for (const x of a.segments) {
       const o = B.get(x.id); if (J(o) === J(x)) continue;
-      const k = first(o, x, ['in', 'out', 'speed', 'trans', 'fade_in', 'fade_out', 'keys', 'key_lin', 'look', 'gap', 'mute']);
+      const k = first(o, x, ['color', 'in', 'out', 'speed', 'trans', 'fade_in', 'fade_out', 'keys', 'key_lin', 'look', 'gap', 'mute']);
       if (k === 'trans') return !x.trans ? T('شلت انتقال', 'Removed a transition') : !o.trans ? T('أضفت انتقال', 'Added a transition') : T('غيرت الانتقال', 'Changed a transition');
-      return ({ in: T('غيرت طول قطعة', 'Trimmed a piece'), out: T('غيرت طول قطعة', 'Trimmed a piece'), speed: T('غيرت السرعة', 'Changed the speed'),
+      return ({ color: T('غيرت الألوان', 'Changed the colours'), in: T('غيرت طول قطعة', 'Trimmed a piece'), out: T('غيرت طول قطعة', 'Trimmed a piece'), speed: T('غيرت السرعة', 'Changed the speed'),
         fade_in: T('ظهور واختفاء قطعة', 'Piece fade'), fade_out: T('ظهور واختفاء قطعة', 'Piece fade'), keys: move, key_lin: move,
         look: T('شكل الصورة', 'How the picture sits'), gap: T('حركت قطعة فيديو', 'Moved a video piece'), mute: T('كتم صوت بقطعة', 'Muted in a piece') })[k] || T('عدلت قطعة فيديو', 'Edited a video piece');
     }
@@ -275,9 +290,9 @@ function stepName(b, a) {
     if (gone.length) return T('حذفت ', 'Deleted a ') + ovName(gone[0]);
     for (const x of a.overlays) {
       const o = B.get(x.id); if (J(o) === J(x)) continue;
-      const k = first(o, x, ['text', 'start', 'end', 'keys', 'key_lin', 'x', 'y', 'w', 'rot', 'in', 'out', 'style']), n = ovName(x);
+      const k = first(o, x, ['text', 'color', 'start', 'end', 'vol', 'keys', 'key_lin', 'x', 'y', 'w', 'rot', 'in', 'out', 'style']), n = ovName(x);
       if (k === 'style' && (o.style || {}).size !== (x.style || {}).size) return T('غيرت حجم ال', 'Resized the ') + n;
-      return ({ text: T('كتبت بالنص', 'Edited the text'), start: T('غيرت وقت ال', 'Changed the time of the ') + n, end: T('غيرت وقت ال', 'Changed the time of the ') + n,
+      return ({ text: T('كتبت بالنص', 'Edited the text'), color: T('غيرت الألوان', 'Changed the colours'), vol: T('غيرت مستوى صوت', 'Changed a sound volume'), start: T('غيرت وقت ال', 'Changed the time of the ') + n, end: T('غيرت وقت ال', 'Changed the time of the ') + n,
         keys: move, key_lin: move, x: T('حركت ال', 'Moved the ') + n, y: T('حركت ال', 'Moved the ') + n, w: T('غيرت حجم ال', 'Resized the ') + n,
         rot: T('لفيت ال', 'Turned the ') + n, in: T('حركة الدخول والخروج', 'In and out animation'), out: T('حركة الدخول والخروج', 'In and out animation') })[k] || T('شكل ال', 'Look of the ') + n;
     }
@@ -288,8 +303,8 @@ function stepName(b, a) {
     if (b.audio.some((x) => !A.has(x.id))) return T('حذفت صوت', 'Deleted a sound');
     for (const x of a.audio) {
       const o = B.get(x.id); if (J(o) === J(x)) continue;
-      const k = first(o, x, ['start', 'track', 'in', 'len', 'volume', 'fade_in', 'fade_out']);
-      return ({ start: T('حركت صوت', 'Moved a sound'), track: T('حركت صوت', 'Moved a sound'), in: T('غيرت طول صوت', 'Trimmed a sound'), len: T('غيرت طول صوت', 'Trimmed a sound'),
+      const k = first(o, x, ['link', 'start', 'track', 'in', 'len', 'volume', 'fade_in', 'fade_out']);
+      return ({ link: x.link ? T('ربطت صوت بالفيديو', 'Linked a sound to the video') : T('فكيت ربط صوت', 'Unlinked a sound'), start: T('حركت صوت', 'Moved a sound'), track: T('حركت صوت', 'Moved a sound'), in: T('غيرت طول صوت', 'Trimmed a sound'), len: T('غيرت طول صوت', 'Trimmed a sound'),
         volume: T('غيرت مستوى صوت', 'Changed a sound volume'), fade_in: T('ظهور واختفاء صوت', 'Sound fade'), fade_out: T('ظهور واختفاء صوت', 'Sound fade') })[k] || T('عدلت صوت', 'Edited a sound');
     }
   }
@@ -486,14 +501,16 @@ function zoomWin(src) {
 // first made into a frame-shaped picture; the rest (9:16) works on that
 const pieceCvs = [document.createElement('canvas'), document.createElement('canvas')];
 function pieceImg(s, vid, src, slot) {
-  if (!s || (!s.src && !s.look && !hasKeys(s))) return [vid, src];
-  if (!vid || vid.readyState < 2 || !vid.videoWidth) return [null, -1];
+  const plain = !s || (!s.src && !s.look && !hasKeys(s)), ready = vid && vid.readyState >= 2 && vid.videoWidth;
+  if (ready && s && s.color) vid = gradeImg(vid, vid.videoWidth, vid.videoHeight, s.color) || vid;
+  if (plain) return [vid, src];
+  if (!ready) return [null, -1];
   const PW = Math.min(1280, S.clip.w), PH = Math.max(2, Math.round(PW * S.clip.h / S.clip.w));
   const cv = pieceCvs[slot || 0];
   if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
   const c = cv.getContext('2d');
   c.fillStyle = '#000'; c.fillRect(0, 0, PW, PH);
-  const vw = vid.videoWidth, vh = vid.videoHeight;
+  const vw = vid.videoWidth || vid.width, vh = vid.videoHeight || vid.height;
   let sx = 0, sy = 0, sw = vw, sh = vh, nw, nh;
   if (!s.src) { // the opened clip: its zoom first, then the look
     const z = zoomWin(src), kx = vw / S.clip.w, ky = vh / S.clip.h;
@@ -721,6 +738,7 @@ function requestDraw() { if (!V.frameReq) V.frameReq = requestAnimationFrame(dra
 function syncMedia(playing) {
   const segs = S.P.segments; if (!segs.length) return;
   const st = starts(), t = S.t;
+  syncPips(playing);
   const active = new Set();
   const L = locate(t);
   if (L.gap) { // empty time: pictures wait at the next piece, the recorded sound stops
@@ -858,6 +876,7 @@ function updateTime() {
   const ls = S.P.segments[L.i];
   $('tcSrc').textContent = L.gap ? T('فراغ', 'Gap') : ls && ls.src ? `${(mediaOf(ls.src) || {}).name || T('فيديو', 'Video')}: ${fmt(L.src)}` : T('بالمقطع الأصلي: ', 'In the original: ') + fmt(L.src);
   const ph = $('playhead'); if (ph) ph.style.left = S.t * S.px + 'px';
+  if (S.rail === 'color' && !S.playing) colorThumbsSoon();
   if (S.playing) { const sc = $('tlScroll'), x = S.t * S.px; if (x > sc.scrollLeft + sc.clientWidth - 60 || x < sc.scrollLeft) sc.scrollLeft = x - 80; }
 }
 
@@ -989,16 +1008,18 @@ function renderOverlaysAt(t, force) {
     // paused on the selected one: show it whole (not half-way through its entrance)
     const a = !S.playing && sel ? { op: 1, dx: 0, dy: 0, sc: 1, type: 1 } : animAt(o, t);
     // moving over time: drawn straight, then placed, sized and turned with CSS
-    const kv = hasKeys(o) ? ovNow(o, t) : null, rend = kv ? { ...o, rot: 0 } : o;
+    const pip = o.kind === 'video';
+    const kv = hasKeys(o) || pip ? ovNow(o, t) : null, rend = kv ? { ...o, rot: 0 } : o;
+    if (pip) { const z = pipSize(o, S.view.w); e.w = z.w; e.h = z.h; e.key = 'pip'; pipPaint(o, e.el.querySelector('canvas')); }
     const key = JSON.stringify([o.kind, o.text, o.style, o.w, kv ? 'k' : o.rot, o.src, fs.w, fs.h, S.view.w, a.type < 1 ? Math.round(a.type * 40) : 1, imgReady(o)]);
-    if (force || e.key !== key) {
+    if (!pip && (force || e.key !== key)) {
       e.key = key;
       const c = renderOverlay(rend, fs.w * k, fs.h * k, a.type);
       const cv = e.el.querySelector('canvas'); cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0);
       e.w = c.width; e.h = c.height;
       if (o.kind === 'text') o.w = c.baseW / (fs.w * k);
     }
-    const inTime = t >= o.start && t < o.end;
+    const inTime = (t >= o.start && t < o.end);
     Object.assign(e.el.style, {
       width: e.w + 'px', height: e.h + 'px', left: ((kv ? kv.x : o.x) * S.view.w - e.w / 2) + 'px', top: ((kv ? kv.y : o.y) * S.view.h - e.h / 2) + 'px',
       opacity: inTime ? a.op : 0.35, transform: `translate(${a.dx * S.view.w}px, ${a.dy * S.view.h}px) scale(${a.sc * (kv ? kv.scale : 1)})${kv ? ` rotate(${kv.rot}deg)` : ''}`,
@@ -1217,8 +1238,8 @@ function renderTimeline() {
       hh = `<div class="tl-head" style="height:${r.h}px"><span class="nm">${esc(r.name)}</span></div>`;
       for (const o of S.P.overlays) {
         const sel = S.sel && S.sel.kind === 'ov' && S.sel.id === o.id ? ' sel' : '';
-        const name = o.kind === 'text' ? (o.text || '').split('\n')[0] : o.kind === 'emoji' ? o.src : o.kind === 'sticker' ? ((stickerById(o.src) || {}).name || T('ملصق', 'Sticker')) : T('صورة', 'Picture');
-        html += `<div class="blk ovb${sel}" data-ov="${o.id}" style="left:${o.start * S.px}px;width:${(o.end - o.start) * S.px}px;top:${4 + L.lane[o.id] * 26}px;height:24px;bottom:auto">${esc(name)}${keyMarks(o, 'ov', (o.end - o.start) * S.px)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
+        const name = o.kind === 'text' ? (o.text || '').split('\n')[0] : o.kind === 'emoji' ? o.src : o.kind === 'sticker' ? ((stickerById(o.src) || {}).name || T('ملصق', 'Sticker')) : o.kind === 'video' ? (mediaOf(o.src) || {}).name || T('فيديو', 'Video') : T('صورة', 'Picture');
+        html += `<div class="blk ovb${o.kind === 'video' ? ' pip' : ''}${sel}" data-ov="${o.id}" style="left:${o.start * S.px}px;width:${(o.end - o.start) * S.px}px;top:${4 + L.lane[o.id] * 26}px;height:24px;bottom:auto">${esc(name)}${keyMarks(o, 'ov', (o.end - o.start) * S.px)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
       }
     } else if (r.kind === 'cap') {
       hh = `<div class="tl-head"><span class="nm">${esc(r.name)}</span></div>`;
@@ -1234,7 +1255,7 @@ function renderTimeline() {
       if (!mine.length) html += `<span class="tl-empty">${T('اسحب صوت من «ملفات المشروع» لهني', 'Drag a sound here from “Project files”')}</span>`;
       for (const a of mine) {
         const sel = S.sel && S.sel.kind === 'au' && S.sel.id === a.id ? ' sel' : '';
-        html += `<div class="blk mus${a.kind === 'sfx' ? ' sfx' : ''}${sel}" data-au="${a.id}" style="left:${a.start * S.px}px;width:${a.len * S.px}px;top:${4 + L.lane[a.id] * 26}px;height:24px;bottom:auto">${esc(a.name)}${fadeMarks(a.fade_in, a.fade_out, true)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
+        html += `<div class="blk mus${a.kind === 'sfx' ? ' sfx' : ''}${sel}" data-au="${a.id}" style="left:${a.start * S.px}px;width:${a.len * S.px}px;top:${4 + L.lane[a.id] * 26}px;height:24px;bottom:auto"${a.link ? ` title="${T('مربوط بقطعة فيديو: يتحركون مع بعض', 'Linked to a video piece: they move together')}"` : ''}>${a.link ? '<svg class="lk"><use href="#i-link"/></svg>' : ''}${esc(a.name)}${fadeMarks(a.fade_in, a.fade_out, true)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
       }
     }
     heads.push(hh);
@@ -1367,7 +1388,7 @@ $('tlScroll').addEventListener('pointerdown', (ev) => {
     const mv = (e) => {
       const d = (tlTime(e) - t0) * s.speed;
       if (edge === 'l') s.in = clamp(in0 + d, lo, s.out - 0.2); else s.out = clamp(out0 + d, s.in + 0.2, hi);
-      changed = true; renderTimeline(); seek(edge === 'l' ? starts()[i] : starts()[i] + segDur(s) - 0.02);
+      linkSync(false); changed = true; renderTimeline(); seek(edge === 'l' ? starts()[i] : starts()[i] + segDur(s) - 0.02);
     };
     dragLoop(mv, () => finishDrag(before, changed));
     return;
@@ -1378,7 +1399,8 @@ $('tlScroll').addEventListener('pointerdown', (ev) => {
   select(kind, id);
   const it = kind === 'ov' ? S.P.overlays.find((o) => o.id === id) : S.P.audio.find((a) => a.id === id);
   if (!it) return;
-  const od = outDur();
+  if (kind === 'au' && it.link && !edge) { segMove(it.link, t0, before); return; } // linked: the video piece goes with it
+  const od = outDur(), from0 = it.from || 0, room = it.kind === 'video' ? (mediaOf(it.src) || {}).len || 0 : 0;
   const a0 = kind === 'ov' ? it.start : it.start, b0 = kind === 'ov' ? it.end : it.start + it.len, in0 = it.in || 0;
   const pts = snapPoints(id);
   const mv = (e) => {
@@ -1396,10 +1418,13 @@ $('tlScroll').addEventListener('pointerdown', (ev) => {
       }
       a = clamp(x, 0, Math.max(0, od - len)); b = a + len;
     }
+    if (it.kind === 'video') { // no further than its file goes
+      if (edge === 'l') { a = Math.max(a, a0 - from0); it.from = from0 + (a - a0); } else if (edge === 'r') b = Math.min(b, a0 + room - from0);
+    }
     if (kind === 'ov') { it.start = a; it.end = b; }
     else {
       if (edge === 'l') it.in = Math.max(0, in0 + (a - a0));
-      it.start = a; it.len = b - a;
+      it.start = a; it.len = b - a; linkAnchor(it);
       if (!edge) { const under = document.elementFromPoint(e.clientX, e.clientY), row = under && under.closest('.tl-row[data-tk]'); if (row) it.track = +row.dataset.tk; }
     }
     changed = true; renderTimeline(); requestDraw();
@@ -1470,11 +1495,12 @@ function segMove(id, t0, before) {
   });
   const pts = [S.t, 0, ...others.flatMap((o) => [o.a, o.a + o.d]), ...(S.P.markers || [])];
   for (const o of S.P.overlays) pts.push(o.start, o.end);
-  for (const a of S.P.audio) pts.push(a.start, a.start + a.len);
+  for (const a of S.P.audio) if (a.link !== id) pts.push(a.start, a.start + a.len);
   let moved = false;
   const place = (a) => {
     const copy = JSON.parse(snap), byId = Object.fromEntries(copy.map((s) => [s.id, s]));
     S.P.segments = arrangePieces(others.map((o) => ({ s: byId[o.id], a: o.a, d: o.d, prev: o.prev })), byId[id], len, a);
+    linkSync(false);
   };
   const mv = (e) => {
     const d = tlTime(e) - t0;
@@ -1574,6 +1600,7 @@ function dragLoop(mv, done) {
 }
 function finishDrag(before, changed) {
   if (!changed) return;
+  linkTrim(JSON.parse(before));
   normalize();
   if (JSON.stringify(S.P) !== before) { pushUndo(before); saveSoon(); }
   renderAll();
@@ -1590,6 +1617,14 @@ function select(kind, id, idx) {
   S.sel = kind ? { kind, id, idx } : null;
   renderTimeline(); renderInspector(); renderOverlaysAt(S.t);
   if (kind === 'trans') setRail('trans');
+  else if (S.rail === 'color') renderRail();
+}
+function splitSeg(s, at) {
+  const o = { ...s }, segs = S.P.segments;
+  const b = { ...s, id: uid('s'), in: at }; delete b.trans; delete b.gap; delete b.fade_in; delete s.fade_out;
+  s.out = at; segs.splice(segs.indexOf(s) + 1, 0, b);
+  linkSplit(o, [s, b]);
+  return b;
 }
 function splitHere() {
   const segs = S.P.segments, st = starts(), L = locate(S.t), s = segs[L.i];
@@ -1597,10 +1632,7 @@ function splitHere() {
   if (L.gap) { toast(T('المؤشر على فراغ، ما فيه فيديو تقصه هني.', "The playhead is on a gap; there's no video to split here.")); return; }
   if (L.src - s.in < 0.1 || s.out - L.src < 0.1) { toast(T('قرّب المؤشر من نص القطعة عشان تقصها.', 'Move the playhead into the piece to split it.')); return; }
   if (L.i + 1 < segs.length && segs[L.i + 1].trans && S.t >= st[L.i + 1]) { toast(T('ما تقدر تقص وسط انتقال.', "You can't split inside a transition.")); return; }
-  commit(() => {
-    const b = { ...s, id: uid('s'), in: L.src }; delete b.trans; delete b.gap; delete b.fade_in; delete s.fade_out;
-    s.out = L.src; segs.splice(L.i + 1, 0, b);
-  });
+  commit(() => splitSeg(s, L.src));
   toast(T('انقصّت القطعة. اختار الجزء اللي ما تبيه واضغط «احذف».', 'Piece split. Select the part you don\'t want and press "Delete".'));
 }
 function deleteSel() {
@@ -1609,6 +1641,7 @@ function deleteSel() {
     if (S.P.segments.length < 2) { toast(T('لازم تبقى قطعة وحدة على الأقل.', 'At least one piece has to stay.')); return; }
     const segs = S.P.segments, i = segs.findIndex((x) => x.id === s.id), st = starts(), a = st[i], b = a + segDur(segs[i]);
     commit(() => {
+      linkSplit(segs[i], []); // the sounds linked to it go with it
       const nx = segs[i + 1];
       if (nx) {
         if (S.ripple) nx.gap = (nx.gap || 0) + (segs[i].gap || 0); // the gap before it stays; its own time closes
@@ -1664,6 +1697,7 @@ function renderRail() {
       `<h4>${T('صورك', 'Your pictures')}</h4><button class="btn small" onclick="importImage()"><svg><use href="#i-photo"/></svg>${T('أضف صورة أو GIF', 'Add a picture or GIF')}</button><div class="foot" style="margin-top:6px">${T('الصور اللي تضيفها تنحفظ بـ«ملفات المشروع» بعد.', 'Pictures you add are kept in “Project files” too.')}</div>`;
   } else if (S.rail === 'audio') renderAudioRail(body);
   else if (S.rail === 'trans') renderTransRail(body);
+  else if (S.rail === 'color') renderColorRail(body);
   else renderTools(body);
 }
 // searching the sound effects (the list follows each letter; the box keeps the focus)
@@ -2120,6 +2154,10 @@ function inspSeg(g) {
   <div class="grid2">${fld(T('يطلع من الأسود', 'Fade in from black'), (g.fade_in || 0).toFixed(1) + 's', `<input type="range" id="segFi" data-unit="s" min="0" max="${Math.min(10, segDur(g)).toFixed(1)}" step="0.1" value="${g.fade_in || 0}">`)}${fld(T('يختفي للأسود', 'Fade out to black'), (g.fade_out || 0).toFixed(1) + 's', `<input type="range" id="segFo" data-unit="s" min="0" max="${Math.min(10, segDur(g)).toFixed(1)}" step="0.1" value="${g.fade_out || 0}">`)}</div>
   <div class="foot">${T('والصوت يعلى وينزل معاه. تقدر تسحبها بعد من زوايا القطعة فوق بالخط الزمني.', 'The sound rises and falls with it. You can also drag them from the top corners of the piece on the timeline.')}</div>
   <div class="foot" style="margin:-4px 0 12px">${T('أسرع للمشي واللوت، وأبطأ للحظة الحلوة.', 'Faster for walking and looting, slower for the big moment.')}</div>
+  <div class="row wrap" style="margin-bottom:4px">
+    <button class="btn small${g.rev ? ' on' : ''}" id="segRev"><svg><use href="#i-reverse"/></svg>${g.rev ? T('رجّعه للأمام', 'Play it forwards') : T('شغّله بالعكس', 'Play it backwards')}</button>
+    <button class="btn small" id="segFreeze"><svg><use href="#i-freeze"/></svg>${T('جمّد اللقطة عند المؤشر', 'Freeze the frame here')}</button>
+    <button class="btn small${g.color ? ' on' : ''}" id="segColor"><svg><use href="#i-color"/></svg>${T('الألوان', 'Colours')}</button></div>
   <div class="hr"></div>
   <div class="lbl" style="color:var(--muted);font-size:12.5px;margin-bottom:6px">${T('شكل الصورة', 'How the picture sits')}</div>
   ${fld(T('الصورة', 'Picture'), '', `<div class="seg wrap" id="lkFit"><button data-v="" class="${L.fit === 'fill' ? '' : 'on'}">${T('كاملة بحواف سوداء', 'Whole, black bars')}</button><button data-v="fill" class="${L.fit === 'fill' ? 'on' : ''}">${T('تعبّي الشاشة', 'Fill the screen')}</button></div>`)}
@@ -2134,6 +2172,8 @@ function inspSeg(g) {
   <div class="lbl" style="color:var(--muted);font-size:12.5px;margin-bottom:4px">${T('اكتم بهالقطعة', 'Mute in this piece')}</div>
   ${S.P.tracks.map((t, k) => `<label class="chk"><input type="checkbox" data-smute="${k}" ${(g.mute || []).includes(k) ? 'checked' : ''}> ${esc(t.title)}</label>`).join('')}
   <button class="btn small" id="segDetach" style="margin-top:8px">${T('افصل الصوت عن الفيديو', 'Detach the sound')}</button>
+  <button class="btn small" id="segLink" style="margin-top:8px"><svg><use href="#i-link"/></svg>${T('اربط الأصوات اللي تحتها', 'Link the sounds under it')}</button>
+  ${linkedTo(g.id).length ? `<button class="btn small ghost" id="segUnlink" style="margin-top:8px">${T('فك الربط', 'Unlink')} (<span translate="no">${linkedTo(g.id).length}</span>)</button>` : ''}
   <div class="foot">${T('صوت القطعة ينحط بتراك صوت لحاله بنفس المكان، وتقدر تحركه أو تقصه أو تحذفه بروحه.', 'The piece’s sound goes to its own sound track at the same place, to move, trim or delete on its own.')}</div>
   <div class="hr"></div>
   <div class="row wrap"><button class="btn small" onclick="splitHere()"><svg><use href="#i-cut"/></svg>${T('قص عند المؤشر', 'Split at the playhead')}</button><button class="btn small danger" onclick="deleteSel()"><svg><use href="#i-del"/></svg>${T('احذف القطعة', 'Delete the piece')}</button></div>`;
@@ -2308,6 +2348,11 @@ function bindSeg(box, g) {
   box.querySelector('#lkReset').onclick = () => commit(() => { delete g.look; delete g.keys; delete g.key_lin; });
   bindKeys(box, g, 'seg');
   box.querySelector('#segDetach').onclick = () => detachAudio(g);
+  box.querySelector('#segLink').onclick = () => linkUnder(g);
+  if (box.querySelector('#segUnlink')) box.querySelector('#segUnlink').onclick = () => unlink(linkedTo(g.id));
+  box.querySelector('#segRev').onclick = () => reverseSeg(g);
+  box.querySelector('#segFreeze').onclick = () => freezeHere();
+  box.querySelector('#segColor').onclick = () => setRail('color');
   const lbl = (el, v) => { const b = el.closest('.fld') && el.closest('.fld').querySelector('label b'); if (b) b.textContent = v; };
   for (const [id, key] of [['segFi', 'fade_in'], ['segFo', 'fade_out']]) {
     const r = box.querySelector('#' + id);
@@ -2318,14 +2363,15 @@ function bindSeg(box, g) {
   box.querySelectorAll('[data-smute]').forEach((c) => { c.onchange = () => commit(() => { const k = +c.dataset.smute; g.mute = (g.mute || []).filter((x) => x !== k); if (c.checked) g.mute.push(k); }); });
 }
 function animSelect(id, v, out) {
-  const list = ANIMS.filter(([k]) => !(out && k === 'type') && !(k === 'type' && false));
+  const pip = S.sel && S.sel.kind === 'ov' && (selItem() || {}).kind === 'video';
+  const list = ANIMS.filter(([k]) => !(out && k === 'type') && !(pip && (k === 'type' || k === 'pop')));
   const outName = { 'slide-up': ['لفوق', 'Up'], 'slide-down': ['لتحت', 'Down'], 'slide-left': ['لليسار', 'To the left'], 'slide-right': ['لليمين', 'To the right'] };
   return `<select id="${id}">${list.map(([k, ar, en]) => `<option value="${k}"${v === k ? ' selected' : ''}>${out && outName[k] ? T(...outName[k]) : T(ar, en)}</option>`).join('')}</select>`;
 }
 function inspOv(o) {
   const st = o.style || {}, rotNow = hasKeys(o) ? Math.round(ovNow(o).rot) : (o.rot || 0);
   const isText = o.kind === 'text';
-  return `<h3>${isText ? T('نص', 'Text') : o.kind === 'image' ? T('صورة', 'Picture') : T('ملصق', 'Sticker')}</h3><div class="sub" translate="no" dir="ltr">${fmt(o.start)} → ${fmt(o.end)}</div>
+  return `<h3>${isText ? T('نص', 'Text') : o.kind === 'video' ? T('فيديو فوق الفيديو', 'Video on top') : o.kind === 'image' ? T('صورة', 'Picture') : T('ملصق', 'Sticker')}</h3><div class="sub" translate="no" dir="ltr">${fmt(o.start)} → ${fmt(o.end)}</div>
   ${isText ? fld(T('الكلام', 'Words'), null, `<textarea id="ovText" dir="auto">${esc(o.text)}</textarea>`) +
     `<div class="grid2">${fld(T('الخط', 'Font'), null, `<select id="ovFont">${FONTS.map(([f, n]) => `<option value="${esc(f)}"${st.font === f ? ' selected' : ''} style="font-family:'${esc(f)}'">${esc(n)}</option>`).join('')}</select>`)}
       ${fld(T('اللون', 'Colour'), null, `<div class="row"><input type="color" id="ovColor" value="${toHex(st.color || '#ffffff')}"><input type="color" id="ovStroke" value="${toHex(st.stroke || '#000000')}" title="${T('لون الحدود', 'Outline colour')}"></div>`)}</div>
@@ -2333,6 +2379,7 @@ function inspOv(o) {
     ${fld(T('سماكة الحدود', 'Outline'), null, `<input type="range" id="ovSw" data-show="100" min="0" max="0.35" step="0.01" value="${st.sw || 0}">`)}
     <div class="row wrap"><label class="chk"><input type="checkbox" id="ovShadow" ${st.shadow ? 'checked' : ''}> ${T('ظل', 'Shadow')}</label><label class="chk"><input type="checkbox" id="ovBox" ${st.box ? 'checked' : ''}> ${T('خلفية', 'Background')}</label><input type="color" id="ovBoxColor" value="${toHex(st.box || '#e01426')}"></div>`
     : fld(T('الحجم', 'Size'), Math.round(o.w * 100) + '%', `<input type="range" id="ovW" data-show="100" data-unit="%" min="0.03" max="1" step="0.01" value="${o.w}">`)}
+  ${o.kind === 'video' ? pipFields(o) : ''}
   ${fld(T('الميلان', 'Rotation'), rotNow + '°', `<input type="range" id="ovRot" data-unit="°" min="-180" max="180" step="1" value="${rotNow}">`)}
   <div class="grid2">${fld(T('الدخول', 'In'), null, animSelect('ovIn', o.in, false))}${fld(T('الخروج', 'Out'), null, animSelect('ovOut', o.out, true))}</div>
   <div class="grid2">${fld(T('يبدأ', 'Starts'), null, `<input type="number" id="ovStart" step="0.1" min="0" value="${o.start.toFixed(2)}">`)}${fld(T('ينتهي', 'Ends'), null, `<input type="number" id="ovEnd" step="0.1" min="0" value="${o.end.toFixed(2)}">`)}</div>
@@ -2369,6 +2416,7 @@ function bindOv(box, o) {
   } else { q('ovW').oninput = liveU(() => { o.w = +q('ovW').value; }); q('ovW').onchange = done; }
   q('ovRot').oninput = liveU(() => { if (hasKeys(o)) keyUpsert(o, keyTime(o, 'ov'), { ...ovNow(o), rot: +q('ovRot').value }); else o.rot = +q('ovRot').value; }); q('ovRot').onchange = done;
   bindKeys(box, o, 'ov');
+  if (o.kind === 'video') bindPip(box, o, liveU, done);
   q('ovIn').onchange = save(() => { o.in = q('ovIn').value; });
   q('ovOut').onchange = save(() => { o.out = q('ovOut').value; });
   q('ovStart').onchange = save(() => { const len = o.end - o.start; o.start = Math.max(0, +q('ovStart').value); o.end = Math.max(o.start + 0.1, Math.min(o.start + len, outDur())); });
@@ -2387,6 +2435,8 @@ function inspAu(a) {
   ${(S.P.audio_tracks || 1) > 1 ? fld(T('التراك', 'Track'), null, `<select id="auTrack">${[...Array(S.P.audio_tracks)].map((_, k) => `<option value="${k}"${(a.track || 0) === k ? ' selected' : ''}>${T(`تراك صوت ${k + 1}`, `Audio track ${k + 1}`)}</option>`).join('')}</select>`) : ''}
   <div class="grid2">${fld(T('يبدأ عند', 'Starts at'), null, `<input type="number" id="auStart" step="0.1" min="0" value="${a.start.toFixed(2)}">`)}${fld(T('المدة', 'Length'), null, `<input type="number" id="auLen" step="0.1" min="0.1" value="${a.len.toFixed(2)}">`)}</div>
   ${a.kind === 'music' ? `<div class="foot" style="margin-bottom:10px">${T('الموسيقى تنزل لحالها لما تتكلم (تقدر تغيّر النسبة من إعدادات المقطع).', 'Music goes down by itself when you talk (change how much in the clip settings).')}</div>` : ''}
+  <div class="row wrap" style="margin-bottom:8px">${a.link ? `<button class="btn small on" id="auUnlink"><svg><use href="#i-link"/></svg>${T('مربوط بالفيديو · فك الربط', 'Linked to the video · Unlink')}</button>` : `<button class="btn small" id="auLink"><svg><use href="#i-link"/></svg>${T('اربطه بالفيديو اللي فوقه', 'Link it to the video above it')}</button>`}</div>
+  <div class="foot" style="margin-bottom:10px">${T('المربوط يتحرك وينقص وينحذف مع قطعة الفيديو.', 'A linked sound moves, gets cut and is deleted with its video piece.')}</div>
   <div class="row wrap"><button class="btn small" onclick="auFromHere()">${T('يبدأ من المؤشر', 'Start at the playhead')}</button><button class="btn small danger" onclick="deleteSel()"><svg><use href="#i-del"/></svg>${T('احذف', 'Delete')}</button></div>`;
 }
 function bindAu(box, a) {
@@ -2396,10 +2446,12 @@ function bindAu(box, a) {
   q('auFi').oninput = () => lbl(q('auFi'), (+q('auFi').value).toFixed(1) + 's'); q('auFi').onchange = () => commit(() => { a.fade_in = +q('auFi').value; });
   q('auFo').oninput = () => lbl(q('auFo'), (+q('auFo').value).toFixed(1) + 's'); q('auFo').onchange = () => commit(() => { a.fade_out = +q('auFo').value; });
   if (q('auTrack')) q('auTrack').onchange = () => commit(() => { a.track = +q('auTrack').value; });
-  q('auStart').onchange = () => commit(() => { a.start = Math.max(0, +q('auStart').value); });
+  if (q('auLink')) q('auLink').onclick = () => linkSound(a);
+  if (q('auUnlink')) q('auUnlink').onclick = () => unlink([a]);
+  q('auStart').onchange = () => commit(() => { a.start = Math.max(0, +q('auStart').value); linkAnchor(a); });
   q('auLen').onchange = () => commit(() => { a.len = Math.max(0.1, +q('auLen').value); });
 }
-function auFromHere() { const a = S.P.audio.find((x) => x.id === S.sel.id); if (a) commit(() => { a.start = S.t; }); }
+function auFromHere() { const a = S.P.audio.find((x) => x.id === S.sel.id); if (a) commit(() => { a.start = S.t; linkAnchor(a); }); }
 function inspTrack(k) {
   const t = S.P.tracks[k];
   return `<h3>${esc(t.title)}</h3><div class="sub">${{ mic: T('المايك', 'Microphone'), game: T('صوت اللعبة', 'Game sound'), voice: T('محادثة صوتية', 'Voice chat'), other: T('مصدر صوت', 'Sound source') }[t.kind]}</div>
@@ -2496,7 +2548,9 @@ async function pool(tasks, n = 6) { const q = [...tasks]; await Promise.all([...
 async function drawForExport(job, W, H, progress) {
   const media = { overlays: {}, captions: { files: [], durs: [] }, cap_y: 0 };
   const tasks = [], fps = 30;
+  await lutsForExport(media);
   for (const o of S.P.overlays) {
+    if (o.kind === 'video') { pipForExport(o, W, media, tasks, job); continue; }
     if (o.kind === 'image' && /\.gif$/i.test(o.src)) continue;
     const full = renderOverlay(o, W, H, 1), files = [], durs = [];
     const blank = () => { const c = document.createElement('canvas'); c.width = full.width; c.height = full.height; return c; };
@@ -2574,7 +2628,7 @@ function presetCards() {
 function onlyCuts() {
   const P = S.P;
   if (P.overlays.length || P.audio.length || P.zoom.regions.length || (P.captions.on && (P.captions.lines || []).length) || P.vertical.on) return false;
-  if (P.segments.some((s) => s.speed !== 1 || s.trans || (s.mute || []).length || (s.keys || []).length || s.src || s.look || s.gap || s.fade_in || s.fade_out)) return false;
+  if (P.segments.some((s) => s.speed !== 1 || s.trans || (s.mute || []).length || (s.keys || []).length || s.src || s.look || s.color || s.gap || s.fade_in || s.fade_out)) return false;
   return !P.tracks.some((t) => t.volume !== 100 || t.mute);
 }
 async function openExport() {
@@ -2854,9 +2908,10 @@ function snapTo(t, pts) {
 function rippleOut(a, b) {
   const d = b - a; if (d <= 0.01) return;
   for (const o of S.P.overlays) {
-    if (o.start >= b) { o.start -= d; o.end -= d; } else if (o.start > a) { o.end = Math.max(a + 0.1, o.end - d); o.start = a; } else if (o.end > b) o.end -= d; else if (o.end > a) o.end = Math.max(o.start + 0.1, a);
+    if (o.start >= b) { o.start -= d; o.end -= d; } else if (o.start > a) { if (o.kind === 'video') o.from = (o.from || 0) + b - o.start; o.end = Math.max(a + 0.1, o.end - d); o.start = a; } else if (o.end > b) o.end -= d; else if (o.end > a) o.end = Math.max(o.start + 0.1, a);
   }
   for (const x of S.P.audio) {
+    if (x.link && S.P.segments.some((g) => g.id === x.link)) continue; // it follows its piece
     if (x.start >= b) x.start -= d;
     else if (x.start > a) { const cut = Math.min(x.len - 0.1, b - x.start); x.in = (x.in || 0) + cut; x.len -= cut; x.start = a; }
   }
@@ -2965,6 +3020,7 @@ window.stEvent = (name, d) => {
       S.waves[d.track] = a; drawWaves(); break;
     }
     case 'st_mlook': onMediaLook(d); break;
+    case 'st_reverse': onReverse(d); break;
     case 'st_mproxy':
       if (d.url) { S.urls['vp:' + d.file] = d.url; stageMsg(''); seek(S.t); }
       else if (d.error) { stageMsg(''); toast(T('ما قدرنا نجهّز معاينة هالفيديو. الحفظ بيشتغل عادي.', "Couldn't make a preview of this video. Saving still works."), 'err'); }
@@ -3433,7 +3489,7 @@ const KEYS = () => [
     ['Ctrl+Z / Ctrl+Y', T('تراجع / إعادة', 'Undo / redo')]]],
   [T('الملفات والتراكات', 'Files and tracks'), [
     ['Ctrl+I', T('أضف ملفات للمشروع (صور وأصوات)', 'Add files to the project (pictures and sounds)')], ['Ctrl+Q', T('أضف تراك صوت', 'Add an audio track')],
-    ['Ctrl+Shift+Q', T('أضف تراك فيديو (بتحديث 3.0)', 'Add a video track (in update 3.0)')]]],
+    ['Ctrl+Shift+Q', T('فيديو فوق الفيديو', 'A video over the video')]]],
   [T('العرض والمشروع', 'View and project'), [
     ['+ / −', T('كبّر / صغّر الخط الزمني', 'Zoom the timeline in / out')], ['Ctrl+S', T('احفظ المشروع', 'Save the project')],
     ['Ctrl+Shift+S', T('احفظ باسم', 'Save as')], ['Ctrl+O', T('افتح مشروع', 'Open a project')], ['Ctrl+E', T('احفظ الفيديو', 'Save the video')],
@@ -3462,7 +3518,7 @@ function cutRange() {
   const st = starts(), cuts = [];
   S.P.segments.forEach((s, i) => {
     const s0 = st[i], s1 = s0 + segDur(s), x0 = Math.max(a, s0), x1 = Math.min(b, s1);
-    if (x1 - x0 > 0.01) cuts.push({ from: s.in + (x0 - s0) * s.speed, to: s.in + (x1 - s0) * s.speed });
+    if (x1 - x0 > 0.01) cuts.push({ id: s.id, from: s.in + (x0 - s0) * s.speed, to: s.in + (x1 - s0) * s.speed });
   });
   commit(() => { cutOut(cuts); if (S.ripple) rippleOut(a, b); });
   clearRange(); seek(a);
@@ -3490,7 +3546,8 @@ function copySel() {
   const s = S.sel, item = selItem();
   if (!item) { toast(T('اختار قطعة فيديو أو نص أو ملصق أو صوت أو سطر ترجمة عشان تنسخه.', 'Select a video piece, text, sticker, sound or caption line to copy it.')); return null; }
   const m = s.kind === 'seg' && item.src ? mediaOf(item.src) : null;
-  S.copied = { kind: s.kind, data: JSON.parse(JSON.stringify(item)), media: m ? JSON.parse(JSON.stringify(m)) : null };
+  S.copied = { kind: s.kind, data: JSON.parse(JSON.stringify(item)), media: m ? JSON.parse(JSON.stringify(m)) : null,
+    linked: s.kind === 'seg' ? JSON.parse(JSON.stringify(linkedTo(item.id))) : [] };
   return S.copied;
 }
 // cut: copied, then taken away
@@ -3505,7 +3562,7 @@ function pasteAt(t, from, track) {
   const c = from || S.copied;
   if (!c) { toast(T('ما نسخت شي للحين (Ctrl+C).', "Nothing copied yet (Ctrl+C).")); return; }
   const d = JSON.parse(JSON.stringify(c.data));
-  if (c.kind === 'seg') { pasteSeg(d, c.media, t); return; }
+  if (c.kind === 'seg') { pasteSeg(d, c.media, t, null, c.linked); return; }
   if (c.kind === 'cap') {
     const len = d.to - d.from; d.from = clamp(t, 0, Math.max(0, outDur() - 0.2)); d.to = Math.min(outDur(), d.from + len);
     commit(() => { S.P.captions.lines.push(d); S.P.captions.lines.sort((x, y) => x.from - y.from); }, T('لصقت سطر ترجمة', 'Pasted a caption line'));
@@ -3514,11 +3571,11 @@ function pasteAt(t, from, track) {
     return;
   }
   if (c.kind === 'ov') { d.id = uid('o'); const len = d.end - d.start; d.start = t; d.end = t + len; commit(() => { S.P.overlays.push(d); }); select('ov', d.id); }
-  else { d.id = uid('a'); d.start = t; if (track != null) d.track = track; commit(() => { S.P.audio.push(d); }); select('au', d.id); }
+  else { d.id = uid('a'); d.start = t; delete d.link; delete d.link_at; if (track != null) d.track = track; commit(() => { S.P.audio.push(d); }); select('au', d.id); }
 }
 // a copied video piece goes in at the playhead (at the nearer end of the piece it is in),
 // or right after a given piece; what comes after it moves on
-function pasteSeg(d, media, t, after) {
+function pasteSeg(d, media, t, after, linked) {
   if (d.src && !mediaOf(d.src) && !media) { toast(T('الفيديو اللي منه القطعة مو موجود بملفات المشروع.', "The video this piece comes from isn't in the project files."), 'err'); return; }
   const st = starts(), segs = S.P.segments;
   const others = segs.map((x, k) => ({ s: x, a: st[k], d: segDur(x), prev: k > 0 ? segs[k - 1].id : '' }));
@@ -3528,6 +3585,7 @@ function pasteSeg(d, media, t, after) {
   commit(() => {
     if (d.src && !mediaOf(d.src)) S.P.media = [...(S.P.media || []), media];
     S.P.segments = arrangePieces(others, d, segDur(d), Math.max(0, t));
+    for (const a of linked || []) S.P.audio.push({ ...a, id: uid('a'), link: d.id }); // its linked sounds come too
   }, T('لصقت قطعة فيديو', 'Pasted a video piece'));
   select('seg', d.id);
 }
@@ -3570,12 +3628,465 @@ async function detachAudio(s) {
     }
     S.P.audio_tracks = rows;
   }, T('فصلت الصوت عن الفيديو', 'Detached the sound from the video'));
-  toast(T('انفصل الصوت ✓ صار بتراك الصوت تحت، تقدر تحركه أو تقصه بروحه.', 'Sound detached ✓ It is on the sound tracks below; move or trim it on its own.'));
+  toast(T('انفصل الصوت ✓ صار بتراك الصوت تحت. تبيه يتحرك مع الفيديو؟ اختاره واضغط «اربطه».', 'Sound detached ✓ It is on the sound tracks below. Want it to move with the video? Select it and press "Link".'));
 }
 function duplicateSel() {
   const c = copySel(); if (!c) return;
-  if (c.kind === 'seg') { pasteSeg(JSON.parse(JSON.stringify(c.data)), c.media, 0, selItem()); return; }
+  if (c.kind === 'seg') { pasteSeg(JSON.parse(JSON.stringify(c.data)), c.media, 0, selItem(), c.linked); return; }
   pasteAt(c.kind === 'ov' ? c.data.end : c.kind === 'cap' ? c.data.to : c.data.start + c.data.len, c);
+}
+
+/* ------------------------------------------------------------ colours: one table for the preview and the saving */
+const LUT_N = 33;
+const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const mixv = (a, b, k) => a + (b - a) * k;
+const satv = (r, g, b, k) => { const l = lum(r, g, b); return [l + (r - l) * k, l + (g - l) * k, l + (b - l) * k]; };
+const curve = (v, k) => mixv(v, ss(0, 1, v), k); // a soft S: darker darks, brighter brights
+// colour a dark part one way and a bright part another
+function split(r, g, b, dark, light, k) {
+  const l = clamp(lum(r, g, b), 0, 1), d = (1 - l) * (1 - l) * k, h = l * l * k;
+  return [r + dark[0] * d + light[0] * h, g + dark[1] * d + light[1] * h, b + dark[2] * d + light[2] * h];
+}
+const LOOKS = [
+  ['vivid', 'حيوي', 'Vivid', (r, g, b) => satv(curve(r, 0.35), curve(g, 0.35), curve(b, 0.35), 1.35)],
+  ['clear', 'صافي', 'Clear', (r, g, b) => { const f = (v) => curve(clamp((v - 0.035) * 1.1, 0, 1), 0.3); return satv(f(r), f(g), f(b), 1.12); }],
+  ['cinema', 'سينمائي', 'Cinema', (r, g, b) => { [r, g, b] = split(curve(r, 0.4), curve(g, 0.4), curve(b, 0.4), [-0.05, 0.02, 0.09], [0.1, 0.03, -0.09], 1); return satv(r, g, b, 1.05); }],
+  ['warm', 'دافي', 'Warm', (r, g, b) => split(r * 1.05, g * 1.0, b * 0.88, [0.03, 0.01, 0], [0.04, 0.02, -0.03], 1)],
+  ['gold', 'ذهبي', 'Golden', (r, g, b) => { [r, g, b] = satv(curve(r, 0.25), curve(g, 0.25), curve(b, 0.25), 0.85); return [r * 1.1 + 0.02, g * 1.0 + 0.01, b * 0.72]; }],
+  ['cold', 'بارد', 'Cold', (r, g, b) => split(r * 0.9, g * 0.99, b * 1.08, [0, 0.01, 0.05], [-0.02, 0, 0.04], 1)],
+  ['night', 'ليلي', 'Night', (r, g, b) => { [r, g, b] = satv(r, g, b, 0.65); return [r * r * 0.35 + r * 0.33, g * g * 0.35 + g * 0.42, b * b * 0.3 + b * 0.62 + 0.02]; }],
+  ['neon', 'نيون', 'Neon', (r, g, b) => { [r, g, b] = split(curve(r, 0.5), curve(g, 0.5), curve(b, 0.5), [0.09, -0.04, 0.16], [0.06, -0.02, 0.08], 1); return satv(r, g, b, 1.35); }],
+  ['blood', 'أحمر', 'Red', (r, g, b) => { const l = lum(r, g, b), k = clamp((r - Math.max(g, b)) * 2.2, 0, 1), c = curve(l, 0.6); return [mixv(c * 1.02 + 0.02, r, k), mixv(c * 0.9, g * 0.8, k), mixv(c * 0.92, b * 0.8, k)]; }],
+  ['horror', 'رعب', 'Horror', (r, g, b) => { [r, g, b] = satv(curve(r, 0.7), curve(g, 0.7), curve(b, 0.7), 0.4); return [r * 0.86, g * 0.97 + 0.01, b * 0.88]; }],
+  ['war', 'حربي', 'Battlefield', (r, g, b) => { [r, g, b] = satv(curve(r, 0.6), curve(g, 0.6), curve(b, 0.6), 0.55); return split(r, g, b, [0, 0.02, 0.01], [0.04, 0.03, -0.05], 1); }],
+  ['forest', 'غابة', 'Forest', (r, g, b) => split(r * 0.94, g * 1.04, b * 0.9, [-0.02, 0.05, 0.02], [0.03, 0.03, -0.04], 1)],
+  ['faded', 'باهت', 'Faded', (r, g, b) => { [r, g, b] = satv(r, g, b, 0.78); return [r * 0.84 + 0.09, g * 0.84 + 0.085, b * 0.82 + 0.1]; }],
+  ['retro', 'قديم', 'Retro', (r, g, b) => { [r, g, b] = satv(r, g, b, 0.8); return [curve(r, 0.3) * 0.92 + 0.07, g * 0.88 + 0.05, b * 0.68 + 0.12]; }],
+  ['sepia', 'بني', 'Sepia', (r, g, b) => { const l = curve(lum(r, g, b), 0.2); return [l * 1.07 + 0.02, l * 0.88 + 0.01, l * 0.66]; }],
+  ['bw', 'أبيض وأسود', 'Black & white', (r, g, b) => { const l = lum(r, g, b); return [l, l, l]; }],
+  ['noir', 'أسود قوي', 'Noir', (r, g, b) => { const l = curve(curve(clamp(0.4 * r + 0.5 * g + 0.1 * b, 0, 1), 0.9), 0.5) * 0.97; return [l, l, l]; }],
+];
+const CSETS = [['bright', 'الإضاءة', 'Brightness'], ['con', 'التباين', 'Contrast'], ['sat', 'قوة الألوان', 'Colour strength'], ['warm', 'بارد ← دافي', 'Cold → warm']];
+function colorNorm(it) {
+  if (!it.color) { delete it.color; return; }
+  const c = { ...it.color }, n = {};
+  const am = Math.round(clamp(c.amount == null ? 100 : +c.amount || 0, 0, 100));
+  if (c.look && am && (c.look === 'file' ? c.file : LOOKS.some((l) => l[0] === c.look))) { n.look = c.look; n.amount = am; if (c.look === 'file') n.file = c.file; }
+  for (const [k] of CSETS) { const v = Math.round(clamp(+c[k] || 0, -100, 100)); if (v) n[k] = v; }
+  if (Object.keys(n).length) it.color = n; else delete it.color;
+}
+const colorKey = (c) => JSON.stringify([c.look, c.file, c.amount, c.bright, c.con, c.sat, c.warm]);
+const LUTS = new Map(), LUTF = {}; // tables made, and the owner's files that were read
+const b64bytes = (d) => { const bin = atob(d || ''), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; };
+async function lutFile(file) {
+  if (!LUTF[file]) LUTF[file] = call('stLutLoad', file).then((d) => { const a = b64bytes(d); LUTF[file] = a.length === LUT_N ** 3 * 3 ? a : 'bad'; }).catch(() => { LUTF[file] = 'bad'; });
+  if (LUTF[file] instanceof Promise) await LUTF[file];
+  return LUTF[file];
+}
+// the colour table of a setting (null while its file is being read)
+function lutFor(c) {
+  const key = colorKey(c), had = LUTS.get(key); if (had) return had;
+  let fn = null, tab = null;
+  if (c.look === 'file') {
+    tab = LUTF[c.file];
+    if (!(tab instanceof Uint8Array)) { if (tab !== 'bad') { lutFile(c.file).then(() => { requestDraw(); colorThumbsSoon(); }); return null; } tab = null; }
+  } else if (c.look) fn = (LOOKS.find((l) => l[0] === c.look) || [])[3];
+  const N = LUT_N, out = new Uint8Array(N * N * N * 3), am = (c.amount == null ? 100 : c.amount) / 100;
+  const br = (c.bright || 0) / 100, co = (c.con || 0) / 100, sa = (c.sat || 0) / 100, wa = (c.warm || 0) / 100;
+  const gam = Math.pow(2, -br * 1.1), one = (v) => { // brightness bends the middle and keeps black and white
+    v = Math.pow(v, gam); return co >= 0 ? mixv(v, clamp((v - 0.5) * 1.8 + 0.5, 0, 1), co * 0.6) : mixv(v, 0.5 + (v - 0.5) * 0.45, -co);
+  };
+  let i = 0;
+  for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i += 3) {
+    let r = one(x / (N - 1)), g = one(y / (N - 1)), b = one(z / (N - 1));
+    if (wa) { r *= 1 + wa * 0.16; g *= 1 + wa * 0.02; b *= 1 - wa * 0.2; }
+    if (sa) [r, g, b] = satv(r, g, b, sa > 0 ? 1 + sa : 1 + sa);
+    r = clamp(r, 0, 1); g = clamp(g, 0, 1); b = clamp(b, 0, 1);
+    let q = null;
+    if (fn) q = fn(r, g, b);
+    else if (tab) q = lutAt(tab, r, g, b);
+    if (q) { r = mixv(r, q[0], am); g = mixv(g, q[1], am); b = mixv(b, q[2], am); }
+    out[i] = Math.round(clamp(r, 0, 1) * 255); out[i + 1] = Math.round(clamp(g, 0, 1) * 255); out[i + 2] = Math.round(clamp(b, 0, 1) * 255);
+  }
+  if (LUTS.size > 60) LUTS.delete(LUTS.keys().next().value);
+  LUTS.set(key, out);
+  return out;
+}
+function lutAt(tab, r, g, b) { // between the table's steps
+  const N = LUT_N, q = [r, g, b].map((v) => clamp(v, 0, 1) * (N - 1)), i = q.map((v) => Math.min(N - 2, Math.floor(v))), f = q.map((v, k) => v - i[k]), o = [0, 0, 0];
+  for (let c = 0; c < 8; c++) {
+    const x = c & 1, y = (c >> 1) & 1, z = c >> 2, w = (x ? f[0] : 1 - f[0]) * (y ? f[1] : 1 - f[1]) * (z ? f[2] : 1 - f[2]);
+    if (!w) continue;
+    const p = ((i[2] + z) * N * N + (i[1] + y) * N + i[0] + x) * 3;
+    for (let k = 0; k < 3; k++) o[k] += w * tab[p + k] / 255;
+  }
+  return o;
+}
+// a picture with its colours changed, on the graphics card (a small slow copy when that is missing)
+const GR = { cv: document.createElement('canvas'), gl: undefined, tex: new Map() };
+function gradeInit() {
+  GR.gl = null; GR.tex = new Map();
+  let gl; try { gl = GR.cv.getContext('webgl2', { alpha: false, antialias: false, depth: false }); } catch (e) { gl = null; }
+  if (!gl) return;
+  const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return x; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\nin vec2 p; out vec2 v; void main() { v = vec2(p.x, 1.0 - p.y); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float; precision highp sampler3D;
+in vec2 v; uniform sampler2D im; uniform sampler3D lut; out vec4 o;
+void main() { vec3 c = texture(im, v).rgb; o = vec4(texture(lut, c * (${LUT_N - 1}.0 / ${LUT_N}.0) + 0.5 / ${LUT_N}.0).rgb, 1.0); }`));
+  gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return;
+  gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform1i(gl.getUniformLocation(pr, 'im'), 0); gl.uniform1i(gl.getUniformLocation(pr, 'lut'), 1);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  GR.im = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, GR.im);
+  for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+  GR.gl = gl;
+}
+GR.cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); GR.gl = null; });
+GR.cv.addEventListener('webglcontextrestored', () => { GR.gl = undefined; requestDraw(); });
+function gradeImg(im, w0, h0, color, max = 1600) {
+  const lut = lutFor(color); if (!lut) return null;
+  if (GR.gl === undefined) gradeInit();
+  const gl = GR.gl, lim = gl ? max : Math.min(max, 480), k = Math.min(1, lim / w0), w = Math.max(2, Math.round(w0 * k)), h = Math.max(2, Math.round(h0 * k));
+  if (!gl) {
+    const c = GR.slow = GR.slow || document.createElement('canvas'), x = trFit(c, w, h);
+    x.drawImage(im, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h), a = d.data, N = LUT_N;
+    for (let i = 0; i < a.length; i += 4) { const p = (Math.round(a[i + 2] / 255 * (N - 1)) * N * N + Math.round(a[i + 1] / 255 * (N - 1)) * N + Math.round(a[i] / 255 * (N - 1))) * 3; a[i] = lut[p]; a[i + 1] = lut[p + 1]; a[i + 2] = lut[p + 2]; }
+    x.putImageData(d, 0, 0);
+    return c;
+  }
+  try {
+    if (GR.cv.width !== w || GR.cv.height !== h) { GR.cv.width = w; GR.cv.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.activeTexture(gl.TEXTURE1);
+    let t = GR.tex.get(lut);
+    if (!t) {
+      if (GR.tex.size > 40) { const [k0, t0] = GR.tex.entries().next().value; gl.deleteTexture(t0); GR.tex.delete(k0); }
+      t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, t);
+      for (const q of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, q, gl.CLAMP_TO_EDGE);
+      for (const q of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, q, gl.LINEAR);
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB8, LUT_N, LUT_N, LUT_N, 0, gl.RGB, gl.UNSIGNED_BYTE, lut);
+      GR.tex.set(lut, t);
+    } else gl.bindTexture(gl.TEXTURE_3D, t);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, GR.im);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    return GR.cv;
+  } catch (e) { return null; }
+}
+// what the colours panel works on: the selected piece or video on top, else the piece at the playhead
+function colorTarget() {
+  const it = selItem();
+  if (it && S.sel.kind === 'seg') return it;
+  if (it && S.sel.kind === 'ov' && it.kind === 'video') return it;
+  const L = locate(S.t); return L.gap ? null : S.P.segments[L.i];
+}
+function renderColorRail(body) {
+  const g = colorTarget();
+  if (!g) { body.innerHTML = `<div class="foot">${T('المؤشر على فراغ. حطه على فيديو أو اختار قطعة.', 'The playhead is on a gap. Put it on a video, or select a piece.')}</div>`; return; }
+  const c = g.color || {}, i = S.P.segments.indexOf(g), top = i < 0;
+  if (!S.lutList) { S.lutList = []; call('stLutList').then((l) => { S.lutList = l || []; if (S.lutList.length && S.rail === 'color') renderRail(); }).catch(() => {}); }
+  const card = (id, name, on, file) => `<button class="trans-card look${on ? ' on' : ''}" data-look="${id}"${file ? ` data-file="${esc(file)}"` : ''} aria-pressed="${on}"><canvas width="160" height="90"></canvas><span dir="auto">${esc(name)}</span></button>`;
+  body.innerHTML = `<h4>${top ? T('ألوان الفيديو اللي فوق', 'Colours of the video on top') : T('ألوان القطعة', 'Colours of piece') + ` <span translate="no">${i + 1}</span>`}</h4>
+    <div class="trans-grid looks">${card('', T('بدون', 'None'), !c.look)}${LOOKS.map(([id, ar, en]) => card(id, T(ar, en), c.look === id)).join('')}${S.lutList.map((l) => card('file', l.name, c.look === 'file' && c.file === l.file, l.file)).join('')}</div>
+    ${c.look ? fld(T('قوة الشكل', 'Strength of the look'), c.amount + '%', `<input type="range" data-cs="amount" data-unit="%" min="1" max="100" step="1" value="${c.amount}">`) : ''}
+    <div class="hr"></div>
+    ${CSETS.map(([k, ar, en]) => fld(T(ar, en), c[k] || 0, `<input type="range" data-cs="${k}" min="-100" max="100" step="1" value="${c[k] || 0}">`)).join('')}
+    <div class="row wrap" style="margin:8px 0">${top || S.P.segments.length < 2 ? '' : `<button class="btn small" data-cact="all">${T('نفس الألوان لكل القطع', 'Same colours on every piece')}</button>`}<button class="btn small ghost" data-cact="reset"${g.color ? '' : ' disabled'}>${T('رجّع الألوان الأصلية', 'Original colours')}</button></div>
+    <div class="hr"></div>
+    <button class="btn small" data-cact="file"><svg><use href="#i-plus"/></svg>${T('أضف ملف ألوان من جهازك', 'Add a colour file from your PC')}</button>
+    <div class="foot" style="margin-top:6px">${T('ملفات الألوان الجاهزة (LUT) اللي آخرها cube. تلقى منها مجاني بالنت، وتنحفظ هني لكل مشاريعك.', 'Ready-made LUT files ending in .cube. They stay here for all your projects.')}</div>`;
+  body.querySelectorAll('[data-look]').forEach((b) => { b.onclick = () => {
+    commit(() => { const n = { ...(g.color || {}) }; delete n.file; if (b.dataset.look) { if (!n.look) n.amount = 100; n.look = b.dataset.look; if (b.dataset.file) n.file = b.dataset.file; } else delete n.look; g.color = n; });
+    const again = [...$('railBody').querySelectorAll('[data-look]')].find((x) => x.dataset.look === b.dataset.look && x.dataset.file === b.dataset.file); if (again) again.focus({ preventScroll: true });
+  }; });
+  body.querySelectorAll('[data-cs]').forEach((r) => {
+    r.oninput = () => {
+      if (!S.lookBefore) S.lookBefore = JSON.stringify(S.P);
+      g.color = { ...(g.color || {}), [r.dataset.cs]: +r.value };
+      const l = r.closest('.fld').querySelector('label b'); if (l) l.textContent = r.value + (r.dataset.unit || '');
+      requestDraw();
+    };
+    r.onchange = () => { if (!S.lookBefore) r.oninput(); lookDone(); };
+  });
+  body.querySelectorAll('[data-cact]').forEach((b) => { b.onclick = () => {
+    const a = b.dataset.cact;
+    if (a === 'reset') commit(() => { delete g.color; });
+    else if (a === 'all') { commit(() => { for (const x of S.P.segments) if (g.color) x.color = { ...g.color }; else delete x.color; }); toast(T('صارت نفس الألوان على كل القطع ✓', 'The same colours are on every piece ✓')); }
+    else call('stLutPick').then((r) => {
+      if (!r) return;
+      if (!r.ok) { toast(T('ما قدرنا نقرأ هالملف. لازم يكون ملف ألوان آخره cube.', "Couldn't read this file. It has to be a .cube colour file."), 'err'); return; }
+      LUTF[r.file] = b64bytes(r.data);
+      if (!S.lutList.some((l) => l.file === r.file)) S.lutList.push({ file: r.file, name: r.name });
+      commit(() => { g.color = { ...(g.color || {}), look: 'file', file: r.file, amount: 100 }; });
+    }).catch(() => {});
+  }; });
+  colorThumbs();
+}
+let thumbWait = 0;
+function colorThumbsSoon() { clearTimeout(thumbWait); thumbWait = setTimeout(colorThumbs, 160); }
+// each look shown on the picture at the playhead
+function colorThumbs() {
+  if (S.rail !== 'color' || !S.P) return;
+  const g = colorTarget(); if (!g) return;
+  const i = S.P.segments.indexOf(g), v = i < 0 ? (pipPlayer(g) || {}).el : V.vids[(locate(S.t).i === i ? i : locate(S.t).i) % 2];
+  if (!v || v.readyState < 2 || !v.videoWidth) { colorThumbs.n = (colorThumbs.n || 0) + 1; if (colorThumbs.n < 20) colorThumbsSoon(); return; }
+  colorThumbs.n = 0;
+  const small = document.createElement('canvas'); small.width = 160; small.height = 90;
+  const k = Math.max(160 / v.videoWidth, 90 / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k;
+  small.getContext('2d').drawImage(v, (160 - w) / 2, (90 - h) / 2, w, h);
+  $('railBody').querySelectorAll('[data-look]').forEach((b) => {
+    const x = b.querySelector('canvas').getContext('2d'), id = b.dataset.look;
+    x.drawImage((id && gradeImg(small, 160, 90, { look: id, file: b.dataset.file, amount: 100 })) || small, 0, 0, 160, 90);
+  });
+}
+async function lutsForExport(media) {
+  media.luts = {}; media.lut_of = {};
+  const names = {};
+  for (const it of [...S.P.segments, ...S.P.overlays]) {
+    if (!it.color) continue;
+    if (it.color.look === 'file' && await lutFile(it.color.file) === 'bad') throw new Error(T('ملف الألوان مو موجود', 'the colour file is missing'));
+    const key = colorKey(it.color);
+    if (!names[key]) {
+      const n = names[key] = 'c' + Object.keys(names).length, t = lutFor(it.color); let bin = '';
+      for (let i = 0; i < t.length; i += 8192) bin += String.fromCharCode(...t.subarray(i, i + 8192));
+      media.luts[n] = btoa(bin);
+    }
+    media.lut_of[it.id] = names[key];
+  }
+}
+
+/* ------------------------------------------------------------ a video over the video */
+function pipSize(o, W) {
+  const m = mediaOf(o.src) || {}, e = (v) => Math.max(2, Math.round(v / 2) * 2), w = e(o.w * W);
+  return { w, h: (o.style || {}).shape === 'circle' || !m.w ? w : e(w * m.h / m.w) };
+}
+function pipPath(x, w, h, shape) {
+  x.beginPath();
+  if (shape === 'circle') x.arc(w / 2, h / 2, Math.min(w, h) / 2, 0, Math.PI * 2);
+  else if (shape === 'rect') x.rect(0, 0, w, h);
+  else roundRect(x, 0, 0, w, h, Math.min(w, h) * 0.09);
+}
+function pipBorder(x, w, h, st) {
+  if (!st.bw) return;
+  pipPath(x, w, h, st.shape); x.save(); x.clip();
+  pipPath(x, w, h, st.shape); x.lineWidth = st.bw * w * 2; x.strokeStyle = st.bc || '#ffffff'; x.stroke(); x.restore();
+}
+function pipPlayer(o) {
+  const url = mediaURL(o.src); if (!url) return null;
+  V.pips = V.pips || {};
+  let p = V.pips[o.id];
+  if (p && p.url === url) return p;
+  if (p) { p.el.pause(); p.el.remove(); }
+  const el = makeVideo(url); el.dataset.file = o.src; el.muted = false;
+  p = V.pips[o.id] = { el, url, gain: null };
+  const ac = audioCtx();
+  if (ac) { try { const src = ac.createMediaElementSource(el); p.gain = ac.createGain(); src.connect(p.gain).connect(ac.destination); } catch (e) { p.gain = null; } }
+  return p;
+}
+function syncPips(playing) {
+  const t = S.t, live = new Set();
+  for (const o of S.P.overlays) {
+    if (o.kind !== 'video') continue;
+    live.add(o.id);
+    const on = t >= o.start && t < o.end, sel = S.sel && S.sel.kind === 'ov' && S.sel.id === o.id;
+    if (!on && !sel && !(t < o.start && t > o.start - 1.5) && !(V.pips && V.pips[o.id])) continue;
+    const p = pipPlayer(o); if (!p) continue;
+    const v = p.el, want = (o.from || 0) + clamp(t - o.start, 0, Math.max(0, o.end - o.start - 0.02));
+    setGain(p, S.solo.size ? 0 : (o.vol || 0) / 100 * edgeK(t, 'sound'));
+    if (playing && on) { if (Math.abs(v.currentTime - want) > 0.3) v.currentTime = want; if (v.paused) v.play().catch(() => {}); }
+    else { if (!v.paused) v.pause(); if (!v.seeking && Math.abs(v.currentTime - want) > 0.02) v.currentTime = want; }
+  }
+  for (const id in V.pips || {}) if (!live.has(id)) { V.pips[id].el.pause(); V.pips[id].el.remove(); delete V.pips[id]; }
+}
+function pipPaint(o, cv) {
+  const z = pipSize(o, S.view.w * (S.view.dpr || 1)), x = trFit(cv, z.w, z.h), st = o.style || {}, p = pipPlayer(o), v = p && p.el;
+  x.clearRect(0, 0, z.w, z.h);
+  x.save(); pipPath(x, z.w, z.h, st.shape); x.clip();
+  if (v && v.readyState >= 2 && v.videoWidth) {
+    const im = (o.color && gradeImg(v, v.videoWidth, v.videoHeight, o.color, 960)) || v, iw = im.videoWidth || im.width, ih = im.videoHeight || im.height;
+    const k = Math.max(z.w / iw, z.h / ih), sw = z.w / k, sh = z.h / k;
+    x.drawImage(im, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, z.w, z.h);
+  } else { x.fillStyle = '#1c1430'; x.fillRect(0, 0, z.w, z.h); }
+  x.restore();
+  pipBorder(x, z.w, z.h, st);
+}
+function pipForExport(o, W, media, tasks, job) {
+  const z = pipSize(o, W), st = o.style || {}, e = {};
+  const mk = () => { const c = document.createElement('canvas'); c.width = z.w; c.height = z.h; return c; };
+  if (st.shape !== 'rect') { const c = mk(), x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, z.w, z.h); x.fillStyle = '#fff'; pipPath(x, z.w, z.h, st.shape); x.fill(); e.mask = o.id + '_mask.png'; tasks.push(() => upload(job, e.mask, c)); }
+  if (st.bw) { const c = mk(); pipBorder(c.getContext('2d'), z.w, z.h, st); e.frame = o.id + '_frame.png'; tasks.push(() => upload(job, e.frame, c)); }
+  media.pips = media.pips || {}; media.pips[o.id] = e;
+}
+function addPip(m, t) {
+  const od = outDur(), a = clamp(t, 0, Math.max(0, od - 0.5)), fs = frameSize(), tall = (m.h || 9) / (m.w || 16);
+  // top corner, about a third of the width; a tall video no higher than half the frame
+  const w = Math.round(Math.min(0.34, 0.5 * fs.h / (fs.w * tall)) * 1000) / 1000, hf = w * fs.w * tall / fs.h;
+  const o = { id: uid('o'), kind: 'video', src: m.file, start: a, end: Math.min(od, a + (m.len || 3)), from: 0, x: clamp(0.97 - w / 2, 0, 1), y: clamp(0.04 + hf / 2, 0, 1), w, rot: 0, in: 'fade', out: 'fade', vol: m.audio ? 100 : 0, style: { shape: 'round', bw: 0.008, bc: '#ffffff' } };
+  commit(() => S.P.overlays.push(o)); select('ov', o.id); syncMedia(S.playing); requestDraw();
+  if (m.codec && !canPlay(m.codec)) askMediaProxy(m.file);
+  toast(T('انحط الفيديو فوق الفيديو ✓ حركه وكبره من المعاينة، وغيّر شكله من اللوحة.', 'The video is on top ✓ Move and resize it in the preview, and change its shape in the panel.'));
+}
+function pipFields(o) {
+  const st = o.style || {}, sh = st.shape || 'round', m = mediaOf(o.src) || {};
+  return `${fld(T('الشكل', 'Shape'), null, `<div class="seg wrap" id="pipShape">${[['rect', 'مستطيل', 'Rectangle'], ['round', 'زوايا ناعمة', 'Rounded'], ['circle', 'دائرة', 'Circle']].map(([k, ar, en]) => `<button data-v="${k}" class="${sh === k ? 'on' : ''}">${T(ar, en)}</button>`).join('')}</div>`)}
+  <div class="grid2">${fld(T('سماكة الإطار', 'Border'), null, `<input type="range" id="pipBw" data-show="1000" min="0" max="0.05" step="0.001" value="${st.bw || 0}">`)}${fld(T('لون الإطار', 'Border colour'), null, `<input type="color" id="pipBc" value="${toHex(st.bc || '#ffffff')}">`)}</div>
+  ${m.audio ? fld(T('صوته', 'Its sound'), (o.vol || 0) + '%', `<input type="range" id="pipVol" data-unit="%" min="0" max="200" step="1" value="${o.vol || 0}">`) : ''}
+  <button class="btn small${o.color ? ' on' : ''}" id="pipColor" style="margin-bottom:10px"><svg><use href="#i-color"/></svg>${T('الألوان', 'Colours')}</button>`;
+}
+function bindPip(box, o, liveU, done) {
+  const q = (id) => box.querySelector('#' + id), st = () => (o.style = o.style || {});
+  q('pipShape').onclick = (e) => { const b = e.target.closest('button'); if (b) commit(() => { st().shape = b.dataset.v; }); };
+  q('pipBw').oninput = liveU(() => { st().bw = +q('pipBw').value; }); q('pipBw').onchange = done;
+  q('pipBc').onchange = () => commit(() => { st().bc = q('pipBc').value; if (!st().bw) st().bw = 0.008; });
+  if (q('pipVol')) { q('pipVol').oninput = liveU(() => { o.vol = +q('pipVol').value; const b = q('pipVol').closest('.fld').querySelector('label b'); if (b) b.textContent = o.vol + '%'; }); q('pipVol').onchange = done; }
+  q('pipColor').onclick = () => setRail('color');
+}
+
+/* ------------------------------------------------------------ sounds linked to a video piece */
+const linkedTo = (id) => S.P.audio.filter((a) => a.link === id);
+function selLinked() { const it = selItem(); return !it ? [] : S.sel.kind === 'seg' ? linkedTo(it.id) : S.sel.kind === 'au' && it.link ? [it] : []; }
+// remember which moment of its piece a linked sound starts on
+function linkAnchor(a) {
+  const i = a.link ? S.P.segments.findIndex((s) => s.id === a.link) : -1; if (i < 0) return;
+  const s = S.P.segments[i]; a.link_at = Math.round((s.in + (a.start - starts()[i]) * s.speed) * 1e4) / 1e4;
+}
+// linked sounds go where their piece went
+function linkSync(crop) {
+  const st = starts();
+  for (const a of S.P.audio) {
+    if (!a.link) { delete a.link; delete a.link_at; continue; }
+    const i = S.P.segments.findIndex((s) => s.id === a.link);
+    if (i < 0) { if (crop) { delete a.link; delete a.link_at; } continue; }
+    const s = S.P.segments[i]; if (a.link_at == null) linkAnchor(a);
+    const x = st[i] + (a.link_at - s.in) / s.speed;
+    if (x < -0.001 && crop) { a.in = (a.in || 0) - x; a.len += x; a.start = 0; linkAnchor(a); } else a.start = Math.max(0, Math.round(x * 1e4) / 1e4);
+  }
+}
+// piece o became these pieces (none: it was deleted): its linked sounds are cut the same way
+function linkSplit(o, parts) {
+  const out = [];
+  for (const a of S.P.audio) {
+    if (a.link !== o.id) { out.push(a); continue; }
+    if (!parts.length) continue;
+    const v = o.speed || 1, r0 = a.link_at, r1 = r0 + a.len * v;
+    if (r0 < o.in - 0.03 || r1 > o.out + 0.03) { // it reaches past the piece: kept whole, on the part it starts on
+      out.push({ ...a, link: (parts.find((p) => r0 < p.out) || parts[parts.length - 1]).id }); continue;
+    }
+    let first = true;
+    for (const p of parts) {
+      const lo = Math.max(r0, p.in), hi = Math.min(r1, p.out); if (hi - lo < 0.05 * v) continue;
+      const n = { ...a, id: first ? a.id : uid('a'), link: p.id, link_at: lo, in: (a.in || 0) + (lo - r0) / v, len: (hi - lo) / v };
+      if (lo > r0 + 0.01) n.fade_in = 0; if (hi < r1 - 0.01) n.fade_out = 0;
+      out.push(n); first = false;
+    }
+  }
+  S.P.audio = out;
+}
+function linkTrim(before) { // after a drag: pieces that got shorter take their sounds with them
+  for (const o of before.segments || []) {
+    const s = S.P.segments.find((x) => x.id === o.id);
+    if (s && (s.in > o.in + 1e-4 || s.out < o.out - 1e-4) && linkedTo(s.id).length) linkSplit(o, [s]);
+  }
+}
+function linkSound(a) {
+  const st = starts(); let best = null, most = 0.01;
+  S.P.segments.forEach((s, i) => { const n = Math.min(a.start + a.len, st[i] + segDur(s)) - Math.max(a.start, st[i]); if (n > most) { most = n; best = s; } });
+  if (!best) { toast(T('ما فيه فيديو فوق هالصوت.', 'There is no video above this sound.')); return; }
+  commit(() => { a.link = best.id; linkAnchor(a); });
+  toast(T('انربط الصوت بالفيديو ✓ صاروا يتحركون مع بعض.', 'Sound linked to the video ✓ They move together now.'));
+}
+function linkUnder(s) {
+  const i = S.P.segments.indexOf(s), a0 = starts()[i], a1 = a0 + segDur(s);
+  const list = S.P.audio.filter((a) => !a.link && Math.min(a.start + a.len, a1) - Math.max(a.start, a0) > a.len * 0.5);
+  if (!list.length) { toast(linkedTo(s.id).length ? T('الأصوات اللي تحتها مربوطة من قبل ✓', 'The sounds under it are already linked ✓') : T('ما فيه أصوات تحت هالقطعة تنربط.', 'There are no sounds under this piece to link.')); return; }
+  commit(() => { for (const a of list) { a.link = s.id; linkAnchor(a); } }, T('ربطت صوت بالفيديو', 'Linked a sound to the video'));
+  toast(T('انربط الصوت بالفيديو ✓ صاروا يتحركون مع بعض.', 'Sound linked to the video ✓ They move together now.'));
+}
+function linkSel() { const it = selItem(); if (!it) return; if (S.sel.kind === 'au') linkSound(it); else if (S.sel.kind === 'seg') linkUnder(it); }
+function unlink(list) {
+  if (!list.length) return;
+  commit(() => { for (const a of list) { delete a.link; delete a.link_at; } }, T('فكيت ربط صوت', 'Unlinked a sound'));
+  toast(T('انفك الربط ✓ كل واحد يتحرك بروحه.', 'Unlinked ✓ Each one moves on its own.'));
+}
+
+/* ------------------------------------------------------------ freeze a frame, play backwards */
+const pieceName = (s) => (s.src ? (mediaOf(s.src) || {}).name : S.clip.title) || T('فيديو', 'Video');
+function mediaFrom(r, name) {
+  S.urls[r.file] = r.url; S.P.media = S.P.media || [];
+  if (!mediaOf(r.file)) S.P.media.push({ id: uid('m'), kind: 'video', file: r.file, name, len: r.len, w: r.w, h: r.h, fps: r.fps, audio: r.audio || 0, codec: r.codec || '' });
+}
+async function freezeHere() {
+  const L = locate(S.t), s0 = S.P.segments[L.i];
+  if (!s0 || L.gap) { toast(T('حط المؤشر على فيديو عشان تجمّد اللقطة.', 'Put the playhead on a video to freeze its frame.')); return; }
+  const nx = S.P.segments[L.i + 1];
+  if (nx && nx.trans && S.t >= starts()[L.i + 1]) { toast(T('ما تقدر تجمّد وسط انتقال.', "You can't freeze inside a transition.")); return; }
+  if (S.freezing) return; S.freezing = true;
+  if (S.playing) pause();
+  toast(T('نجمّد اللقطة...', 'Freezing the frame...'));
+  const at = L.src, r = await call('stFreeze', s0.src || '', at).catch(() => null); S.freezing = false;
+  const s = S.P.segments.find((x) => x.id === s0.id);
+  if (!r || !r.ok) { toast(T('ما قدرنا نجمّد اللقطة.', "Couldn't freeze the frame."), 'err'); return; }
+  if (!s || at < s.in - 0.01 || at > s.out + 0.01) return;
+  const len = Math.min(2, r.len || 2), f = { id: uid('s'), src: r.file, in: 0, out: len, speed: 1 };
+  if (s.color) f.color = { ...s.color };
+  const k = pieceLook(s), L2 = { ...(k || {}) }; // it sits exactly like the moving picture did
+  if (!s.src && !s.look && !hasKeys(s)) { const z = zoomWin(at), q = S.clip.w / (z.x1 - z.x0); if (q > 1.001) Object.assign(L2, { scale: q, x: (0.5 - (z.x0 + z.x1) / 2 / S.clip.w) * q, y: (0.5 - (z.y0 + z.y1) / 2 / S.clip.h) * q }); }
+  if (Object.keys(L2).length) f.look = L2;
+  commit(() => {
+    mediaFrom(r, T('لقطة مجمدة · ', 'Freeze · ') + pieceName(s));
+    const segs = S.P.segments, i = segs.indexOf(s), t0 = starts()[i] + (at - s.in) / s.speed;
+    if (S.ripple) { // what comes after it moves on by its length
+      for (const o of S.P.overlays) if (o.start >= t0 - 0.01) { o.start += len; o.end += len; }
+      for (const a of S.P.audio) if (!a.link && a.start >= t0 - 0.01) a.start += len;
+      for (const c of S.P.captions.lines || []) if (c.from >= t0 - 0.01) { c.from += len; c.to += len; }
+      S.P.markers = (S.P.markers || []).map((m) => (m > t0 ? m + len : m));
+    }
+    if (at - s.in < 0.1) { if (s.gap) f.gap = s.gap; delete s.gap; delete s.trans; segs.splice(i, 0, f); }
+    else { if (s.out - at >= 0.1) splitSeg(s, at); else if (segs[i + 1]) delete segs[i + 1].trans; segs.splice(i + 1, 0, f); }
+  }, T('جمدت لقطة', 'Froze a frame'));
+  select('seg', f.id); seek(starts()[S.P.segments.findIndex((x) => x.id === f.id)] + 0.02);
+  toast(T('انجمدت اللقطة ثانيتين ✓ اسحب طرفها عشان تطولها أو تقصرها (لحد 30 ثانية).', 'Frame frozen for 2 seconds ✓ Drag its edge to make it longer or shorter (up to 30 seconds).'));
+}
+const keysFlip = (s, end) => { if (hasKeys(s)) s.keys = s.keys.map((k) => ({ ...k, at: Math.max(0, end - k.at) })).sort((a, b) => a.at - b.at); };
+function reverseSeg(g) {
+  if (!g) { toast(T('اختار قطعة فيديو أول.', 'Select a video piece first.')); return; }
+  if (g.rev) { // turned back: no work needed, the original is still there
+    commit(() => {
+      const r = g.rev, a = r.out - g.out, b = r.out - g.in, mine = linkedTo(g.id);
+      keysFlip(g, r.out); g.in = a; g.out = b; if (r.src) g.src = r.src; else delete g.src; delete g.rev;
+      mine.forEach(linkAnchor);
+    }, T('رجعت القطعة للأمام', 'Played a piece forwards again'));
+    seek(S.t); return;
+  }
+  if (S.revJob) { toast(T('فيه قطعة قاعدة تنعكس، انتظرها تخلص.', 'A piece is being reversed; wait for it.')); return; }
+  S.revJob = { id: uid('r'), seg: g.id, src: g.src || '', in: g.in, out: g.out };
+  stageMsg(T('نعكس القطعة...', 'Reversing the piece...'));
+  call('stReverse', S.revJob.id, S.revJob.src, g.in, g.out).catch(() => onReverse({ id: S.revJob && S.revJob.id, error: true }));
+}
+function onReverse(d) {
+  const j = S.revJob; if (!j || j.id !== d.id) return;
+  if (d.pct != null) { stageMsg(T('نعكس القطعة... ', 'Reversing the piece... ') + Math.round(d.pct * 100) + '%'); return; }
+  S.revJob = null; stageMsg('');
+  if (d.error || !d.media) { toast(T('ما قدرنا نعكس القطعة.', "Couldn't reverse the piece."), 'err'); return; }
+  const g = S.P.segments.find((x) => x.id === j.seg);
+  if (!g || (g.src || '') !== j.src || g.in !== j.in || g.out !== j.out) { toast(T('تغيّرت القطعة وهي تنعكس. اعكسها مرة ثانية.', 'The piece changed while it was being reversed. Reverse it again.')); return; }
+  commit(() => {
+    const mine = linkedTo(g.id);
+    mediaFrom(d.media, T('بالعكس · ', 'Backwards · ') + pieceName(g));
+    keysFlip(g, j.out); g.rev = { in: j.in, out: j.out }; if (j.src) g.rev.src = j.src;
+    g.src = d.media.file; g.in = 0; g.out = Math.min(d.media.len, j.out - j.in);
+    mine.forEach(linkAnchor);
+  }, T('عكست قطعة', 'Reversed a piece'));
+  seek(S.t);
+  toast(T('صارت القطعة تشتغل بالعكس مع صوتها ✓', 'The piece plays backwards with its sound ✓'));
 }
 
 /* ------------------------------------------------------------ project files: pictures and sounds kept with the project */
@@ -3599,7 +4110,7 @@ function binItem(m) {
     : '<div class="bin-thumb au"><svg><use href="#i-music"/></svg></div>';
   return `<div class="bin-item" draggable="true" tabindex="0" data-media="${m.id}" title="${esc(m.name)}">${thumb}
     <div class="bin-txt"><div class="bin-name">${esc(m.name)}</div><div class="bin-meta">${m.kind === 'image' ? T('صورة', 'Picture') : m.kind === 'video' ? T('فيديو', 'Video') : T('صوت', 'Sound')}${m.len ? ` · <span translate="no">${fmt(m.len, m.len < 10)}</span>` : ''}${m.kind === 'video' && m.w ? ` · <span translate="no">${m.w}×${m.h}</span>` : ''}</div></div>
-    <div class="bin-acts">${m.kind === 'audio' ? `<button class="ibtn" data-bin-play="${m.id}" title="${T('اسمع', 'Listen')}" aria-label="${T('اسمع', 'Listen')}"><svg><use href="#i-play"/></svg></button>` : ''}<button class="ibtn" data-bin-put="${m.id}" title="${T('أضف عند المؤشر', 'Add at the playhead')}" aria-label="${T('أضف عند المؤشر', 'Add at the playhead')}"><svg><use href="#i-plus"/></svg></button><button class="ibtn" data-bin-del="${m.id}" title="${T('شيله من ملفات المشروع', 'Remove from the project files')}" aria-label="${T('شيله من ملفات المشروع', 'Remove from the project files')}"><svg><use href="#i-x"/></svg></button></div></div>`;
+    <div class="bin-acts">${m.kind === 'video' ? `<button class="ibtn" data-bin-pip="${m.id}" title="${T('حطه فوق الفيديو (فيديو صغير)', 'Put it over the video (small)')}" aria-label="${T('حطه فوق الفيديو', 'Put it over the video')}"><svg><use href="#i-pip"/></svg></button>` : ''}${m.kind === 'audio' ? `<button class="ibtn" data-bin-play="${m.id}" title="${T('اسمع', 'Listen')}" aria-label="${T('اسمع', 'Listen')}"><svg><use href="#i-play"/></svg></button>` : ''}<button class="ibtn" data-bin-put="${m.id}" title="${T('أضف عند المؤشر', 'Add at the playhead')}" aria-label="${T('أضف عند المؤشر', 'Add at the playhead')}"><svg><use href="#i-plus"/></svg></button><button class="ibtn" data-bin-del="${m.id}" title="${T('شيله من ملفات المشروع', 'Remove from the project files')}" aria-label="${T('شيله من ملفات المشروع', 'Remove from the project files')}"><svg><use href="#i-x"/></svg></button></div></div>`;
 }
 // keep files in the project's list (the same file is kept once); says which items they are
 async function binKeep(list) {
@@ -3626,10 +4137,10 @@ function binAdd() {
   }).catch(() => {});
 }
 // put a project file on the timeline: a picture over the video, a sound on a sound track
-async function binPut(id, at, track) {
+async function binPut(id, at, track, row) {
   const m = binOf(id); if (!m) return;
   const od = outDur(), t = at != null ? at : S.t;
-  if (m.kind === 'video') { insertVideo(m, t); return; }
+  if (m.kind === 'video') { if (row === 'ov') addPip(m, t); else insertVideo(m, t); return; }
   if (m.kind === 'image') {
     const a = clamp(t, 0, Math.max(0, od - 0.5));
     const o = { id: uid('o'), kind: 'image', src: m.file, start: a, end: Math.min(od, a + 3), x: 0.5, y: 0.5, w: 0.3, rot: 0, in: 'fade', out: 'fade' };
@@ -3644,9 +4155,13 @@ function binInit() {
     if (q('[data-bin-add]')) binAdd();
     else if ((b = q('[data-bin-kind]'))) { S.binKind = b.dataset.binKind; renderRail(); }
     else if ((b = q('[data-bin-play]'))) { const m = binOf(b.dataset.binPlay); if (m) previewSound(S.urls[m.file]); }
+    else if ((b = q('[data-bin-pip]'))) { const m = binOf(b.dataset.binPip); if (m) addPip(m, S.t); }
     else if ((b = q('[data-bin-put]'))) binPut(b.dataset.binPut);
     else if ((b = q('[data-bin-del]'))) {
       const m = binOf(b.dataset.binDel); if (!m) return;
+      if (m.kind === 'video' && [...S.P.segments, ...S.P.overlays].some((x) => x.src && x.src.toLowerCase() === m.file.toLowerCase())) {
+        toast(T('هالفيديو مستخدم بالخط الزمني. احذف قطعه من هناك أول.', 'This video is used on the timeline. Delete its pieces there first.')); return;
+      }
       commit(() => { S.P.media = S.P.media.filter((x) => x.id !== m.id); });
       renderRail();
       toast(T('انشال من ملفات المشروع. اللي على الخط الزمني يبقى مثل ما هو.', 'Removed from the project files. What is on the timeline stays.'));
@@ -3718,7 +4233,7 @@ function dropInit() {
     if (!id && !hasFiles(e)) return;
     e.preventDefault(); e.stopPropagation(); hideVeil();
     const d = dropTarget(e); dropMark(null); S.binDrag = null;
-    if (id) { binPut(id, d.t, d.track); return; }
+    if (id) { binPut(id, d.t, d.track, d.row && d.row.dataset.row); return; }
     let t = d.t;
     for (const m of await dropFiles(e.dataTransfer.files)) { await binPut(m.id, t, d.track); if (m.kind === 'audio') t += m.len || 0; }
   });
@@ -3762,7 +4277,9 @@ function delTrack(k) {
 }
 function videoTrackSoon() {
   closeMenus();
-  toast(T('تراكات الفيديو (فيديو فوق فيديو أو ورا بعض) تجي بتحديث 3.0.', 'Video tracks (video over video, or one after another) come in update 3.0.'));
+  if (!(S.P.media || []).some((m) => m.kind === 'video')) { binAdd(); return; }
+  S.binKind = 'video'; setRail('media');
+  toast(T('اسحب الفيديو على صف «نصوص وملصقات»، أو اضغط زر الفيديو الصغير اللي على الكرت.', 'Drag the video onto the "Text & stickers" row, or press the small-video button on its card.'));
 }
 
 /* ------------------------------------------------------------ the menu bar and the right-click menu */
@@ -3790,6 +4307,12 @@ const MENUS = () => ({
     mi('paste', T('الصق عند المؤشر', 'Paste at the playhead'), 'Ctrl+V', '', { off: () => !S.copied }),
     mi('dup', T('كرّر', 'Duplicate'), 'Ctrl+D', '', { off: () => !S.sel || !COPYABLE.includes(S.sel.kind) }),
     mi('detach', T('افصل الصوت عن الفيديو', 'Detach the sound'), '', '', { off: () => !S.sel || S.sel.kind !== 'seg' }),
+    mi('link', T('اربط الصوت بالفيديو', 'Link the sound to the video'), '', 'link', { off: () => !S.sel || !['seg', 'au'].includes(S.sel.kind) }),
+    mi('unlink', T('فك ربط الصوت', 'Unlink the sound'), '', '', { off: () => !selLinked().length }),
+    '-',
+    mi('reverse', T('شغّل القطعة بالعكس (أو رجّعها)', 'Play the piece backwards (or forwards)'), '', 'reverse', { off: () => !S.sel || S.sel.kind !== 'seg' }),
+    mi('freeze', T('جمّد اللقطة عند المؤشر', 'Freeze the frame at the playhead'), '', 'freeze'),
+    '-',
     mi('del', T('احذف المحدد', 'Delete the selection'), 'Delete', 'del', { off: () => !S.sel }),
     '-',
     mi('split', T('قص عند المؤشر', 'Split at the playhead'), 'S', 'cut'),
@@ -3823,9 +4346,10 @@ const MENUS = () => ({
     mi('sound', T('موسيقى أو مؤثر...', 'Music or an effect...'), '', 'music'),
     mi('voice', T('سجّل تعليق صوتي...', 'Record a voiceover...'), 'R', 'mic'),
     mi('trans', T('انتقال...', 'Transition...'), '', 'trans'),
+    mi('color', T('ألوان...', 'Colours...'), '', 'color'),
     '-',
     mi('atrack', T('أضف تراك صوت', 'Add an audio track'), 'Ctrl+Q', 'track'),
-    mi('vtrack', T('أضف تراك فيديو', 'Add a video track'), 'Ctrl+Shift+Q', 'film', { off: () => true, soon: '3.0' }),
+    mi('vtrack', T('فيديو فوق الفيديو...', 'A video over the video...'), 'Ctrl+Shift+Q', 'pip'),
   ],
   tools: [
     mi('silence', T('حذف الفراغات', 'Remove dead time'), '', 'silence'),
@@ -3892,7 +4416,7 @@ function toggleMixer() { S.mixerOff = !S.mixerOff; $('mixer').hidden = S.mixerOf
 const ACTS = {
   open: () => projOpen(''), save: () => projSave(false), saveas: () => projSave(true), versions: () => projVersions(),
   media: () => binAdd(), export: () => openExport(), cover: () => openCover(),
-  undo: () => undo(), redo: () => redo(), history: () => toggleHistory(true), cut: () => cutSel(), detach: () => detachAudio(S.sel && S.sel.kind === 'seg' ? selItem() : null), copy: () => { if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); }, paste: () => pasteAt(S.t),
+  undo: () => undo(), redo: () => redo(), history: () => toggleHistory(true), cut: () => cutSel(), detach: () => detachAudio(S.sel && S.sel.kind === 'seg' ? selItem() : null), link: () => linkSel(), unlink: () => unlink(selLinked()), reverse: () => reverseSeg(S.sel && S.sel.kind === 'seg' ? selItem() : null), freeze: () => freezeHere(), color: () => setRail('color'), copy: () => { if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); }, paste: () => pasteAt(S.t),
   dup: () => duplicateSel(), del: () => deleteSel(), split: () => splitHere(), in: () => markAt('in'), out: () => markAt('out'),
   cutrange: () => cutRange(), clearrange: () => clearRange(), marker: () => toggleMarker(), reset: () => resetProject(), magnet: () => toggleMagnet(), ripple: () => toggleRipple(), voice: () => recOpen(),
   zin: () => tlZoom(1), zout: () => tlZoom(-1), wide: () => setVertical(false), tall: () => setVertical(true), mixer: () => toggleMixer(), lockpanels: () => lockPanels(), resetpanels: () => resetPanels(),
@@ -3982,7 +4506,7 @@ function tlMenu(e) {
   const fromHeads = !!e.target.closest('#tlHeads');
   const items = [
     mi('atrack', T('أضف تراك صوت', 'Add an audio track'), 'Ctrl+Q', 'track'),
-    mi('vtrack', T('أضف تراك فيديو', 'Add a video track'), 'Ctrl+Shift+Q', 'film', { off: () => true, soon: '3.0' }),
+    mi('vtrack', T('فيديو فوق الفيديو...', 'A video over the video...'), 'Ctrl+Shift+Q', 'pip'),
     '-',
     mi('media', T('أضف ملفات للمشروع...', 'Add files to the project...'), 'Ctrl+I', 'bin'),
   ];
@@ -3991,7 +4515,10 @@ function tlMenu(e) {
     items.push(mi('pastehere', T('الصق هني', 'Paste here'), 'Ctrl+V', '', { off: () => !S.copied }));
     acts.pastehere = () => pasteAt(t, null, tk);
     if (kindOf) items.push(mi('cut', T('قص (انسخ واحذف)', 'Cut'), 'Ctrl+X'), mi('copy', T('انسخ', 'Copy'), 'Ctrl+C'), mi('dup', T('كرّر', 'Duplicate'), 'Ctrl+D'), mi('del', T('احذف', 'Delete'), 'Delete', 'del'));
-    if (kindOf && kindOf[0] === 'seg') items.push('-', mi('detach', T('افصل الصوت عن الفيديو', 'Detach the sound')));
+    if (kindOf && kindOf[0] === 'seg') items.push('-', mi('detach', T('افصل الصوت عن الفيديو', 'Detach the sound')), mi('link', T('اربط الأصوات اللي تحتها', 'Link the sounds under it'), '', 'link'), ...(selLinked().length ? [mi('unlink', T('فك الربط', 'Unlink'))] : []),
+      '-', mi('reverse', selItem().rev ? T('رجّعه للأمام', 'Play it forwards') : T('شغّله بالعكس', 'Play it backwards'), '', 'reverse'), mi('freezehere', T('جمّد اللقطة هني', 'Freeze the frame here'), '', 'freeze'), mi('color', T('الألوان...', 'Colours...'), '', 'color'));
+    if (kindOf && kindOf[0] === 'au') items.push('-', selItem().link ? mi('unlink', T('فك الربط', 'Unlink'), '', 'link') : mi('link', T('اربطه بالفيديو اللي فوقه', 'Link it to the video above it'), '', 'link'));
+    acts.freezehere = () => { seek(t); freezeHere(); };
     items.push('-', mi('splithere', T('قص هني', 'Split here'), 'S', 'cut'), mi('markhere', T('حط علامة هني', 'Add a marker here'), 'M'));
     acts.splithere = () => { seek(t); splitHere(); };
     acts.markhere = () => { seek(t); toggleMarker(); };
@@ -4005,7 +4532,7 @@ function tlMenu(e) {
 function studioHelp() {
   modal(T('كيف أستخدم الاستوديو', 'How to use the studio'), `<ol class="help-list">
     <li>${T('<b>القائمة فوق</b> (ملف، تعديل، عرض، إدراج، أدوات، مساعدة) فيها كل الأوامر، وجنب كل أمر اختصاره.', '<b>The menu at the top</b> (File, Edit, View, Insert, Tools, Help) has every command, with its shortcut next to it.')}</li>
-    <li>${T('<b>شريط الأدوات</b> تحتها يغيّر اللوحة الجانبية: ملفات المشروع، نصوص، ملصقات، أصوات، انتقالات، أدوات.', '<b>The tools bar</b> under it changes the side panel: project files, text, stickers, sounds, transitions, tools.')}</li>
+    <li>${T('<b>شريط الأدوات</b> تحتها يغيّر اللوحة الجانبية: ملفات المشروع، نصوص، ملصقات، أصوات، انتقالات، ألوان، أدوات.', '<b>The tools bar</b> under it changes the side panel: project files, text, stickers, sounds, transitions, colours, tools.')}</li>
     <li>${T('<b>ملفات المشروع</b>: أضف صورك وأصواتك (Ctrl+I أو اسحبها من جهازك)، بعدين اسحبها للخط الزمني.', '<b>Project files</b>: add your pictures and sounds (Ctrl+I or drag them from your PC), then drag them to the timeline.')}</li>
     <li>${T('<b>الزر اليمين على الخط الزمني</b> يضيف تراك صوت (Ctrl+Q)، ويلصق ويقص ويحط علامة بنفس المكان.', '<b>Right-click on the timeline</b> to add an audio track (Ctrl+Q), and to paste, split or add a marker right there.')}</li>
     <li>${T('<b>المكسر</b> تحت على الجنب: اسحب الشريط أو اكتب الرقم اللي فوقه عشان تغيّر الصوت.', '<b>The mixer</b> at the bottom side: drag a fader or type the number above it to change the volume.')}</li>
@@ -4093,7 +4620,7 @@ $('stage').addEventListener('pointerdown', (e) => {
 function renderAll() {
   if (S.trim) { renderTrim(); requestDraw(); return; }
   renderTimeline(); renderInspector(); renderMixer();
-  if (S.rail === 'tools' || S.rail === 'trans') renderRail();
+  if (S.rail === 'tools' || S.rail === 'trans' || S.rail === 'color') renderRail();
   capShown = null;
   renderOverlaysAt(S.t); requestDraw();
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha1"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"gamebooster/internal/config"
 	"gamebooster/internal/i18n"
 	"gamebooster/internal/recorder"
 	"gamebooster/internal/winsys"
@@ -143,6 +145,101 @@ func (a *app) detachAudio(file string, stream int, in, out, speed float64) map[s
 	return map[string]any{"ok": true, "file": dst, "url": a.urlFor(dst), "len": math.Round((out-in)/speed*1000) / 1000}
 }
 
+// stillEncoder is the H.264 encoder for files the studio makes itself (every
+// window plays H.264).
+func stillEncoder(fps, h int) []string {
+	enc, _, err := recorder.PickEncoder("h264")
+	if err != nil {
+		enc = "h264_mf"
+	}
+	return recorder.VideoArgs(enc, "high", fps, h, true)
+}
+
+func (a *app) freeze(file string, at float64) map[string]any {
+	if file == "" {
+		file = a.info.File
+	}
+	if !fileOK(file) || MediaKind(file) != "video" {
+		return map[string]any{"ok": false}
+	}
+	h := sha1.Sum([]byte(fmt.Sprintf("freeze|%s|%.3f", strings.ToLower(file), at)))
+	dst := filepath.Join(a.assetsDir(), "freeze-"+hex.EncodeToString(h[:6])+".mp4")
+	if !fileOK(dst) {
+		_ = os.MkdirAll(a.assetsDir(), 0o755)
+		tmp := strings.TrimSuffix(dst, ".mp4") + ".part.mp4"
+		if _, err := a.ffmpeg(context.Background(), FreezeArgs(file, tmp, at, stillEncoder(10, a.info.Height)), 0, nil); err != nil {
+			_ = os.Remove(tmp)
+			return map[string]any{"ok": false}
+		}
+		if err := os.Rename(tmp, dst); err != nil {
+			return map[string]any{"ok": false}
+		}
+	}
+	e := a.mediaEntry(dst, filepath.Base(dst))
+	if e == nil {
+		return map[string]any{"ok": false}
+	}
+	e["ok"] = true
+	return e
+}
+
+func (a *app) reverse(id, file string, in, out float64) {
+	fail := func(err error) {
+		if err != nil {
+			config.Logf("reverse: %v", err)
+		}
+		a.emit("st_reverse", map[string]any{"id": id, "error": true})
+	}
+	a.revMu.Lock() // one at a time
+	defer a.revMu.Unlock()
+	if file == "" {
+		file = a.info.File
+	}
+	log, _ := recorder.RunFFmpeg(context.Background(), []string{"-hide_banner", "-i", file}, nil)
+	pr := ParseProbe(log)
+	if !fileOK(file) || pr.Width <= 0 {
+		fail(nil)
+		return
+	}
+	h := sha1.Sum([]byte(fmt.Sprintf("reverse|%s|%.3f|%.3f", strings.ToLower(file), in, out)))
+	dst := filepath.Join(a.assetsDir(), "reverse-"+hex.EncodeToString(h[:6])+".mp4")
+	if !fileOK(dst) {
+		_ = os.MkdirAll(a.assetsDir(), 0o755)
+		tmpDir, err := os.MkdirTemp(a.cache, "rev")
+		if err != nil {
+			fail(err)
+			return
+		}
+		defer os.RemoveAll(tmpDir)
+		fps := int(math.Round(float64(pr.FPS)))
+		if fps <= 0 {
+			fps = a.info.FPS
+		}
+		tmp := filepath.Join(tmpDir, "out.mp4")
+		j := ReverseJob{Src: file, Dst: tmp, Tmp: tmpDir, In: in, Out: out, FPS: fps, W: pr.Width, H: pr.Height,
+			Audio: len(pr.Audio), Enc: stillEncoder(fps, pr.Height), HWDecode: true}
+		err = j.Run(func(args []string) error {
+			_, err := a.ffmpeg(context.Background(), args, 0, nil)
+			return err
+		}, func(f float64) { a.emit("st_reverse", map[string]any{"id": id, "pct": f}) })
+		if err == nil {
+			if err = os.Rename(tmp, dst); err != nil { // the cache can be on another drive
+				err = copyFile(tmp, dst)
+			}
+		}
+		if err != nil {
+			fail(err)
+			return
+		}
+	}
+	e := a.mediaEntry(dst, filepath.Base(dst))
+	if e == nil {
+		fail(nil)
+		return
+	}
+	a.emit("st_reverse", map[string]any{"id": id, "media": e})
+}
+
 // mediaLen is a video's length (for the progress bar).
 func (a *app) mediaLen(file string) (float64, bool) {
 	log, _ := recorder.RunFFmpeg(context.Background(), []string{"-hide_banner", "-i", file}, nil)
@@ -214,6 +311,53 @@ func (a *app) bindMedia(b func(string, any)) {
 		if MediaKind(file) == "video" && fileOK(file) {
 			go a.mediaLook(file, streams)
 		}
+	})
+	// stFreeze makes a still video of one frame of a video ("" = the opened clip)
+	b("stFreeze", func(file string, at float64) map[string]any { return a.freeze(file, at) })
+	// stReverse makes a backwards copy of a stretch of a video; it says how far
+	// it is, and the new file, with st_reverse
+	b("stReverse", func(id, file string, in, out float64) { go a.reverse(id, file, in, out) })
+	// stLutPick asks for a colour LUT file and keeps a copy; stLutLoad reads a kept one
+	b("stLutPick", func() map[string]any {
+		src, ok := winsys.PickOpenFile(i18n.T("ملف ألوان (LUT)"), i18n.T("ملفات الألوان"), "*.cube")
+		if !ok {
+			return nil
+		}
+		data, err := ReadCube(src)
+		if err != nil {
+			return map[string]any{"ok": false}
+		}
+		h := sha1.Sum(data)
+		name := strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
+		dst := filepath.Join(a.assetsDir(), "lut-"+hex.EncodeToString(h[:6])+"-"+name+".cube") // the name shows in the list
+		_ = os.MkdirAll(a.assetsDir(), 0o755)
+		if !fileOK(dst) {
+			if err := copyFile(src, dst); err != nil {
+				return map[string]any{"ok": false}
+			}
+		}
+		return map[string]any{"ok": true, "file": dst, "name": name, "data": base64.StdEncoding.EncodeToString(data)}
+	})
+	b("stLutList", func() []map[string]string {
+		files, _ := filepath.Glob(filepath.Join(a.assetsDir(), "lut-*.cube"))
+		out := []map[string]string{}
+		for _, f := range files {
+			n := strings.TrimSuffix(filepath.Base(f), filepath.Ext(f))
+			if p := strings.SplitN(n, "-", 3); len(p) == 3 {
+				out = append(out, map[string]string{"file": f, "name": p[2]})
+			}
+		}
+		return out
+	})
+	b("stLutLoad", func(file string) string {
+		if !a.serveable(file) || !strings.EqualFold(filepath.Ext(file), ".cube") {
+			return ""
+		}
+		data, err := ReadCube(file)
+		if err != nil {
+			return ""
+		}
+		return base64.StdEncoding.EncodeToString(data)
 	})
 	// stDetachAudio takes the sound of a piece out as its own file (file ""
 	// is the opened clip; stream is its sound track), at the piece's speed
