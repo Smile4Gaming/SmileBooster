@@ -233,7 +233,7 @@ h2{font-size:clamp(30px,4vw,44px);font-weight:750;letter-spacing:-.01em}
 <section class="band feat" id="features">
   <div class="wrap">
     <h2 data-t="featH">Everything in the app</h2>
-    <p class="lead" data-t="vidSub">See what it does in short videos, about 20 seconds each. They are in Arabic.</p>
+    <p class="lead" data-t="vidSub">See what it does in short videos, about 20 seconds each.</p>
     <div class="vids" id="vids">
       <div style="position:relative">
         <div class="vtrack" id="vtrack"></div>
@@ -712,10 +712,17 @@ function setLang(l) {
 // ---- the short videos: one in the middle, the others beside it; swipe, arrows or dots
 const VID = [['gamemode', 'Game mode', 'وضع اللعب'], ['replay', 'Recording and instant replay', 'التصوير والإعادة الفورية'], ['studio', 'The studio', 'الاستوديو'], ['captions', 'Automatic captions', 'الترجمة التلقائية'], ['intros', 'Intros and outros', 'المقدمات والخاتمات'], ['network', 'Network check', 'فحص الشبكة'], ['protect', 'PC protection', 'حماية الجهاز'], ['prestream', 'Pre-stream check', 'فحص قبل البث']];
 let vi = 0;
-$('vtrack').innerHTML = VID.map(([k], i) => `<div class="vs" data-i="${i}"><video src="assets/videos/${k}.mp4" poster="assets/videos/${k}.webp" preload="none" playsinline></video><button class="vplay" type="button"><span><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></span></button></div>`).join('');
+$('vtrack').innerHTML = VID.map(([k], i) => `<div class="vs" data-i="${i}"><video preload="none" playsinline></video><button class="vplay" type="button"><span><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></span></button></div>`).join('');
 $('vdots').innerHTML = VID.map((_, i) => `<button type="button" data-i="${i}"></button>`).join('');
 const slides = [...document.querySelectorAll('.vs')];
+// each language has its own set: Arabic in assets/videos, English in assets/videos/en
+let vLang = '';
+function vSet() {
+  if (vLang === lang) return; vLang = lang; const d = 'assets/videos/' + (lang === 'ar' ? '' : 'en/');
+  slides.forEach((s, i) => { const v = s.querySelector('video'); v.pause(); v.controls = false; s.classList.remove('play'); v.poster = d + VID[i][0] + '.webp'; v.src = d + VID[i][0] + '.mp4'; });
+}
 function vPaint() {
+  vSet();
   const ar = lang === 'ar', name = (i) => VID[i][ar ? 2 : 1], l = ar ? 1 : -1;
   $('vT').textContent = name(vi); $('vN').textContent = `${vi + 1} / ${VID.length}`;
   $('vL').disabled = !VID[vi + l]; $('vR').disabled = !VID[vi - l];
