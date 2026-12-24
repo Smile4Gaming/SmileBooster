@@ -83,7 +83,16 @@ h2{font-size:clamp(30px,4vw,44px);font-weight:750;letter-spacing:-.01em}
 .nav a:hover{color:var(--ink)}
 .sq{width:44px;height:44px;padding:0}
 .top .btn.red{min-height:44px}
-@media(max-width:900px){.nav{display:none}}
+/* the bar keeps its places in both languages: logo on the right, buttons on the left; only the words change */
+.top .wrap{direction:rtl}
+.top .wrap>*{flex-shrink:0}
+.brand{white-space:nowrap}
+.nav{gap:0;margin-inline-end:4px}
+.nav a{text-align:center;white-space:nowrap;padding:10px 7px;font-size:14.5px}
+.top .btn{padding:0 16px}
+.top .btn span{text-align:center}
+.top .sq{padding:0}
+@media(max-width:1150px){.nav{display:none}}
 @media(max-width:520px){.top .btn.red span,.top #langBtn span{display:none}.top .btn.red,#langBtn{width:44px;padding:0}}
 </style>
 <header class="top">
@@ -192,11 +201,50 @@ h2{font-size:clamp(30px,4vw,44px);font-weight:750;letter-spacing:-.01em}
 .ticks .ic{color:var(--redt);margin-top:3px}
 .inner img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:#000}
 @media(max-width:820px){.inner,[dir=rtl] .inner{grid-template-columns:minmax(0,1fr);padding:0 4px 26px}.inner img{order:-1}}
+.vids{position:relative;margin:34px calc(50% - 50vw) 0}
+.vtrack{display:flex;gap:clamp(12px,2vw,26px);overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:6px calc(50vw - min(43vw,410px)) 10px;overscroll-behavior-x:contain}
+.vtrack::-webkit-scrollbar{display:none}
+.vs{flex:0 0 min(86vw,820px);scroll-snap-align:center;position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000;border:1px solid var(--line);transform:scale(.9);opacity:.4;transition:transform .3s,opacity .3s,border-color .3s}
+.vs.on{transform:none;opacity:1;border-color:var(--red)}
+.vs video{display:block;width:100%;height:100%;object-fit:contain;background:#000}
+.vplay{all:unset;box-sizing:border-box;position:absolute;inset:0;display:grid;place-items:center;cursor:pointer}
+.vplay span{width:78px;height:78px;border-radius:50%;background:var(--red);display:grid;place-items:center;box-shadow:0 8px 30px #000a;transition:background .2s}
+.vplay:hover span{background:var(--red2)}
+.vplay svg{width:32px;height:32px;fill:#fff;margin-left:5px}
+.vplay:focus-visible{outline:3px solid #fff;outline-offset:-8px;border-radius:16px}
+.vs.play .vplay{display:none}
+.varr{position:absolute;top:50%;margin-top:-28px;width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);display:grid;place-items:center;cursor:pointer;z-index:2;padding:0}
+.varr:hover{border-color:var(--red);color:var(--redt)}
+.varr:disabled{opacity:.3;cursor:default}
+.varr svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#vL{left:max(8px,calc(50vw - 490px))}#vR{right:max(8px,calc(50vw - 490px))}
+.vcap{text-align:center;margin-top:16px}
+.vcap b{display:block;font-size:clamp(20px,2.4vw,26px);line-height:1.3}
+.vcap span{color:var(--mute);font-size:15px}
+.vdots{display:flex;justify-content:center;margin-top:8px}
+.vdots button{all:unset;width:30px;height:32px;display:grid;place-items:center;cursor:pointer}
+.vdots button::before{content:"";width:9px;height:9px;border-radius:9px;background:var(--mute);opacity:.5;transition:width .25s,background .25s,opacity .25s}
+.vdots button[aria-current=true]::before{width:24px;background:var(--red);opacity:1}
+.vdots button:focus-visible{outline:2px solid var(--red);border-radius:8px}
+.feat .sub{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-top:44px}
+.feat .sub .lead{margin:0}
+@media(max-width:700px){.varr{width:46px;height:46px;margin-top:0;top:auto;bottom:-78px}#vL{left:18px}#vR{right:18px}.vplay span{width:62px;height:62px}}
 </style>
 <section class="band feat" id="features">
   <div class="wrap">
-    <div class="head">
-      <div><h2 data-t="featH">Everything in the app</h2><p class="lead" data-t="featSub">Tap a heading to see what that part of Smile Booster does.</p></div>
+    <h2 data-t="featH">Everything in the app</h2>
+    <p class="lead" data-t="vidSub">See what it does in short videos, about 20 seconds each. They are in Arabic.</p>
+    <div class="vids" id="vids">
+      <div style="position:relative">
+        <div class="vtrack" id="vtrack"></div>
+        <button class="varr" id="vL" type="button"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+        <button class="varr" id="vR" type="button"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+      </div>
+      <div class="vcap" aria-live="polite"><b id="vT"></b><span id="vN" dir="ltr"></span></div>
+      <div class="vdots" id="vdots"></div>
+    </div>
+    <div class="sub">
+      <p class="lead" data-t="featSub">Tap a heading to see what that part of Smile Booster does.</p>
       <button class="btn" id="allBtn" type="button" data-t="openAll">Open all</button>
     </div>
     <div class="list" id="list"></div>
@@ -484,6 +532,7 @@ const AR = {
   h1: 'برنامج مجاني لتسريع الألعاب على الويندوز. يوقف اللي يبطّئ لعبتك، ويصوّر أحلى لقطاتك، ويمنتجها باستوديو داخله، ويهتم بجهازك.',
   dlBig: 'حمّل للويندوز', ver: 'نسخة', os: 'ويندوز 10 و 11', free: 'مجاني',
   try: 'جرّبه: شغّل وضع اللعب', tryOn: '<b>وضع اللعب شغّال</b>: 7 برامج موقفة، وتحرر 1.8 جيجا رام',
+  vidSub: 'شوف شنو يسوي بفيديوهات قصيرة، كل واحد تقريباً 20 ثانية.',
   featH: 'كل شي في البرنامج', featSub: 'اضغط على أي عنوان عشان تشوف شنو يسوي هالقسم في Smile Booster.', openAll: 'افتح الكل', closeAll: 'سكّر الكل',
   stuH: 'الاستوديو اللي داخله', stuSub: 'برنامج مونتاج مسوّى لمقاطع الألعاب. صوّر وعدّل وانشر بدون برنامج ثاني.', howH: 'طريقة الاستخدام', howSub: 'من أول تشغيل لين فيديو جاهز للنشر.',
   instH: 'طريقة التثبيت',
@@ -657,8 +706,42 @@ function setLang(l) {
   for (const im of document.querySelectorAll('img[data-shot]')) im.src = `assets/shots/${im.dataset.shot}_${lang}.webp`;
   $('langLbl').textContent = lang === 'ar' ? 'English' : 'العربية';
   renderStudio(); renderList(); renderNew(); renderMeta(); renderTry(); renderRev();
+  vGo(vi, 'instant');
   try { localStorage.setItem('s4g-lang', lang); } catch (e) {}
 }
+// ---- the short videos: one in the middle, the others beside it; swipe, arrows or dots
+const VID = [['gamemode', 'Game mode', 'وضع اللعب'], ['replay', 'Recording and instant replay', 'التصوير والإعادة الفورية'], ['studio', 'The studio', 'الاستوديو'], ['captions', 'Automatic captions', 'الترجمة التلقائية'], ['intros', 'Intros and outros', 'المقدمات والخاتمات'], ['network', 'Network check', 'فحص الشبكة'], ['protect', 'PC protection', 'حماية الجهاز'], ['prestream', 'Pre-stream check', 'فحص قبل البث']];
+let vi = 0;
+$('vtrack').innerHTML = VID.map(([k], i) => `<div class="vs" data-i="${i}"><video src="assets/videos/${k}.mp4" poster="assets/videos/${k}.webp" preload="none" playsinline></video><button class="vplay" type="button"><span><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></span></button></div>`).join('');
+$('vdots').innerHTML = VID.map((_, i) => `<button type="button" data-i="${i}"></button>`).join('');
+const slides = [...document.querySelectorAll('.vs')];
+function vPaint() {
+  const ar = lang === 'ar', name = (i) => VID[i][ar ? 2 : 1], l = ar ? 1 : -1;
+  $('vT').textContent = name(vi); $('vN').textContent = `${vi + 1} / ${VID.length}`;
+  $('vL').disabled = !VID[vi + l]; $('vR').disabled = !VID[vi - l];
+  $('vL').setAttribute('aria-label', (ar ? 'اللي بعده' : 'Previous video')); $('vR').setAttribute('aria-label', (ar ? 'اللي قبله' : 'Next video'));
+  slides.forEach((s, i) => { s.classList.toggle('on', i === vi); s.querySelector('.vplay').setAttribute('aria-label', (i === vi ? (ar ? 'شغّل: ' : 'Play: ') : (ar ? 'روح لـ: ' : 'Go to: ')) + name(i)); if (i !== vi) s.querySelector('video').pause(); });
+  document.querySelectorAll('#vdots button').forEach((b, i) => { b.setAttribute('aria-label', name(i)); b.setAttribute('aria-current', i === vi); });
+}
+function vGo(i, how) {
+  if (!VID[i]) return; const t = $('vtrack'), s = slides[i], w = s.offsetWidth, x = s.offsetLeft + w / 2 - t.clientWidth / 2;
+  vi = i; vPaint(); t.scrollTo({ left: x, behavior: how || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth') });
+}
+let vWait = 0;
+$('vtrack').addEventListener('scroll', () => { clearTimeout(vWait); vWait = setTimeout(() => {
+  const a = $('vtrack').getBoundingClientRect(), mid = a.left + a.width / 2, d = slides.map((s) => { const r = s.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - mid); }), i = d.indexOf(Math.min(...d));
+  if (i !== vi) { vi = i; vPaint(); }
+}, 90); }, { passive: true });
+$('vL').addEventListener('click', () => vGo(vi + (lang === 'ar' ? 1 : -1)));
+$('vR').addEventListener('click', () => vGo(vi + (lang === 'ar' ? -1 : 1)));
+$('vdots').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) vGo(+b.dataset.i); });
+slides.forEach((s, i) => {
+  const v = s.querySelector('video');
+  s.querySelector('.vplay').addEventListener('click', () => { if (i !== vi) { vGo(i); return; } v.controls = true; s.classList.add('play'); v.play().catch(() => {}); v.focus(); });
+  v.addEventListener('ended', () => { v.controls = false; s.classList.remove('play'); v.load(); });
+});
+addEventListener('resize', () => vGo(vi, 'instant'));
+
 function isLight() {
   const t = document.documentElement.dataset.theme;
   return t ? t === 'light' : matchMedia('(prefers-color-scheme: light)').matches;
@@ -689,12 +772,21 @@ $('themeBtn').addEventListener('click', () => {
   paintThemeBtn();
 });
 
+// every word in the bar gets the width of its longer language, so nothing moves when the language changes
+function holdBar() {
+  const was = lang, bar = [...document.querySelectorAll('.nav a, #langLbl, .top .dl span')].filter((e) => e.offsetParent);
+  bar.forEach((e) => { e.style.display = 'inline-block'; e.style.minWidth = ''; });
+  const w = ['en', 'ar'].map((l) => { bar.forEach((e) => { e.textContent = e.id === 'langLbl' ? (l === 'ar' ? 'English' : 'العربية') : (l === 'ar' ? AR[e.dataset.t] : e.dataset.en) || e.textContent; }); return bar.map((e) => e.getBoundingClientRect().width); });
+  bar.forEach((e, i) => { e.style.minWidth = Math.ceil(Math.max(w[0][i], w[1][i])) + 'px'; e.textContent = e.id === 'langLbl' ? (was === 'ar' ? 'English' : 'العربية') : (was === 'ar' && AR[e.dataset.t] ? AR[e.dataset.t] : e.dataset.en); });
+}
+
 let savedLang = null, savedTheme = null;
 try { savedLang = localStorage.getItem('s4g-lang'); savedTheme = localStorage.getItem('s4g-theme'); } catch (e) {}
 if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.dataset.theme = savedTheme;
 paintThemeBtn();
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', paintThemeBtn);
 setLang(savedLang === 'ar' ? 'ar' : 'en'); // English first; Arabic only when the visitor picked it before
+holdBar(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(holdBar); addEventListener('resize', holdBar);
 for (const a of document.querySelectorAll('a.dl')) a.href = DL;
 
 // Live version, size and change list from GitHub; the built-in values stay if GitHub can't be reached.
