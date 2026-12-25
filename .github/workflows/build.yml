@@ -107,6 +107,7 @@ jobs:
 
       # Windows Defender looks at everything that is shipped
       - name: Virus scan (Windows Defender)
+        if: ${{ !cancelled() }} # also when GitHub's file server was busy for the step before
         shell: powershell
         run: |
           $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
