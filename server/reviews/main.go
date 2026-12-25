@@ -79,13 +79,14 @@ type store struct {
 	dayN    int
 	now     func() time.Time
 	origins []string
+	rep     *reports
 }
 
 func newStore(dir string, origins []string) (*store, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "backups"), 0o755); err != nil {
 		return nil, err
 	}
-	s := &store{dir: dir, now: time.Now, origins: origins}
+	s := &store{dir: dir, now: time.Now, origins: origins, rep: newReports(dir)}
 	var err error
 	if s.salt, err = secret(filepath.Join(dir, "salt.txt"), 32); err != nil {
 		return nil, err
@@ -342,6 +343,7 @@ func (s *store) routes() http.Handler {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": code})
 		}
 	})
+	mux.HandleFunc("POST /api/report", s.rep.handle(s))
 	// the private page where reviews can be hidden or deleted
 	mux.HandleFunc("GET /api/admin", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -418,6 +420,7 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("s4g-reviews on %s, %d reviews in %s", *addr, len(s.items), *dir)
+	go s.rep.loop()
 	srv := &http.Server{Addr: *addr, Handler: s.routes(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 20 * time.Second}
 	log.Fatal(srv.ListenAndServe())
 }

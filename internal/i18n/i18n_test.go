@@ -39,7 +39,7 @@ func TestEveryArabicTextHasEnglish(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if info.IsDir() && (info.Name() == "third_party" || info.Name() == "build" || info.Name() == "dist" || info.Name() == "tools") {
+		if info.IsDir() && (info.Name() == "third_party" || info.Name() == "build" || info.Name() == "dist" || info.Name() == "tools" || info.Name() == "server") { // the server writes to the owner only
 			return filepath.SkipDir
 		}
 		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {

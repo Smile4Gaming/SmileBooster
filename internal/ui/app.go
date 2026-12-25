@@ -31,6 +31,7 @@ import (
 
 	"gamebooster/internal/booster"
 	"gamebooster/internal/config"
+	"gamebooster/internal/crash"
 	"gamebooster/internal/fps"
 	"gamebooster/internal/pctools"
 	"gamebooster/internal/proc"
@@ -507,6 +508,8 @@ var subclassProc = syscall.NewCallback(func(hwnd, msg, wp, lp uintptr) uintptr {
 			return 0
 		}
 		a.quitting.Store(true)
+	case msg == w32.WM_ENDSESSION && wp != 0:
+		crash.End() // Windows is shutting down: it closes the program, that is no crash
 	case msg == wmTray:
 		switch uint32(w32.LoWord(lp)) {
 		case w32.WM_LBUTTONUP, w32.WM_LBUTTONDBLCLK, ninSelect, ninKeySelect:
@@ -647,6 +650,7 @@ func (a *App) bind() {
 		}
 	}
 	b("gbInit", func() map[string]any {
+		rep.watch.Do(func() { go func() { time.Sleep(2 * time.Second); a.crashWatch() }() }) // the page is up: it can be told
 		lines := config.Log.Lines()
 		if len(lines) > 400 {
 			lines = lines[len(lines)-400:]
@@ -1060,6 +1064,7 @@ func (a *App) bind() {
 	a.bindPhone(b)
 	a.bindMontage(b)
 	a.bindGameTools(b)
+	a.bindReport(b)
 	a.bindPreview(b)
 	a.bindEase(b)
 	a.bindLauncher(b)

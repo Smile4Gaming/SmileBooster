@@ -1478,5 +1478,11 @@
  "سرعة الماوس (DPI)": "Mouse DPI",
  "إلى لعبة": "To game",
  "الحساسية الجديدة": "New sensitivity",
- "اللفة الكاملة": "A full turn"
+ "اللفة الكاملة": "A full turn",
+ "بلّغ عن مشكلة": "Report a problem",
+ "انقفل بروحه: %s %s": "Closed by itself: %s %s",
+ "صارت مشكلة": "Something went wrong",
+ "افتح Smile Booster عشان تشوفها، وتقدر تبلّغنا عنها.": "Open Smile Booster to see it, and you can report it to us.",
+ "انرسل البلاغ": "The report was sent",
+ "ما انرسل البلاغ:": "The report wasn't sent:"
 }

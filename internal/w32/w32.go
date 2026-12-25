@@ -170,6 +170,7 @@ const (
 	WM_SIZE           = 0x0005
 	WM_PAINT          = 0x000F
 	WM_CLOSE          = 0x0010
+	WM_ENDSESSION     = 0x0016
 	WM_QUIT           = 0x0012
 	WM_ERASEBKGND     = 0x0014
 	WM_SHOWWINDOW     = 0x0018

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"gamebooster/internal/config"
+	"gamebooster/internal/crash"
 	"gamebooster/internal/install"
 	"gamebooster/internal/studio"
 	"gamebooster/internal/ui"
@@ -61,6 +62,7 @@ func main() {
 	defer func() {
 		if r := recover(); r != nil {
 			config.Logf(i18n.T("خطأ غير متوقع: %v\n%s"), r, debug.Stack())
+			crash.Note(fmt.Sprintf("panic: %v\n\n%s", r, debug.Stack())) // shown, with a way to report it, the next time it opens
 			w32.MessageBox(0, fmt.Sprintf(i18n.T("صار خطأ غير متوقع وانقفل البرنامج.\nالتفاصيل في ملف السجل:\n%s"), config.Log.Path()),
 				config.AppTitle, w32.MB_OK|w32.MB_ICONERROR)
 		}
@@ -79,18 +81,24 @@ func main() {
 	// the clip studio runs as its own window and process
 	if v, ok := flagValue(args, "--studio"); ok {
 		v = leaveFolder(v)
+		ui.CrashBegin("studio")
 		studio.Run(v, has(args, "--trim"))
+		crash.End()
 		return
 	}
 	if has(args, "--studio-new") {
 		leaveFolder("")
+		ui.CrashBegin("studio")
 		studio.RunEmpty()
+		crash.End()
 		return
 	}
 	// a saved studio project (also what a double click on a .sbproj file runs)
 	if v, ok := flagValue(args, "--project"); ok {
 		v = leaveFolder(v)
+		ui.CrashBegin("studio")
 		studio.OpenProject(v)
+		crash.End()
 		return
 	}
 
@@ -147,5 +155,7 @@ func main() {
 	}
 	// started by a Stream Deck button: stay in the tray so the game keeps focus
 	minimized := has(args, "--minimized") || store.Get().StartMinimized || ui.PendingCommand() != ""
+	ui.CrashBegin("app")
 	ui.Run(store, dir, admin, minimized)
+	crash.End()
 }

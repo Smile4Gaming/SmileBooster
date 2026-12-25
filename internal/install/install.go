@@ -19,6 +19,7 @@ import (
 
 	"gamebooster/internal/booster"
 	"gamebooster/internal/config"
+	"gamebooster/internal/crash"
 	"gamebooster/internal/pctools"
 	"gamebooster/internal/proc"
 	"gamebooster/internal/w32"
@@ -108,6 +109,7 @@ func CloseRunning(timeout time.Duration) {
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
+	crash.Forget(config.Dir()) // closed by the installer, not by themselves
 	kill := func(pid uint32) {
 		if h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, pid); err == nil {
 			_ = windows.TerminateProcess(h, 1)

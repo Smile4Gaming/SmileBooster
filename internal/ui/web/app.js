@@ -111,7 +111,11 @@ function oops(what, e, again) {
   toast(what + ' ' + whyOf(e), 'err');
   try { if (e && window.gbLogLine) gbLogLine(what + ' ' + String((e && e.message) || e)); } catch (x) { /* only a note */ }
   const el = $('toasts').lastElementChild;
-  if (!again || !el) return;
+  if (!el) return;
+  const rb = document.createElement('button');
+  rb.className = 'btn small'; rb.textContent = T('بلّغ', 'Report'); rb.onclick = () => { el.remove(); repOpen('user', what); };
+  el.appendChild(rb);
+  if (!again) return;
   const b = document.createElement('button');
   b.className = 'btn small'; b.textContent = T('جرّب مرة ثانية', 'Try again');
   b.onclick = () => { el.remove(); again(); };
@@ -2812,6 +2816,9 @@ window.gbEvent = (name, data) => {
     case 'gt_saves': S.gt.saves = data || {}; if (S.page === 'gtools') gtSaves(); break;
     case 'gt_save_done': gtSaveDone(data || {}); break;
     case 'advice': renderAdvice(data || []); break;
+    case 'crash': onCrash(data || {}); break;
+    case 'report': onReport(data || {}); break;
+    case 'report_done': onReportDone(data || {}); break;
     case 'log': appendLog(data); break;
     case 'clean_scan': onCleanScan(data); break;
     case 'clean_progress': $('cleanStatus').textContent = data; break;
@@ -3117,6 +3124,36 @@ document.addEventListener('click', async (e) => {
     if (await modal(T('ترجيع النسخة', 'Put the copy back'), T('التخزينات الحالية تنحفظ بنسخة أول، وبعدها ترجع هالنسخة مكانها. إذا اللعبة تستخدم حفظ Steam السحابي، ممكن يسألك Steam أي نسخة تبي: اختار اللي على جهازك.', 'The current saves are copied first, then this copy takes their place. If the game uses Steam Cloud, Steam may ask which one you want: choose the one on this PC.'), T('رجّعها', 'Put it back'))) { b.disabled = true; call('gbSavesBack', b.dataset.gtback, b.dataset.f).catch(() => {}); }
   }
 });
+
+/* ------------------------------------------------------------ reporting a problem */
+S.rep = { text: '', open: false, queue: [] };
+// one page for both: a problem the user noticed, and one the program noticed by itself
+async function repOpen(kind, first = '') {
+  if (S.rep.open || $('modal').classList.contains('on')) { if (kind !== 'user') S.rep.queue.push(kind); return; }
+  S.rep.open = true; S.rep.text = '';
+  call('gbReport', kind).catch(() => {});
+  const title = kind === 'studio' ? T('الاستوديو انقفل بروحه', 'The studio closed by itself') : kind === 'app' ? T('البرنامج انقفل بروحه', 'The program closed by itself') : T('بلّغ عن مشكلة', 'Report a problem');
+  const lead = kind === 'studio' ? T('صارت مشكلة وانقفل الاستوديو. إذا كنت تشتغل على مشروع، تلقاه بصفحة «الاستوديو».', 'Something went wrong and the studio closed. If you were working on a project, you can find it on the Studio page.')
+    : kind === 'app' ? T('المرة اللي فاتت صارت مشكلة وانقفل البرنامج. الحين رجع يشتغل.', 'Something went wrong last time and the program closed. It is running again now.') : T('اكتب لنا شنو صار، وبنشوفها ونصلحها.', 'Tell us what happened, and we will look into it.');
+  const p = modal(title, `<p style="margin-top:0">${lead}</p>
+    <textarea id="repNote" class="rep-note" maxlength="800" rows="4" placeholder="${T('شنو كنت تسوي لما صارت؟ (اختياري إذا انقفل بروحه)', 'What were you doing when it happened? (optional if it closed by itself)')}">${esc(first)}</textarea>
+    <details class="rep-see"><summary>${T('شوف اللي بينرسل بالضبط', 'See exactly what is sent')}</summary><pre id="repText" dir="ltr">${T('نجهّز التفاصيل...', 'Getting the details ready...')}</pre></details>
+    <div class="foot">${T('ما ينرسل شي إلا إذا ضغطت «أرسل البلاغ». اسمك وأسماء مجلداتك وملفاتك تنشال منه، ويوصل لصاحب البرنامج بس.', 'Nothing is sent unless you press Send report. Your name and the names of your folders and files are taken out, and only the program’s maker gets it.')}</div>`,
+  T('أرسل البلاغ', 'Send report'), false, false, kind === 'user' ? T('إلغاء', 'Cancel') : T('تجاهل', 'Ignore'));
+  const ok = $('mOk'), ready = () => { ok.disabled = !S.rep.text || (kind === 'user' && $('repNote').value.trim().length < 3); };
+  S.rep.ready = ready; $('repNote').oninput = ready; ready();
+  let note = ''; const keep = () => { note = $('repNote') ? $('repNote').value : ''; }; $('repNote').addEventListener('input', keep); keep();
+  const yes = await p; ok.disabled = false; S.rep.open = false; S.rep.ready = null;
+  if (yes) { toast(T('نرسل البلاغ...', 'Sending the report...')); call('gbReportSend', note).catch(() => {}); }
+  else if (kind !== 'user') call('gbCrashIgnore').catch(() => {});
+  const next = S.rep.queue.shift(); if (next) setTimeout(() => repOpen(next), 400);
+}
+function onReport(d) { S.rep.text = d.text || ' '; if ($('repText')) $('repText').textContent = d.text || ''; if (S.rep.ready) S.rep.ready(); }
+function onReportDone(d) {
+  if (d.ok) { toast(T('وصل البلاغ ✓ شكراً لك.', 'The report arrived ✓ Thank you.'), 'ok'); return; }
+  modal(T('ما قدرنا نرسله الحين', 'It couldn’t be sent now'), d.saved ? T('حفظنا البلاغ بملف على سطح المكتب. اضغط «افتح الدسكورد» وارسله هناك.', 'The report is saved in a file on your desktop. Press Open Discord and send it there.') : T('جرّب بعد شوي، أو كلّمنا بالدسكورد.', 'Try again later, or message us on Discord.'), T('افتح الدسكورد', 'Open Discord')).then((y) => { if (y) call('gbOpenURL', d.discord).catch(() => {}); });
+}
+function onCrash(d) { if (!$('guide').hidden) { S.rep.queue.push(d.kind); return; } repOpen(d.kind); }
 
 /* TwitchTest: fetched from its official page, kept up to date, started on request */
 function ttOpen() { $('ttBtn').disabled = true; call('gbTTOpen').catch(() => {}); }
