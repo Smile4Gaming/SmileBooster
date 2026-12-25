@@ -4,6 +4,7 @@ package ui
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -37,6 +38,7 @@ type libGame struct {
 	Total    int64  `json:"total"`          // seconds played
 	Last     int64  `json:"last"`           // last played (unix seconds)
 	Sessions int    `json:"sessions"`
+	SiteName string `json:"site_name"`         // what it is looked up by on other sites
 	Today    int64  `json:"today"`             // seconds played today, counted by this program
 	TimeBy   string `json:"time_by,omitempty"` // the store the total comes from ("" = counted here)
 	Steam    bool   `json:"steam,omitempty"`   // it has a page on Steam
@@ -136,7 +138,7 @@ func (a *App) libList() []libGame {
 	out := make([]libGame, 0, len(found))
 	for _, g := range found {
 		id := libID(g)
-		lg := libGame{ID: id, Exe: g.Exe, Name: g.Name, From: g.From, Path: g.Path, Hidden: hidden[id], Mine: g.From == "mine" && mine[g.Exe], Steam: booster.SteamID(g.Launch) != ""}
+		lg := libGame{ID: id, SiteName: booster.SiteName(g, s.LibNames[id]), Exe: g.Exe, Name: g.Name, From: g.From, Path: g.Path, Hidden: hidden[id], Mine: g.From == "mine" && mine[g.Exe], Steam: booster.SteamID(g.Launch) != ""}
 		if p, ok := played[g.Exe]; ok && g.Exe != "" {
 			lg.Total, lg.Last, lg.Sessions, lg.Today = p.Total, p.Last, p.Sessions, p.Today
 		}
@@ -347,7 +349,17 @@ func (a *App) bindLauncher(b func(string, any)) {
 		if !ok {
 			return false
 		}
-		u := booster.SiteFor(g, site)
+		name := booster.SiteName(g, a.store.Get().LibNames[id])
+		u := booster.SiteFor(g, site, name)
+		if page := booster.CriticsPage(name); site == "metacritic" && page != "" {
+			go func() { // its own page; the search only when the site says there is none
+				if !booster.PageMissing(&http.Client{Timeout: 4 * time.Second}, page) {
+					u = page
+				}
+				winsys.OpenURL(u)
+			}()
+			return true
+		}
 		if u == "" {
 			return false
 		}
@@ -365,6 +377,27 @@ func (a *App) bindLauncher(b func(string, any)) {
 			return
 		}
 		a.store.Update(func(s *config.Settings) { s.PageUse = use })
+	})
+	// the game's right name, for looking it up on other sites ("" = as its store has it)
+	b("gbLibName", func(id, name string) []libGame {
+		if _, ok := a.libFind(id); !ok {
+			return nil
+		}
+		name = strings.Join(strings.Fields(name), " ")
+		if r := []rune(name); len(r) > 120 {
+			name = string(r[:120])
+		}
+		a.store.Update(func(s *config.Settings) {
+			m := map[string]string{}
+			for k, v := range s.LibNames {
+				m[k] = v
+			}
+			if delete(m, id); name != "" {
+				m[id] = name
+			}
+			s.LibNames = m
+		})
+		return a.libList()
 	})
 	// the hours of a game whose store keeps no count here, as the user knows them
 	b("gbLibHours", func(id string, hours float64) []libGame {

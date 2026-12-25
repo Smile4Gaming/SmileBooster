@@ -81,6 +81,10 @@
    {
     "ar": "انصلح: النص أو الملصق اللي يظهر بالتدريج كان ما يطلع بالفيديو المحفوظ.",
     "en": "Fixed: a text or sticker that fades in was missing from the saved video."
+   },
+   {
+    "ar": "زر تقييم النقاد يفتح صفحة اللعبة نفسها بدل قائمة البحث، وتقدر تصحح اسم أي لعبة إذا فتحت غلط.",
+    "en": "The critics' button opens the game's own page instead of a search list, and you can correct a game's name if the wrong one opens."
    }
   ]
  },

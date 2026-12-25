@@ -148,8 +148,9 @@ type Settings struct {
 	GamesSeen    []string `json:"games_seen"`
 
 	// the game library: games hidden from it, and games added by hand (exe paths)
-	LibHidden []string `json:"lib_hidden"`
-	LibExtra  []string `json:"lib_extra"`
+	LibHidden []string          `json:"lib_hidden"`
+	LibNames  map[string]string `json:"lib_names"` // the name to look a game up by on other sites, by its id in the library
+	LibExtra  []string          `json:"lib_extra"`
 	// GameFolders are folders the user keeps games in: each folder inside is a game
 	GameFolders []string `json:"game_folders"`
 	// StudioLang is the studio's own language: "ar" | "en" ("" = the program's)
@@ -587,6 +588,7 @@ func (st *Store) Get() Settings {
 	c.SuspendList = append([]string(nil), st.s.SuspendList...)
 	c.Games = append([]string(nil), st.s.Games...)
 	c.GamesSeen = append([]string(nil), st.s.GamesSeen...)
+	c.LibNames = maps.Clone(st.s.LibNames)
 	c.LibHidden = append([]string(nil), st.s.LibHidden...)
 	c.LibExtra = append([]string(nil), st.s.LibExtra...)
 	c.GameFolders = append([]string(nil), st.s.GameFolders...)

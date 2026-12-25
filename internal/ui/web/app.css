@@ -1050,3 +1050,4 @@ html[dir=ltr] .cl-ver[open] summary::before { transform: rotate(90deg); }
 .new-proj { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .lch-hours { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .lch-hours input { width: 120px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface2); color: var(--text); font: inherit; }
+.lch-hours input.wide { width: 100%; }

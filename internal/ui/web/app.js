@@ -3312,6 +3312,14 @@ function lchPlayed(g) {
   const day = g.today >= 60 ? T(`اليوم: ${timeWords(g.today)}`, `Today: ${timeWords(g.today)}`) : g.last ? T(`آخر مرة: ${lchAgo(g.last)}`, `Last played: ${lchAgo(g.last)}`) : '';
   return [day, all].filter(Boolean).join(' · ');
 }
+async function lchName(id) {
+  const g = (S.lch.list || []).find((x) => x.id === id); if (!g) return;
+  const ok = await modal(T('اسم اللعبة بمواقع التقييم', 'The game’s name on rating sites'), `<p>${T('إذا فتح لك الموقع لعبة ثانية، اكتب الاسم الصحيح بالإنجليزي مثل ما هو بالموقع. خلّه فاضي عشان يرجع للاسم الأصلي.', 'If a site opens another game, type the right name as the site has it. Leave it empty to go back to the original name.')}</p>
+    <label class="lch-hours"><input type="text" id="lchNameIn" class="wide" maxlength="120" dir="ltr" value="${esc(g.site_name || g.name)}" aria-label="${T('اسم اللعبة', 'The game’s name')}"></label>`, T('احفظ', 'Save'));
+  const v = $('lchNameIn') ? $('lchNameIn').value.trim() : null;
+  if (!ok || v == null) return;
+  call('gbLibName', id, v).then((l) => { if (Array.isArray(l)) { S.lch.list = l; renderLauncher(); toast(T('انحفظ الاسم.', 'The name was saved.'), 'ok'); } }).catch(() => {});
+}
 async function lchHours(id) {
   const g = (S.lch.list || []).find((x) => x.id === id); if (!g) return;
   const ok = await modal(T('ساعات اللعبة', 'The game’s hours'), `<p>${T(`كم ساعة لعبت «${esc(g.name)}» لين الحين؟ البرنامج يكمل عليها بروحه.`, `How many hours have you played “${esc(g.name)}” so far? The program goes on counting from there.`)}</p>
@@ -3342,7 +3350,7 @@ function loadLauncher() {
 function lchSites(g) {
   return [
     g.steam ? ['steam', 'Steam', T('تقييم اللاعبين', 'Players’ rating'), T('يفتح صفحة اللعبة بستيم: كم واحد مدحها وكم واحد ذمها', 'Opens the game on Steam: how many liked it and how many didn’t')] : null,
-    ['metacritic', 'Metacritic', T('تقييم النقاد', 'Critics’ rating'), T('يدوّر عليها بموقع يجمع تقييم المواقع والمجلات من 100', 'Looks it up on a site that gathers reviewers’ scores out of 100')],
+    ['metacritic', 'Metacritic', T('تقييم النقاد', 'Critics’ rating'), T('يفتح صفحتها بموقع يجمع تقييم المواقع والمجلات من 100', 'Opens its page on a site that gathers reviewers’ scores out of 100')],
     ['hltb', 'HowLongToBeat', T('كم تاخذ لين تختمها', 'How long to finish'), T('يدوّر عليها بموقع يقول كم ساعة القصة، وكم ساعة مع المهام الجانبية', 'Looks it up on a site that says how many hours the story takes, and with the side quests')],
   ].filter(Boolean);
 }
@@ -3395,6 +3403,7 @@ function renderLauncher() {
       ${lchSites(g).map(([k, n, d, t]) => `<button role="menuitem" class="site" data-site="${k}" data-gid="${esc(g.id)}" title="${esc(t)}"><b translate="no">${n}</b><small>${esc(d)}</small></button>`).join('')}<hr>
       <button role="menuitem" data-folder="${esc(g.id)}">${T('افتح مكان اللعبة', 'Show the game’s folder')}</button>
       <button role="menuitem" data-hide="${esc(g.id)}" data-on="${g.hidden ? 0 : 1}">${g.hidden ? T('رجّعها للمكتبة', 'Show it again') : T('اخفها من المكتبة', 'Hide it from the library')}</button>
+      <button role="menuitem" data-name="${esc(g.id)}">${T('صحّح اسم اللعبة', 'Correct the game’s name')}</button>
       ${g.time_by || !g.exe ? '' : `<button role="menuitem" data-hours="${esc(g.id)}">${T('عدّل الساعات', 'Set the hours')}</button>`}
       ${g.mine ? `<button role="menuitem" data-remove="${esc(g.id)}">${T('شيلها من المكتبة', 'Remove it from the library')}</button>` : ''}
     </div>` : ''}
@@ -3448,6 +3457,7 @@ function launcherInit() {
     if ((b = e.target.closest('[data-more]'))) { S.lch.menu = S.lch.menu === b.dataset.more ? '' : b.dataset.more; renderLauncher(); const m = page.querySelector('.lch-menu button'); if (m) m.focus(); return; }
     const done = (l) => { S.lch.menu = ''; if (Array.isArray(l)) S.lch.list = l; renderLauncher(); };
     if ((b = e.target.closest('[data-folder]'))) { call('gbLibFolder', b.dataset.folder).catch(() => {}); done(); return; }
+    if ((b = e.target.closest('[data-name]'))) { const id = b.dataset.name; done(); lchName(id); return; }
     if ((b = e.target.closest('[data-hours]'))) { const id = b.dataset.hours; done(); lchHours(id); return; }
     if ((b = e.target.closest('[data-hide]'))) { call('gbLibHide', b.dataset.hide, b.dataset.on === '1').then(done).catch(() => {}); return; }
     if ((b = e.target.closest('[data-remove]'))) { call('gbLibRemove', b.dataset.remove).then(done).catch(() => {}); return; }
