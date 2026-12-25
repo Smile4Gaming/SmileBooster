@@ -70,8 +70,9 @@ jobs:
           if (-not $r.id) { throw 'a review could not be saved' }
           icacls C:\S4G-APP\reviews
           icacls C:\S4G-APP\tools
-          powershell -NoProfile -ExecutionPolicy Bypass -File server/check.ps1 | Select-Object -First 60
+          powershell -NoProfile -ExecutionPolicy Bypass -File server/check.ps1 | Out-Null
           if (-not (Test-Path server/Server-Report.txt)) { throw 'no report' }
+          Get-Content server/Server-Report.txt -Tail 45
 
       # Windows Defender looks at everything that is shipped
       - name: Virus scan (Windows Defender)
