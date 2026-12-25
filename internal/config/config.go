@@ -15,7 +15,7 @@ import (
 
 const AppName = "SmileBooster"
 const AppTitle = "Smile Booster"
-const Version = "3.0.1"
+const Version = "3.1.0"
 
 // LegacyAppName is the old name (Game Booster 2.0); its settings are moved over once.
 const LegacyAppName = "GameBooster"
@@ -175,6 +175,8 @@ type StudioPanels struct {
 	Insp   int  `json:"insp"`
 	Locked bool `json:"locked"`
 	Slim   bool `json:"slim"` // the tools list shows only its icons
+	// View is the preview's quality: "" (automatic) | "full" | "half" | "quarter"
+	View string `json:"view"`
 }
 
 // ColorAdjust is one screen colour setting. Per channel (red, green, blue):

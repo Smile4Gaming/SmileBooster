@@ -1038,7 +1038,18 @@ func TrackKinds(plan Plan, tracks []config.RecTrack) []string {
 // report). It returns what the engine printed on standard error (the end of
 // it when it is long), which analysis filters write their findings to.
 func RunFFmpeg(ctx context.Context, args []string, onLine func(string)) (string, error) {
+	return runFFmpeg(ctx, hiddenCmd(FFmpegPath(), args...), onLine)
+}
+
+// RunFFmpegLow is RunFFmpeg for work that can wait: everything else on the PC
+// gets the processor first.
+func RunFFmpegLow(ctx context.Context, args []string, onLine func(string)) (string, error) {
 	c := hiddenCmd(FFmpegPath(), args...)
+	c.SysProcAttr.CreationFlags |= windows.BELOW_NORMAL_PRIORITY_CLASS
+	return runFFmpeg(ctx, c, onLine)
+}
+
+func runFFmpeg(ctx context.Context, c *exec.Cmd, onLine func(string)) (string, error) {
 	var errBuf capBuf
 	c.Stderr = &errBuf
 	out, err := c.StdoutPipe()

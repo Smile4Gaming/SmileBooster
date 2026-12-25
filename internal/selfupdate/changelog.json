@@ -1,5 +1,22 @@
 [
  {
+  "version": "3.1.0",
+  "items": [
+   {
+    "ar": "المعاينة بالأستديو أسرع بوايد: تسحب المؤشر والصورة تلحقك، بدون ما تتجمد. المقاطع الثقيلة ياخذ لها البرنامج نسخة خفيفة بروحه، والحفظ دايماً من المقطع الأصلي.",
+    "en": "A much faster studio preview: drag the playhead and the picture follows without freezing. Heavy clips get a light copy by themselves, and saving always uses the original."
+   },
+   {
+    "ar": "زر جديد لجودة المعاينة: تلقائي، كاملة، نص، أو ربع.",
+    "en": "A new button for the preview's quality: automatic, full, half or quarter."
+   },
+   {
+    "ar": "المشاريع الكبيرة صارت أخف: التعديل والتكبير بالخط الزمني أسرع، وموجات الصوت ما تختفي بالمقاطع الطويلة.",
+    "en": "Big projects are lighter: editing and zooming the timeline are faster, and sound waves no longer disappear on long clips."
+   }
+  ]
+ },
+ {
   "version": "3.0.1",
   "items": [
    {

@@ -363,45 +363,108 @@ function makeVideo(src) {
   v.muted = true; v.preload = 'auto'; v.playsInline = true; v.crossOrigin = 'anonymous';
   v.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0';
   v.src = src; v.dataset.url = src;
-  v.addEventListener('seeked', () => requestDraw());
-  v.addEventListener('error', () => { const f = v.dataset.file; if (f) askMediaProxy(f); });
-  v.addEventListener('loadeddata', () => requestDraw());
+  // a new place that came while it was still on its way to the last one: show
+  // this picture first, then go to the newest place (the ones between are skipped)
+  const landed = () => {
+    const w = v._want; v._want = null;
+    if (S.playing) { requestDraw(); return; }
+    if (S.P) draw();
+    if (w != null && Math.abs(v.currentTime - w) > 0.02) { v._at = performance.now(); v.currentTime = w; }
+  };
+  v.addEventListener('seeked', landed);
+  v.addEventListener('error', () => { v._want = null; const f = v.dataset.file; if (f) askMediaProxy(f, true); else if (S.clip && v.dataset.url === S.clip.src) onVideoError(); });
+  v.addEventListener('loadeddata', () => { if (!v.seeking) landed(); });
   document.body.appendChild(v);
   return v;
+}
+// send a player to a moment of its file. While it is still on its way
+// somewhere, only the newest wish is kept: starting over on every movement of
+// the mouse would never show a picture.
+function goTo(v, t, tol) {
+  if (v.seeking && performance.now() - (v._at || 0) < 4000) { v._want = t; return; }
+  v._want = null;
+  if (Math.abs(v.currentTime - t) > tol) { v._at = performance.now(); v.currentTime = t; }
 }
 function setVideoSource(src) {
   V.vids.forEach((v) => v.remove());
   V.mainSrc = src;
   V.vids = [makeVideo(src), makeVideo(src)];
-  V.vids[0].addEventListener('error', onVideoError, { once: true });
 }
 function onVideoError() {
-  if (S.proxyAsked) return;
-  S.proxyAsked = true;
+  if (S.mustLight) return;
+  S.mustLight = true;
+  if (V.light) { lightApply(); return; }
   stageMsg(T('نجهّز نسخة معاينة خفيفة على كرت الشاشة...', 'Making a light preview copy on the graphics card...'));
-  call('stProxy').catch(() => {});
+  lightAsk();
+}
+/* the preview's quality. Heavy clips play a light copy (made once, in the
+   background), saving always uses the original file:
+   '' automatic: the light copy when there is one, drawn at full size
+   full: the original file; half, quarter: the light copy, drawn smaller */
+const VIEWS = () => [['', T('تلقائي', 'Automatic')], ['full', T('كاملة', 'Full')], ['half', T('نص', 'Half')], ['quarter', T('ربع', 'Quarter')]];
+const viewQ = () => panels().view || '';
+const isHeavy = (w, h, fps, codec) => w * h * (fps || 60) > 1920 * 1080 * 40 || (!!codec && codec !== 'h264');
+function lightAsk() { if (S.lightAsked) return; S.lightAsked = true; S.lightPct = 0; viewBtn(); call('stProxy').catch(() => {}); }
+function lightWanted() { // ask for the copies the project still needs
+  if (S.trim || viewQ() === 'full') return;
+  const c = S.clip; if (isHeavy(c.w, c.h, c.fps, c.codec)) lightAsk();
+  for (const s of [...S.P.segments, ...S.P.overlays]) if (s.src && s.kind !== 'image') lightFor(s.src);
+}
+function lightFor(file) { // another video, once it is used in the project
+  if (S.trim || viewQ() === 'full' || S.urls['vp:' + file] || (S.mproxy || {})[file]) return;
+  const m = mediaOf(file); if (m && isHeavy(m.w, m.h, m.fps, m.codec)) askMediaProxy(file, false);
+}
+function lightApply() {
+  const url = V.light && (S.mustLight || viewQ() !== 'full') ? V.light : S.clip.src;
+  if (V.mainSrc !== url) V.mainSrc = url; // the players change over by themselves (playerFor)
+  if (S.P.segments.length) { syncMedia(S.playing); requestDraw(); }
+}
+function setView(q) {
+  panels().view = q; savePanels(); viewBtn();
+  lightWanted(); lightApply(); layoutStage(); renderOverlaysAt(S.t, true);
+}
+function viewBtn() {
+  const b = $('viewQ'); if (!b) return;
+  const n = (VIEWS().find((x) => x[0] === viewQ()) || VIEWS()[0])[1], p = S.lightPct;
+  b.querySelector('span').textContent = T('المعاينة: ', 'Preview: ') + n;
+  b.querySelector('i').textContent = p == null ? '' : Math.round(p * 100) + '%';
+  b.title = p == null ? T('جودة المعاينة وأنت تمنتج. الفيديو اللي تحفظه يطلع بالجودة الكاملة دايماً.', 'The preview’s quality while editing. The video you save always has full quality.')
+    : T('نجهّز نسخة خفيفة عشان المعاينة تصير أسرع. كمّل شغلك، بتتبدل بروحها.', 'Making a light copy so the preview gets faster. Keep working, it switches by itself.');
+}
+function viewMenu(btn) {
+  const r = btn.getBoundingClientRect(), acts = {}, items = VIEWS().map(([q, n]) => {
+    acts['v' + q] = () => setView(q);
+    const why = { '': T('الأفضل لأغلب الناس', 'best for most people'), full: T('المقطع الأصلي', 'the original clip'), half: T('أخف', 'lighter'), quarter: T('للمشاريع الثقيلة وايد', 'for very heavy projects') }[q];
+    return mi('v' + q, `${n} (${why})`, '', '', { on: () => viewQ() === q });
+  });
+  popMenu(items, EN ? r.left : r.right, r.top - 190, 'view', acts);
 }
 function stageMsg(t) { const m = $('stageMsg'); m.hidden = !t; m.textContent = t || ''; }
 /* other videos from the project's files: which file a piece plays, and a light
    preview copy when the window can't play its format */
 const mediaOf = (file) => (S.P.media || []).find((m) => m.kind === 'video' && file && m.file.toLowerCase() === String(file).toLowerCase());
-const mediaURL = (file) => S.urls['vp:' + file] || S.urls[file] || '';
+const mediaURL = (file) => (viewQ() !== 'full' || (S.mustM || {})[file] || !S.urls[file] ? S.urls['vp:' + file] : '') || S.urls[file] || '';
+const soundURL = (file) => ((S.mustM || {})[file] ? S.urls['vp:' + file] : '') || S.urls[file] || '';
 function pieceURL(s) { return s && s.src ? mediaURL(s.src) : V.mainSrc; }
 // the player plays the file of piece s (switching files only when it has to)
 function playerFor(v, s) {
+  if (s && s.src) lightFor(s.src);
   const url = pieceURL(s); if (!url || v.dataset.url === url) return;
-  v.src = url; v.dataset.url = url; v.dataset.file = s && s.src ? s.src : '';
+  v._want = null; v.src = url; v.dataset.url = url; v.dataset.file = s && s.src ? s.src : '';
 }
-function askMediaProxy(file) {
-  S.mproxy = S.mproxy || {};
-  if (S.mproxy[file] || S.urls['vp:' + file]) return;
+// must: the window can't play the file itself, so there is no picture until the copy is ready
+function askMediaProxy(file, must) {
+  S.mproxy = S.mproxy || {}; S.mustM = S.mustM || {};
+  if (must) S.mustM[file] = true;
+  if (S.urls['vp:' + file]) { if (must) requestDraw(); return; }
+  if (must) stageMsg(T('نجهّز نسخة معاينة خفيفة للفيديو...', 'Making a light preview copy of the video...'));
+  if (S.mproxy[file]) return;
   S.mproxy[file] = true;
-  stageMsg(T('نجهّز نسخة معاينة خفيفة للفيديو...', 'Making a light preview copy of the video...'));
   call('stMediaProxy', file).catch(() => {});
 }
 // the sound of another video in the preview (its first sound track)
 function mediaAudio(file) {
-  const url = mediaURL(file); if (!url) return null;
+  const url = soundURL(file); if (!url) return null;
   V.mvids = V.mvids || {};
   let p = V.mvids[file];
   if (p && p.url === url) return p;
@@ -467,7 +530,7 @@ function layoutStage() {
   const sc = Math.min((r.width - pad) / fs.w, (r.height - pad) / fs.h);
   const w = Math.max(40, Math.floor(fs.w * sc)), h = Math.max(40, Math.floor(fs.h * sc));
   const cv = $('view');
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = (window.devicePixelRatio || 1) * (S.trim ? 1 : { half: 0.5, quarter: 0.25 }[viewQ()] || 1);
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
   if (cv.parentElement !== stage) stage.prepend(cv);
@@ -574,13 +637,17 @@ function draw() {
   const veil = $('fadeVeil'); if (veil) veil.style.opacity = S.trim ? 0 : 1 - edgeK(S.t, 'picture');
   const cv = $('view'), ctx = cv.getContext('2d');
   const cw = cv.width, ch = cv.height;
-  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
-  const segs = S.P.segments; if (!segs.length) return;
+  const black = () => { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch); };
+  const segs = S.P.segments; if (!segs.length) { black(); return; }
   const st = starts(), t = S.t;
   const L = locate(t), i = L.i;
-  if (L.gap) { renderOverlaysAt(t); renderCaptionAt(t); return; } // empty time: black
+  if (L.gap) { black(); renderOverlaysAt(t); renderCaptionAt(t); return; } // empty time: black
   // a transition into the next piece?
   const nx = i + 1 < segs.length && segs[i + 1].trans && t >= st[i + 1] ? i + 1 : -1;
+  // a player that is still on its way has no picture yet: keep the last one instead of going black
+  const wait = (j) => { const v = V.vids[j % 2]; return !v || v.seeking || v.readyState < 2 || v.dataset.url !== pieceURL(segs[j]); };
+  if (wait(i) || (nx >= 0 && wait(nx))) { renderOverlaysAt(t); renderCaptionAt(t); return; }
+  black();
   const cur = nx >= 0 ? i : (i > 0 && segs[i].trans && t < st[i] + segs[i].trans.dur ? i : i);
   const A = V.vids[i % 2];
   if (nx < 0) {
@@ -742,7 +809,7 @@ function syncMedia(playing) {
     const nx = st[L.i] > t ? L.i : L.i + 1;
     V.vids.forEach((v, slot) => {
       if (!v.paused) v.pause();
-      if (nx < segs.length && nx % 2 === slot) { playerFor(v, segs[nx]); if (!v.seeking && Math.abs(v.currentTime - segs[nx].in) > 0.05) v.currentTime = segs[nx].in; }
+      if (nx < segs.length && nx % 2 === slot) { playerFor(v, segs[nx]); goTo(v, segs[nx].in, 0.05); }
     });
     for (const f in V.mvids || {}) { const p = V.mvids[f]; if (!p.el.paused) p.el.pause(); }
     S.P.tracks.forEach((tr, k) => { const p = trackPlayer(k); if (p && !p.el.paused) p.el.pause(); });
@@ -754,7 +821,7 @@ function syncMedia(playing) {
   if (!L.gap) V.vids.forEach((v, slot) => {
     let j = [...active].find((x) => x % 2 === slot);
     if (j === undefined) {
-      if (next < segs.length && next % 2 === slot) { playerFor(v, segs[next]); if (!v.seeking && Math.abs(v.currentTime - segs[next].in) > 0.05) { v.pause(); v.currentTime = segs[next].in; } }
+      if (next < segs.length && next % 2 === slot) { playerFor(v, segs[next]); if (!v.paused) v.pause(); goTo(v, segs[next].in, 0.05); }
       else if (!v.paused) v.pause();
       return;
     }
@@ -762,11 +829,11 @@ function syncMedia(playing) {
     playerFor(v, s);
     v.playbackRate = s.speed;
     if (playing) {
-      if (Math.abs(v.currentTime - want) > 0.3) v.currentTime = want;
+      goTo(v, want, 0.3);
       if (v.paused) v.play().catch(() => {});
     } else {
       if (!v.paused) v.pause();
-      if (Math.abs(v.currentTime - want) > 0.02) v.currentTime = want;
+      goTo(v, want, 0.02);
     }
   });
   // sound: each recorded source follows the main piece (the newer one after half a transition)
@@ -1367,6 +1434,7 @@ function renderTimeline() {
   }
   $('tlHeads').innerHTML = heads.join('');
   $('tlRows').innerHTML = rows.join('');
+  tlWindow();
   drawRuler(W);
   drawWaves();
   updateTime();
@@ -1416,14 +1484,14 @@ function srcRangeToOut(a, b) {
   return out;
 }
 function drawRuler(W) {
-  const cv = $('tlRuler'), dpr = window.devicePixelRatio || 1;
-  cv.width = Math.round(W * dpr); cv.style.width = W + 'px'; cv.height = 26 * dpr;
-  const c = cv.getContext('2d'); c.scale(dpr, dpr);
-  c.fillStyle = '#030001'; c.fillRect(0, 0, W, 26);
+  const cv = $('tlRuler'), dpr = window.devicePixelRatio || 1, [v0, v1] = S.tlWin, n = Math.max(1, Math.min(W, v1) - v0);
+  cv.width = Math.round(n * dpr); cv.style.width = n + 'px'; cv.style.marginLeft = v0 + 'px'; cv.height = 26 * dpr;
+  const c = cv.getContext('2d'); c.scale(dpr, dpr); c.translate(-v0, 0);
+  c.fillStyle = '#030001'; c.fillRect(v0, 0, n, 26);
   const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
   const step = steps.find((s) => s * S.px >= 70) || 600;
   c.fillStyle = '#85707a'; c.strokeStyle = ThemeKit.color('#3a141b'); c.font = '11px Tektur, sans-serif'; c.textBaseline = 'top';
-  for (let j = 0; (j * step / 5) * S.px < W; j++) {
+  for (let j = Math.max(0, Math.floor((v0 - 60) / S.px / (step / 5))); (j * step / 5) * S.px < v0 + n; j++) {
     const t = Math.round(j * step / 5 * 1000) / 1000, x = Math.round(t * S.px) + 0.5, major = j % 5 === 0;
     c.beginPath(); c.moveTo(x, major ? 12 : 19); c.lineTo(x, 26); c.stroke();
     if (major) c.fillText(fmt(t, step < 1), x + 3, 2);
@@ -1442,23 +1510,49 @@ function drawRuler(W) {
     c.fillRect(x, 0, 1, 26);
   }
 }
+/* the ruler and the waves are drawn only around the part on screen (a long
+   clip zoomed in is wider than any canvas can be), and again after scrolling */
+function tlWindow() {
+  const sc = $('tlScroll'), x = sc.scrollLeft, w = sc.clientWidth;
+  S.tlW = $('tlInner').offsetWidth;
+  S.tlWin = [Math.max(0, Math.floor(x - w * 0.75)), Math.ceil(x + w * 1.75)];
+}
+function tlScrolled() {
+  if (S.trim || !S.tlWin || S.tlReq) return;
+  S.tlReq = requestAnimationFrame(() => {
+    S.tlReq = 0;
+    const sc = $('tlScroll'), x = sc.scrollLeft, [v0, v1] = S.tlWin;
+    if ((x < v0 + 40 && v0 > 0) || x + sc.clientWidth > v1 - 40) { tlWindow(); drawRuler(S.tlW); drawWaves(); }
+  });
+}
 function drawWaves() {
+  if (!S.tlWin) tlWindow();
+  const [v0, v1] = S.tlWin, dpr = window.devicePixelRatio || 1, todo = [];
+  // measure everything first, draw after: mixing the two makes the page lay itself out for every piece
   document.querySelectorAll('canvas[data-wave], canvas[data-mwave]').forEach((cv) => {
-    const mw = cv.dataset.mwave != null, k = mw ? +cv.dataset.k : +cv.dataset.wave, box = cv.parentElement.getBoundingClientRect();
+    const blk = cv.closest('.blk'), left = parseFloat(blk.style.left) || 0, W = parseFloat(blk.style.width) || 0;
+    const a = Math.max(0, v0 - left), b = Math.min(W, v1 - left);
+    if (b <= a) { if (cv.width > 1) cv.width = 1; return; }
+    todo.push([cv, W, a, b, cv.parentElement.clientHeight]);
+  });
+  for (const [cv, W, x0, x1, H0] of todo) {
+    const mw = cv.dataset.mwave != null, k = mw ? +cv.dataset.k : +cv.dataset.wave;
     const w = mw ? ((S.mlook || {})[cv.dataset.mwave] || { waves: {} }).waves[+cv.dataset.stream] : S.waves[k];
-    const dpr = window.devicePixelRatio || 1;
-    cv.width = Math.max(1, Math.round(box.width * dpr)); cv.height = Math.max(1, Math.round(box.height * dpr));
-    if (!w) return;
-    const c = cv.getContext('2d'), a = +cv.dataset.in, b = +cv.dataset.out;
+    cv.style.left = x0 + 'px'; cv.style.right = 'auto'; cv.style.width = (x1 - x0) + 'px';
+    cv.width = Math.max(1, Math.round((x1 - x0) * dpr)); cv.height = Math.max(1, Math.round(H0 * dpr));
+    if (!w) continue;
+    const c = cv.getContext('2d'), in0 = +cv.dataset.in, len = +cv.dataset.out - in0, a = in0 + len * x0 / W, b = in0 + len * x1 / W;
     const H = cv.height, mid = H / 2;
     c.fillStyle = ThemeKit.color(S.P.tracks[k].kind === 'mic' ? '#ff6b7a' : '#d8a3ab');
+    c.beginPath();
     for (let x = 0; x < cv.width; x++) {
       const t0 = a + (b - a) * x / cv.width, t1 = a + (b - a) * (x + 1) / cv.width;
       let m = 0; for (let q = Math.floor(t0 * 50); q <= Math.floor(t1 * 50); q++) m = Math.max(m, w[q] || 0);
       const h = Math.max(1, m / 255 * H * 0.9);
-      c.fillRect(x, mid - h / 2, 1, h);
+      c.rect(x, mid - h / 2, 1, h);
     }
-  });
+    c.fill();
+  }
 }
 function tlZoom(d) { const od = outDur(); S.px = clamp(S.px * (d > 0 ? 1.5 : 1 / 1.5), ($('tlScroll').clientWidth - 40) / Math.max(od, 1), 600); renderTimeline(); }
 
@@ -1724,7 +1818,7 @@ function finishDrag(before, changed) {
   if (JSON.stringify(S.P) !== before) { pushUndo(before); saveSoon(); }
   renderAll();
 }
-$('tlScroll').addEventListener('scroll', () => { $('tlHeads').scrollTop = $('tlScroll').scrollTop; });
+$('tlScroll').addEventListener('scroll', () => { $('tlHeads').scrollTop = $('tlScroll').scrollTop; tlScrolled(); });
 $('tlHeads').addEventListener('click', (ev) => {
   const m = ev.target.closest('[data-mute]');
   if (m) { const k = +m.dataset.mute; commit(() => { S.P.tracks[k].mute = !S.P.tracks[k].mute; }); return; }
@@ -3275,15 +3369,19 @@ window.stEvent = (name, d) => {
     case 'st_bumper': onBumper(d); break;
     case 'st_beats': onBeats(d); break;
     case 'st_size': onSizeTest(d); break;
-    case 'st_mproxy':
-      if (d.url) { S.urls['vp:' + d.file] = d.url; stageMsg(''); seek(S.t); }
-      else if (d.error) { stageMsg(''); toast(T('ما قدرنا نجهّز معاينة هالفيديو. الحفظ بيشتغل عادي.', "Couldn't make a preview of this video. Saving still works."), 'err'); }
-      else if (d.pct != null) stageMsg(T('نجهّز نسخة معاينة خفيفة للفيديو... ', 'Making a light preview copy of the video... ') + Math.round(d.pct * 100) + '%');
+    case 'st_mproxy': { // another video's light copy
+      const must = (S.mustM || {})[d.file];
+      if (d.pct != null) { if (must) stageMsg(T('نجهّز نسخة معاينة خفيفة للفيديو... ', 'Making a light preview copy of the video... ') + Math.round(d.pct * 100) + '%'); S.lightPct = d.pct; viewBtn(); break; }
+      S.lightPct = null; viewBtn();
+      if (d.url) { S.urls['vp:' + d.file] = d.url; if (must) stageMsg(''); syncMedia(S.playing); requestDraw(); }
+      else if (d.error && must) { stageMsg(''); toast(T('ما قدرنا نجهّز معاينة هالفيديو. الحفظ بيشتغل عادي.', "Couldn't make a preview of this video. Saving still works."), 'err'); }
       break;
-    case 'st_proxy':
-      if (d.url) { setVideoSource(d.url); stageMsg(''); seek(S.t); }
-      else if (d.error) stageMsg(T('ما قدرنا نجهّز المعاينة. الحفظ بيشتغل عادي.', "Couldn't make the preview. Saving still works."));
-      else if (d.pct != null) stageMsg(T('نجهّز نسخة معاينة خفيفة على كرت الشاشة... ', 'Making a light preview copy on the graphics card... ') + Math.round(d.pct * 100) + '%');
+    }
+    case 'st_proxy': // the opened clip's light copy
+      if (d.pct != null) { if (S.mustLight) stageMsg(T('نجهّز نسخة معاينة خفيفة على كرت الشاشة... ', 'Making a light preview copy on the graphics card... ') + Math.round(d.pct * 100) + '%'); S.lightPct = d.pct; viewBtn(); break; }
+      S.lightPct = null; viewBtn();
+      if (d.url) { V.light = d.url; if (S.mustLight) stageMsg(''); if (!V.vids.length) setVideoSource(d.url); lightApply(); }
+      else if (d.error && S.mustLight) stageMsg(d.error === 'room' ? T('ما في مساحة كافية بالهارد لنسخة المعاينة. الحفظ بيشتغل عادي.', 'Not enough disk space for the preview copy. Saving still works.') : T('ما قدرنا نجهّز المعاينة. الحفظ بيشتغل عادي.', "Couldn't make the preview. Saving still works."));
       break;
     case 'st_silence':
       if (d.done) {
@@ -4136,6 +4234,7 @@ function pipBorder(x, w, h, st) {
   pipPath(x, w, h, st.shape); x.lineWidth = st.bw * w * 2; x.strokeStyle = st.bc || '#ffffff'; x.stroke(); x.restore();
 }
 function pipPlayer(o) {
+  lightFor(o.src);
   const url = mediaURL(o.src); if (!url) return null;
   V.pips = V.pips || {};
   let p = V.pips[o.id];
@@ -4158,13 +4257,15 @@ function syncPips(playing) {
     const sp = o.speed || 1, v = p.el, want = (o.from || 0) + clamp(t - o.start, 0, Math.max(0, o.end - o.start - 0.02)) * sp;
     setGain(p, S.solo.size || (o.vt && (S.P.vtracks[o.vt - 1] || {}).mute) || vtOff(o) ? 0 : (o.vol || 0) / 100 * edgeK(t, 'sound') * ovFadeK(o, t));
     v.playbackRate = sp;
-    if (playing && on) { if (Math.abs(v.currentTime - want) > 0.3) v.currentTime = want; if (v.paused) v.play().catch(() => {}); }
-    else { if (!v.paused) v.pause(); if (!v.seeking && Math.abs(v.currentTime - want) > 0.02) v.currentTime = want; }
+    if (playing && on) { goTo(v, want, 0.3); if (v.paused) v.play().catch(() => {}); }
+    else { if (!v.paused) v.pause(); goTo(v, want, 0.02); }
   }
   for (const id in V.pips || {}) if (!live.has(id)) { V.pips[id].el.pause(); V.pips[id].el.remove(); delete V.pips[id]; }
 }
 function pipPaint(o, cv) {
   const z = pipSize(o, S.view.w * (S.view.dpr || 1)), x = trFit(cv, z.w, z.h), st = o.style || {}, p = pipPlayer(o), v = p && p.el;
+  if (v && v.readyState < 2 && cv._ok === z.w + 'x' + z.h) return; // still on its way: keep the last picture
+  cv._ok = v && v.readyState >= 2 ? z.w + 'x' + z.h : '';
   x.clearRect(0, 0, z.w, z.h);
   x.save(); pipPath(x, z.w, z.h, st.shape); x.clip();
   if (v && v.readyState >= 2 && v.videoWidth) {
@@ -4950,7 +5051,7 @@ function applyPanels() {
   document.querySelector('.app').classList.toggle('locked', !!p.locked);
   document.querySelectorAll('.split').forEach((s) => { s.title = p.locked ? T('عرض اللوحات مثبّت. تفكه من قائمة «عرض».', 'Panel widths are locked. Unlock them from the View menu.') : T('اسحب عشان تغيّر العرض. ضغطتين ترجعه للأصلي.', 'Drag to change the width. Double-click to reset it.'); });
 }
-function savePanels() { const p = panels(); call('stPanels', { rail: Math.round(p.rail || 0), insp: Math.round(p.insp || 0), locked: !!p.locked, slim: !!p.slim }).catch(() => {}); }
+function savePanels() { const p = panels(); call('stPanels', { rail: Math.round(p.rail || 0), insp: Math.round(p.insp || 0), locked: !!p.locked, slim: !!p.slim, view: p.view || '' }).catch(() => {}); }
 function lockPanels() {
   const p = panels();
   p.locked = !p.locked;
@@ -5012,7 +5113,7 @@ function popMenu(items, x, y, owner, acts = {}) {
     if (it === '-') return '<hr>';
     if (it === 'recent') return `<div class="menu-title">${T('المشاريع الأخيرة', 'Recent projects')}</div><div id="recentList"></div>`;
     const ic = it.on ? (it.on() ? '<svg class="tick"><use href="#i-check"/></svg>' : '<svg aria-hidden="true"></svg>') : it.icon ? `<svg><use href="#i-${it.icon}"/></svg>` : '<svg aria-hidden="true"></svg>';
-    if (it.on) { const on = !!it.on(); return `<button role="menuitemcheckbox" aria-checked="${on}" data-act="${it.id}">${ic}<span>${esc(it.label)}</span>${on ? '<b class="mi-check" aria-hidden="true">✓</b>' : ''}${it.key ? `<kbd translate="no">${esc(it.key)}</kbd>` : ''}</button>`; }
+    if (it.on) { const on = !!it.on(); return `<button role="menuitemcheckbox" aria-checked="${on}" data-act="${it.id}">${ic}<span>${esc(it.label)}</span>${it.key ? `<kbd translate="no">${esc(it.key)}</kbd>` : ''}</button>`; }
     return `<button role="menuitem" data-act="${it.id}"${it.off && it.off() ? ' disabled' : ''}>${ic}<span>${esc(it.label)}</span>${it.soon ? `<em class="soon">${T('بتحديث', 'in update')} <span translate="no">${it.soon}</span></em>` : ''}${it.key ? `<kbd translate="no">${esc(it.key)}</kbd>` : ''}</button>`;
   }).join('');
   m.hidden = false; m.style.left = '0px'; m.style.top = '0px';
@@ -5238,7 +5339,9 @@ async function init() {
   S.projPath = d.projectPath || '';
   $('clipName').textContent = S.clip.title;
   if (canPlay(S.clip.codec)) setVideoSource(S.clip.src);
-  else { S.proxyAsked = true; stageMsg(T('نجهّز نسخة معاينة خفيفة على كرت الشاشة...', 'Making a light preview copy on the graphics card...')); call('stProxy').catch(() => {}); }
+  else { S.mustLight = true; stageMsg(T('نجهّز نسخة معاينة خفيفة على كرت الشاشة...', 'Making a light preview copy on the graphics card...')); lightAsk(); }
+  viewBtn();
+  if (!S.trim) setTimeout(lightWanted, 1500); // the window first
   document.querySelectorAll('#aspectSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '9') === !!P.vertical.on));
   if (d.trim) { S.trim = true; setupTrim(); }
   else {

@@ -737,3 +737,8 @@ html[dir=ltr] .app:not(.slim) { --nav-w: 176px; }
 .fq .fld .seg button { flex: 1; }
 
 .fed .fprev { position: sticky; top: 0; z-index: 2; margin: 0 0 12px; background: #150508; }
+
+/* the preview's quality, next to the clock */
+.view-q { direction: inherit; white-space: nowrap; margin-inline-start: 6px; }
+.view-q i { font-style: normal; opacity: .75; font-variant-numeric: tabular-nums; }
+.view-q i:empty { display: none; }

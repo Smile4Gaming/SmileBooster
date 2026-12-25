@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"gamebooster/internal/theme"
+	"golang.org/x/sys/windows"
 	"io"
 	"math"
 	"os"
@@ -100,6 +101,7 @@ type app struct {
 	voiceMu  sync.Mutex
 	voiceF   *os.File // the voiceover being recorded (pieces from the page)
 	quit     atomic.Bool
+	lightMu  sync.Mutex // one light copy at a time
 }
 
 // Run opens the studio for a clip and returns when its window is closed.
@@ -479,34 +481,74 @@ func (a *app) frame(t float64) (string, error) {
 	return out, err
 }
 
-// proxy makes a light H.264 copy for a smooth preview when the window can't
-// play the clip's own format (HEVC without Windows' codec, for example).
+// proxy makes the opened clip's light copy (see light.go).
 func (a *app) proxy() {
-	out := filepath.Join(a.cache, "proxy.mp4")
-	if fileOK(out) {
-		a.emit("st_proxy", map[string]any{"url": a.srv.Add("proxy", out)})
+	out := filepath.Join(a.cache, "light.mp4")
+	err := a.light(a.info.File, out, a.info.Duration, false, func(p float64) { a.emit("st_proxy", map[string]any{"pct": p}) })
+	if err != nil {
+		a.emit("st_proxy", map[string]any{"error": err.Error()})
 		return
+	}
+	a.emit("st_proxy", map[string]any{"url": a.srv.Add("light", out)})
+}
+
+var errNoRoom = errors.New("room")
+
+// light makes one light copy at a time, at a low priority: a game or a stream
+// that is running comes first.
+func (a *app) light(in, out string, dur float64, sound bool, progress func(float64)) error {
+	a.lightMu.Lock()
+	defer a.lightMu.Unlock()
+	if fileOK(out) {
+		return nil
+	}
+	if a.quit.Load() {
+		return context.Canceled
+	}
+	if p, err := windows.UTF16PtrFromString(a.cache); err == nil {
+		var free, all, allFree uint64
+		if windows.GetDiskFreeSpaceEx(p, &free, &all, &allFree) == nil && !LightRoom(free, dur) {
+			return errNoRoom
+		}
 	}
 	enc, _, err := recorder.PickEncoder("h264")
 	if err != nil {
 		enc = "h264_mf"
 	}
-	tmp := filepath.Join(a.cache, "proxy.part.mp4")
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y", "-hwaccel", "auto", "-i", a.info.File,
-		"-map", "0:v:0", "-an", "-vf", "scale=-2:720", "-c:v", enc}
-	if strings.HasSuffix(enc, "_nvenc") {
-		args = append(args, "-preset", "p1", "-rc", "vbr", "-cq", "30", "-b:v", "0")
+	tmp := strings.TrimSuffix(out, ".mp4") + ".part.mp4"
+	run := func(gpu bool) error {
+		last := time.Time{}
+		_, err := recorder.RunFFmpegLow(context.Background(), LightArgs(in, tmp, enc, sound, gpu), func(line string) {
+			if v, ok := strings.CutPrefix(line, "out_time_us="); ok && dur > 0 && time.Since(last) > 400*time.Millisecond {
+				if us, err := strconv.ParseFloat(v, 64); err == nil {
+					last = time.Now()
+					progress(math.Min(math.Max(us/1e6/dur, 0), 1))
+				}
+			}
+		})
+		if err == nil && !fileOK(tmp) {
+			err = errors.New("empty")
+		}
+		return err
 	}
-	args = append(args, "-g", "15", "-bf", "0", "-movflags", "+faststart", tmp)
-	_, err = a.ffmpeg(context.Background(), args, a.info.Duration, func(p float64) { a.emit("st_proxy", map[string]any{"pct": p}) })
+	began := time.Now()
+	gpu := strings.HasSuffix(enc, "_nvenc")
+	err = run(gpu)
+	if err != nil && gpu {
+		config.Logf("studio: light copy on the card alone: %v", err)
+		gpu = false
+		err = run(false)
+	}
 	if err == nil {
 		err = os.Rename(tmp, out)
 	}
 	if err != nil {
-		a.emit("st_proxy", map[string]any{"error": err.Error()})
-		return
+		_ = os.Remove(tmp)
+		config.Logf("studio: light copy: %v", err)
+		return err
 	}
-	a.emit("st_proxy", map[string]any{"url": a.srv.Add("proxy", out)})
+	config.Logf("studio: light copy of %.0f s made in %.1f s (%s, card only: %v)", dur, time.Since(began).Seconds(), enc, gpu)
+	return nil
 }
 
 // ---------------------------------------------------------------- assets

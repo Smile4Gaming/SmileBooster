@@ -42,43 +42,21 @@ func (a *app) mediaEntry(dst, name string) map[string]any {
 	return e
 }
 
-// mediaProxy makes a light H.264 copy of a project video for the preview when
-// the window can't play its own format (HEVC without Windows' codec).
+// mediaProxy makes a project video's light copy (see light.go), with its first sound.
 func (a *app) mediaProxy(file string) {
-	h := sha1.Sum([]byte(strings.ToLower(file)))
-	out := filepath.Join(a.cache, "vproxy-"+hex.EncodeToString(h[:6])+".mp4")
-	done := func() {
-		a.emit("st_mproxy", map[string]any{"file": file, "url": a.srv.Add("vp-"+hex.EncodeToString(h[:6]), out)})
-	}
-	if fileOK(out) {
-		done()
-		return
-	}
-	enc, _, err := recorder.PickEncoder("h264")
-	if err != nil {
-		enc = "h264_mf"
-	}
-	tmp := strings.TrimSuffix(out, ".mp4") + ".part.mp4"
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y", "-hwaccel", "auto", "-i", file,
-		"-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale=-2:'min(720,ih)'", "-c:v", enc, "-c:a", "aac", "-b:a", "128k"}
-	if strings.HasSuffix(enc, "_nvenc") {
-		args = append(args, "-preset", "p1", "-rc", "vbr", "-cq", "30", "-b:v", "0")
-	}
-	args = append(args, "-g", "15", "-bf", "0", "-movflags", "+faststart", tmp)
-	dur := 0.0
-	if m, ok := a.mediaLen(file); ok {
-		dur = m
-	}
-	_, err = a.ffmpeg(context.Background(), args, dur, func(p float64) { a.emit("st_mproxy", map[string]any{"file": file, "pct": p}) })
-	if err == nil {
-		err = os.Rename(tmp, out)
-	}
+	key := cacheKey(file)
+	out := filepath.Join(a.cache, "vlight-"+key+".mp4")
+	dur, _ := a.mediaLen(file)
+	err := a.light(file, out, dur, true, func(p float64) { a.emit("st_mproxy", map[string]any{"file": file, "pct": p}) })
 	if err != nil {
 		a.emit("st_mproxy", map[string]any{"file": file, "error": err.Error()})
 		return
 	}
-	done()
+	a.emit("st_mproxy", map[string]any{"file": file, "url": a.srv.Add("vl-"+key, out)})
 }
+
+// cacheKey names a file's work files; a changed file gets a new name.
+func cacheKey(file string) string { return filepath.Base(cacheDir("", file)) }
 
 // mediaLook is for another video what prepare is for the opened clip: a
 // picture for the project files, a strip for the timeline and its waves.
