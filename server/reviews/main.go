@@ -313,6 +313,7 @@ func (s *store) adminOK(w http.ResponseWriter, r *http.Request) bool {
 func (s *store) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "ok") })
+	mux.HandleFunc("GET /api/welcome/{file}", serveWelcome)
 	mux.HandleFunc("GET /api/reviews", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.summary())
 	})
