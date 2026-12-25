@@ -18,13 +18,13 @@ import (
 func (a *App) freeHotkeys(failed []int) {
 	combo := func(id int) string {
 		s := a.store.Get()
-		return map[int]string{hkRecord: s.RecHotkey, hkMarker: s.MarkerHotkey, hkReplay: s.Replay.Hotkey}[id]
+		return map[int]string{hkRecord: s.RecHotkey, hkMarker: s.MarkerHotkey, hkReplay: s.Replay.Hotkey, hkShot: s.Clips.ShotHotkey}[id]
 	}
 	try := func(id int, c string) bool {
 		m, vk, ok := hotkey.Parse(c)
 		return ok && a.hotkeys.Rebind(winsys.Hotkey{ID: id, Mods: m, Key: vk})
 	}
-	names := map[int]string{hkRecord: i18n.T("التصوير"), hkMarker: i18n.T("العلامة"), hkReplay: i18n.T("الإعادة الفورية")}
+	names := map[int]string{hkRecord: i18n.T("التصوير"), hkMarker: i18n.T("العلامة"), hkReplay: i18n.T("الإعادة الفورية"), hkShot: i18n.T("صورة الشاشة")}
 	for _, id := range failed {
 		old := combo(id)
 		if old == "" { // the floating window's and game mode's own fixed ones
@@ -45,7 +45,7 @@ func (a *App) freeHotkeys(failed []int) {
 		}
 		s := a.store.Get()
 		got := ""
-		for _, c := range hotkey.Spares(old, s.RecHotkey, s.MarkerHotkey, s.Replay.Hotkey) {
+		for _, c := range hotkey.Spares(old, s.RecHotkey, s.MarkerHotkey, s.Replay.Hotkey, s.Clips.ShotHotkey) {
 			if try(id, c) {
 				got = c
 				break
@@ -63,6 +63,8 @@ func (a *App) freeHotkeys(failed []int) {
 				s.MarkerHotkey = got
 			case hkReplay:
 				s.Replay.Hotkey = got
+			case hkShot:
+				s.Clips.ShotHotkey = got
 			}
 		})
 		msg := fmt.Sprintf(i18n.T("اختصار «%s» %s ماخذه برنامج ثاني، فاخترنا لك %s بداله. تقدر تغيّره من صفحة التصوير."), names[id], old, got)

@@ -130,6 +130,7 @@ type Settings struct {
 	NvPSID      int            `json:"nv_psid,omitempty"`
 	NvPFID      int            `json:"nv_pfid,omitempty"`
 	Maint       MaintSettings  `json:"maint"`
+	Clips       ClipSettings   `json:"clips"`
 	Replay      ReplaySettings `json:"replay"`
 	Notify      bool           `json:"notify"`
 	PawnIOAsked bool           `json:"pawnio_asked"`
@@ -275,6 +276,7 @@ func (t RecTrack) Gain() float32 {
 
 // RecSettings are the recording options.
 type RecSettings struct {
+	ByGame  bool       `json:"by_game"` // a folder for every game inside it
 	Folder  string     `json:"folder"`  // where recordings are saved ("" = ask the user)
 	Monitor string     `json:"monitor"` // display device name, e.g. \\.\DISPLAY1 ("" = main screen)
 	FPS     int        `json:"fps"`
@@ -403,6 +405,7 @@ func Defaults(hasBattery bool) Settings {
 		SensorIntervalSec:       1,
 		Rec:                     DefaultRec(),
 		Maint:                   MaintSettings{Days: []int{5}, Time: "04:00", Tasks: []string{"clean", "guard", "network"}},
+		Clips:                   ClipSettings{Level: 2, Marks: true, ShotKey: true, ShotHotkey: "Ctrl+Alt+P"},
 		Replay:                  ReplaySettings{Seconds: 60, UseHotkey: true, Hotkey: "Ctrl+Alt+S", Sensitivity: 2},
 		HotkeysEnabled:          true,
 		MinimizeToTray:          true,
@@ -427,6 +430,23 @@ type MaintSettings struct {
 	Time  string   `json:"time"`           // "04:00"
 	Tasks []string `json:"tasks"`          // clean | guard | network | apps
 	Last  string   `json:"last,omitempty"` // when it last ran (RFC 3339)
+}
+
+// ClipSettings is what the program catches by itself while a game runs, and the
+// screenshot shortcut.
+type ClipSettings struct {
+	Auto       bool   `json:"auto"`  // save strong moments by themselves
+	Level      int    `json:"level"` // 1 only the strongest .. 3 many
+	Marks      bool   `json:"marks"` // mark strong moments in normal recordings
+	ShotKey    bool   `json:"shot_key"`
+	ShotHotkey string `json:"shot_hotkey"`
+}
+
+func (c *ClipSettings) normalize() {
+	c.Level = min(max(c.Level, 1), 3)
+	if c.ShotHotkey == "" {
+		c.ShotHotkey = "Ctrl+Alt+P"
+	}
 }
 
 // ReplaySettings is instant replay: a rolling buffer of the last seconds that
@@ -522,6 +542,7 @@ func (s *Settings) normalize() {
 	}
 	s.RecHotkey, s.MarkerHotkey = hotkey.Normalize(s.RecHotkey), hotkey.Normalize(s.MarkerHotkey)
 	s.Replay.normalize()
+	s.Clips.normalize()
 	if s.ColorActive == nil {
 		s.ColorActive = map[string]string{}
 	}

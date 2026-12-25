@@ -81,3 +81,26 @@ func TestProgressAndLog(t *testing.T) {
 		t.Errorf("clean = %q", c)
 	}
 }
+
+func TestGameFolders(t *testing.T) {
+	GameFolder = func(exe string) string {
+		return map[string]string{"r6.exe": "Tom Clancy's Rainbow Six: Siege", "dots.exe": "..", "v.exe": "Half-Life 2.5"}[exe]
+	}
+	defer func() { GameFolder = nil }()
+	for exe, want := range map[string]string{"r6.exe": "Tom Clancy's Rainbow Six Siege", "dots.exe": "dots", "v.exe": "Half-Life 2.5", "cod.exe": "cod", "": ""} {
+		if got := SaveDir("/clips", exe, true); got != filepath.Join("/clips", want) {
+			t.Errorf("%s: %s", exe, got)
+		}
+	}
+	if SaveDir("/clips", "r6.exe", false) != "/clips" || SaveDir("", "r6.exe", true) != "" {
+		t.Error("off, or no folder")
+	}
+	dir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(dir, "Siege"), 0o755)
+	for _, f := range []string{"a.recording-1.mkv", "Siege/b.recording-1.mkv", "Siege/b.recording-2.mkv"} {
+		_ = os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644)
+	}
+	if m := LeftoverParts(dir); len(m) != 2 || len(m[filepath.Join(dir, "Siege", "b")]) != 2 {
+		t.Errorf("%v", m)
+	}
+}

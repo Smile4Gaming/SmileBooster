@@ -810,6 +810,8 @@ function renderRecSettings() {
   $('recCursor').checked = !!c.cursor;
   renderCam();
   $('recMix').checked = !!c.mix;
+  $('recByGame').checked = !!c.by_game;
+  mmRender();
   $('recQualityHint').textContent = REC_HINT[c.quality || 'balanced'] + ' ' + CODEC_HINT[c.codec || 'hevc'];
   $('recFolder').textContent = c.folder || T('ما اخترت مكان للحين. البرنامج بيسألك أول ما تبدأ أول تسجيل.', 'No folder chosen yet. The program asks you when you start your first recording.');
   $('recFolder').classList.toggle('empty-path', !c.folder);
@@ -917,6 +919,7 @@ function recSave() {
     duck: Number(segGet('recDuck')) || 0,
     cursor: $('recCursor').checked,
     mix: $('recMix').checked,
+    by_game: $('recByGame').checked,
     tracks: readTracks(),
     cam: { device: $('recCamDev').value, pos: S.camPos || recCfg().cam?.pos || 'br', size: Number(segGet('recCamSize')) || 22 },
   };
@@ -1000,13 +1003,14 @@ const HK = { which: '' };
 function hkCombo(which) {
   const s = S.settings || {};
   if (which === 'replay') return rpSettings().hotkey || 'Ctrl+Alt+S';
+  if (which === 'shot') return (s.clips || {}).shot_hotkey || 'Ctrl+Alt+P';
   return which === 'marker' ? (s.marker_hotkey || 'Ctrl+Alt+B') : (s.rec_hotkey || 'Ctrl+Alt+R');
 }
-function hkEl(which) { return $({ marker: 'hkMarker', replay: 'hkReplay' }[which] || 'hkRec'); }
+function hkEl(which) { return $({ marker: 'hkMarker', replay: 'hkReplay', shot: 'hkShot' }[which] || 'hkRec'); }
 function renderHotkeys() {
   const r = hkCombo('rec');
   if ($('homeRecKey')) $('homeRecKey').textContent = T(`أو اضغط ${r}`, `or press ${r}`);
-  for (const w of ['rec', 'marker']) {
+  for (const w of ['rec', 'marker', 'shot']) {
     const el = hkEl(w);
     if (el && HK.which !== w) { el.textContent = hkCombo(w); el.classList.remove('capturing'); }
   }
@@ -1016,7 +1020,7 @@ function hkMsg(text, cls) { const m = $(HK.msg || 'hkMsg'); m.className = 'foot 
 function hkCapture(which) {
   if (HK.which && HK.which !== which) { const old = hkEl(HK.which); old.textContent = hkCombo(HK.which); old.classList.remove('capturing'); hkMsg(''); }
   HK.which = which;
-  HK.msg = which === 'replay' ? 'rpMsg' : 'hkMsg';
+  HK.msg = which === 'replay' ? 'rpMsg' : which === 'shot' ? 'mmMsg' : 'hkMsg';
   renderHotkeys();
   const el = hkEl(which);
   el.textContent = T('اضغط الأزرار الحين...', 'Press the keys now...');
@@ -1048,7 +1052,7 @@ document.addEventListener('keydown', (e) => {
   call('gbSetHotkey', which, combo).then((r) => {
     r = r || {};
     if (r.ok) {
-      S.settings = r.settings;
+      S.settings = r.settings; mmRender();
       if (S.rec) S.rec.hotkeys = true;
       renderHotkeys();
       const now = hkCombo(which);
@@ -1058,7 +1062,7 @@ document.addEventListener('keydown', (e) => {
     }
     renderHotkeys();
     const other = (S.rp && rpSettings().use_hotkey && combo.toLowerCase() === (rpSettings().hotkey || '').toLowerCase()) ? T('الإعادة الفورية', 'instant replay')
-      : which === 'rec' ? T('العلامة', 'the marker') : T('التسجيل', 'recording');
+      : ['rec', 'marker', 'shot'].filter((w) => w !== which && hkCombo(w).toLowerCase() === combo.toLowerCase()).map((w) => ({ rec: T('التسجيل', 'recording'), marker: T('العلامة', 'the marker'), shot: T('صورة الشاشة', 'the screenshot') }[w]))[0] || '';
     hkMsg({
       invalid: T(`الأزرار ${combo} ما تنفع. حط Ctrl أو Alt مع الحرف أو الرقم، مثلاً Ctrl+Alt+R.`, `${combo} can't be used. Add Ctrl or Alt to the letter or number, for example Ctrl+Alt+R.`),
       same: T(`${combo} هو نفس اختصار ${other}. اختار أزرار ثانية.`, `${combo} is already the shortcut for ${other}. Pick other keys.`),
@@ -2362,7 +2366,7 @@ function libVisible() {
   const q = $('libSearch').value.trim().toLowerCase(), f = segGet('libFilter') || 'all', g = $('libGame').value, today = todayStamp();
   const list = all.filter((c) => (!q || (c.title || '').toLowerCase().includes(q) || (c.game || '').toLowerCase().includes(q))
     && (!g || c.game === g)
-    && (f === 'all' || (f === 'today' && (c.date || '').startsWith(today)) || (f === 'replay' && c.replay)
+    && (f === 'all' || (f === 'today' && (c.date || '').startsWith(today)) || (f === 'replay' && c.replay) || (f === 'auto' && c.auto) || (f === 'shots' && c.shot)
       || (f === 'marks' && (c.markers || []).length) || (f === 'edited' && c.edited)));
   const by = {
     new: (a, b) => (b.date || '').localeCompare(a.date || ''),
@@ -2383,6 +2387,8 @@ function renderLib() {
   $('libFolderBtn').disabled = !S.lib.folder && !recCfg().folder;
   const list = libVisible();
   const size = all.reduce((n, c) => n + (c.size || 0), 0);
+  $('libAutoClear').hidden = (segGet('libFilter') || 'all') !== 'auto' || !all.some((c) => c.auto && !c.kept);
+  $('libTidy').hidden = !all.length;
   $('libStats').textContent = all.length ? (list.length === all.length ? T(`${all.length} مقطع · ${humanSize(size)}`, `${all.length} clips · ${humanSize(size)}`)
     : T(`يطلع ${list.length} من ${all.length} مقطع`, `Showing ${list.length} of ${all.length} clips`)) : '';
   if (!all.length) {
@@ -2395,24 +2401,26 @@ function renderLib() {
   }
   $('libGrid').innerHTML = list.map((c) => {
     const src = S.lib.thumbs[c.file];
-    const meta2 = [c.height ? c.height + 'p' : '', codecName(c.codec), humanSize(c.size || 0)].filter(Boolean).map((x) => L(x));
+    const meta2 = [c.shot ? `${c.width}×${c.height}` : c.height ? c.height + 'p' : '', codecName(c.codec), humanSize(c.size || 0)].filter(Boolean).map((x) => L(x));
     if ((c.markers || []).length) meta2.push(T(`${c.markers.length} علامة`, `${c.markers.length} markers`));
-    const tag = c.replay ? T('إعادة', 'Replay') : c.edited ? T('من الاستوديو', 'Studio') : '';
+    const tag = c.auto ? (c.kept ? T('لقطة محفوظة', 'Kept moment') : T('لقطة', 'Moment')) : c.shot ? T('صورة', 'Picture') : c.replay ? T('إعادة', 'Replay') : c.edited ? T('من الاستوديو', 'Studio') : '';
     return `<article class="lib-card" data-file="${esc(c.file)}">
       <button class="lib-thumb" data-act="play" title="${T('تشغيل', 'Play')}">
         ${src ? `<img alt="" src="${src}">` : `<span class="lib-ph${src === '' ? ' fail' : ''}"><svg><use href="#i-film"/></svg></span>`}
-        <span class="lib-dur" translate="no">${recClockJS(c.duration || 0)}</span>
+        ${c.shot ? '' : `<span class="lib-dur" translate="no">${recClockJS(c.duration || 0)}</span>`}
         ${tag ? `<span class="lib-tag">${tag}</span>` : ''}
-        <span class="lib-play"><svg><use href="#i-play"/></svg></span>
+        <span class="lib-play"><svg><use href="#${c.shot ? 'i-search' : 'i-play'}"/></svg></span>
       </button>
       <div class="lib-body">
         <div class="lib-title" title="${esc(c.title)}">${esc(c.title)}</div>
         <div class="lib-meta">${[c.game ? esc(c.game) : '', L(esc(c.date || ''))].filter(Boolean).join(' · ')}</div>
         <div class="lib-meta">${meta2.join(' · ')}</div>
         <div class="lib-acts">
-          <button class="btn primary small" data-act="studio"><svg><use href="#i-layers"/></svg>${T('عدّل', 'Edit')}</button>
-          <button class="btn small" data-act="trim"><svg><use href="#i-cut"/></svg>${T('قص سريع', 'Quick trim')}</button>
+          ${c.shot ? '' : `<button class="btn primary small" data-act="studio"><svg><use href="#i-layers"/></svg>${T('عدّل', 'Edit')}</button>
+          <button class="btn small" data-act="trim"><svg><use href="#i-cut"/></svg>${T('قص سريع', 'Quick trim')}</button>`}
+          ${c.auto ? `<button class="btn small${c.kept ? ' on' : ''}" data-act="keep" aria-pressed="${!!c.kept}"><svg><use href="#i-star"/></svg>${c.kept ? T('محفوظة', 'Kept') : T('احتفظ', 'Keep')}</button>` : ''}
           <span class="spacer"></span>
+          <button class="btn ghost small icon" data-act="phone" title="${T('أرسله لتلفونك', 'Send it to your phone')}" aria-label="${T('أرسله لتلفونك', 'Send it to your phone')}"><svg><use href="#i-phone"/></svg></button>
           <button class="btn ghost small icon" data-act="rename" title="${T('غيّر الاسم', 'Rename')}" aria-label="${T('غيّر الاسم', 'Rename')}"><svg><use href="#i-edit"/></svg></button>
           <button class="btn ghost small icon" data-act="reveal" title="${T('افتح مكانه', 'Show in folder')}" aria-label="${T('افتح مكانه', 'Show in folder')}"><svg><use href="#i-folder"/></svg></button>
           <button class="btn ghost small icon" data-act="delete" title="${T('احذف', 'Delete')}" aria-label="${T('احذف', 'Delete')}"><svg><use href="#i-x"/></svg></button>
@@ -2434,6 +2442,13 @@ function onLibThumb(d) {
   else if (ph) ph.classList.add('fail');
 }
 function onLibSession(d) {
+  if (d.auto) {
+    const n = shotsWord(d.auto);
+    toast(T(`عندك ${n} 🎬 شوفها بالمكتبة واختار اللي يعجبك.`, `You have ${n} 🎬 See them in the library and pick the ones you like.`), 'ok');
+    segSet('libFilter', 'auto'); if ($('libSearch')) $('libSearch').value = '';
+    if (S.page === 'library') loadLib();
+    return;
+  }
   toast(T(`مقاطع اليوم: صوّرت ${d.count} مقطع باللعبة 🎬`, `Today's clips: you made ${d.count} clips in the game 🎬`));
   if (S.page === 'library') { segSet('libFilter', 'today'); loadLib(); }
 }
@@ -2468,8 +2483,69 @@ document.addEventListener('click', (e) => {
     case 'rename': libRename(file); break;
     case 'reveal': call('gbRecReveal', file); break;
     case 'delete': recDelete(file); break;
+    case 'phone': phoneSend(file); break;
+    case 'keep': call('gbLibKeep', file, b.getAttribute('aria-pressed') !== 'true').catch(() => {}); break;
   }
 });
+
+/* ------------------------------------------------------------ moments, pictures, the phone, old clips */
+function shotsWord(n) { return T(n === 1 ? 'لقطة وحدة' : n === 2 ? 'لقطتين' : n > 10 ? `${n} لقطة` : `${n} لقطات`, n === 1 ? '1 moment' : `${n} moments`); }
+function mmRender() {
+  const c = (S.settings || {}).clips || {}; if (!$('mmCard')) return;
+  $('mmAuto').checked = !!c.auto; $('mmMarks').checked = !!c.marks; $('mmShot').checked = !!c.shot_key; segSet('mmLevel', c.level || 2);
+  $('mmBody').classList.toggle('dim', !c.auto); $('mmLight').className = 'rp-light' + (c.auto ? ' on' : '');
+  if (HK.which !== 'shot') { $('hkShot').textContent = hkCombo('shot'); $('hkShot').classList.remove('capturing'); }
+}
+function mmSet() {
+  const c = Object.assign({}, (S.settings || {}).clips, { auto: $('mmAuto').checked, marks: $('mmMarks').checked, shot_key: $('mmShot').checked, level: Number(segGet('mmLevel')) || 2 });
+  return call('gbClipsSet', c).then((r) => {
+    if (r && r.settings) S.settings = r.settings;
+    mmRender(); const m = $('mmMsg'); m.className = 'foot hk-msg' + (r && r.ok ? '' : ' c-warn');
+    const mic = (recCfg().tracks || []).some((t) => t.kind === 'input');
+    m.textContent = !(r && r.ok) ? T('الاختصار ماخذه برنامج ثاني. اضغط «غيّر» واختار غيره.', 'Another program has that shortcut. Press Change and pick another.')
+      : c.auto && !recCfg().folder ? T('اختار مكان حفظ المقاطع من فوق أول.', 'Choose where clips are saved (above) first.')
+        : c.auto && !mic ? T('ما فيه مايك بتراكات الصوت، فبيعتمد على صوت اللعبة بس. أضف المايك عشان يمسك لقطاتك أدق.', 'There is no microphone in the sound tracks, so only the game’s sound is used. Add the microphone for better picks.') : '';
+  }).catch(() => {});
+}
+document.addEventListener('click', (e) => { if (e.target.closest('#mmLevel button')) { segSet('mmLevel', e.target.closest('button').dataset.v); mmSet(); } });
+async function phoneSend(file) {
+  const d = await call('gbPhoneSend', file).catch(() => null);
+  if (!d || d.error) { toast((d && d.error) || T('ما قدرنا نجهّز المقطع للتلفون.', "Couldn't get the clip ready for the phone."), 'err'); return; }
+  const html = `<div class="ph-box"><div class="ph-qr">${d.qr}</div><ol><li>${T('خل التلفون على نفس شبكة الواي فاي مال البيت.', 'Put the phone on the same home Wi-Fi.')}</li><li>${T('افتح الكاميرا ووجّهها على الرمز، واضغط الرابط اللي يطلع.', 'Open the camera, point it at the code, and tap the link that appears.')}</li><li>${T('اضغط «نزّله على التلفون».', 'Tap “Download to the phone”.')}</li></ol></div>
+    <div class="foot" id="phState" aria-live="polite">${T('الرابط يشتغل داخل شبكة بيتك بس، ويتسكر بروحه لما تسكّر هالنافذة.', 'The link only works inside your home network, and closes when you close this window.')}</div>`;
+  await modal(T('أرسله لتلفونك', 'Send it to your phone'), html, T('خلصت', 'Done'), false, true);
+  call('gbPhoneStop').catch(() => {});
+}
+function onPhone(d) {
+  const e = $('phState'); if (!e) return;
+  if (d.got) { e.textContent = T('وصل للتلفون ✓', 'It arrived on the phone ✓'); e.className = 'foot c-ok'; }
+  if (d.ended) { e.textContent = T('انتهى وقت الرابط. سكّر النافذة واضغط زر التلفون مرة ثانية.', 'The link has expired. Close this window and press the phone button again.'); e.className = 'foot c-warn'; }
+}
+async function libAutoClear() {
+  const list = (S.lib.clips || []).filter((c) => c.auto && !c.kept); if (!list.length) return;
+  const size = list.reduce((n, c) => n + (c.size || 0), 0);
+  if (!await modal(T('امسح اللقطات الباقية', 'Clear the other moments'), T(`عندك ${shotsWord(list.length)} ما ضغطت عليها «احتفظ» (${L(humanSize(size))}). تنتقل لسلة المحذوفات، وتقدر ترجعها منها.`, `${shotsWord(list.length)} you did not press Keep on (${humanSize(size)}). They go to the Recycle Bin, and you can bring them back from there.`), T('امسحها', 'Clear them'), true)) return;
+  libTidyDo(list.map((c) => c.file));
+}
+function libTidyDo(files) {
+  return call('gbLibTidy', files).then((r) => { if (r && r.count) toast(T(`انتقل ${r.count} ملف لسلة المحذوفات (${humanSize(r.size)}). المساحة ترجع لما تفضّي السلة.`, `${r.count} files went to the Recycle Bin (${humanSize(r.size)}). The space comes back when you empty it.`), 'ok'); else toast(T('ما انتقل شي. يمكن الملفات مفتوحة ببرنامج ثاني.', 'Nothing was moved. The files may be open in another program.'), 'warn'); }).catch(() => {});
+}
+// old clips: suggested, never taken without a yes. What a project uses, what
+// came out of the studio and what he kept are left alone.
+async function libTidy() {
+  const used = new Set(((await call('gbProjects').catch(() => [])) || []).map((p) => (p.source || '').toLowerCase()));
+  const old = (days) => { const t = new Date(Date.now() - days * 864e5), p = (n) => String(n).padStart(2, '0'), d = `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`; return (S.lib.clips || []).filter((c) => (c.date || '9') < d && !c.edited && !c.kept && !used.has((c.file || '').toLowerCase())).sort((a, b) => (b.size || 0) - (a.size || 0)); };
+  const rows = (days) => { const l = old(days); return l.length ? l.map((c) => `<label class="td-row"><input type="checkbox" data-f="${esc(c.file)}" data-s="${c.size || 0}" checked><span>${esc(c.title)}</span><small>${L(esc((c.date || '').slice(0, 10)))} · ${L(humanSize(c.size || 0))}</small></label>`).join('') : `<div class="empty">${T('ما فيه مقاطع أقدم من هالمدة.', 'No clips older than that.')}</div>`; };
+  const sum = () => { const c = [...document.querySelectorAll('#tdList input:checked')]; $('tdSum').textContent = c.length ? T(`محدد ${c.length} · ${humanSize(c.reduce((n, x) => n + Number(x.dataset.s), 0))}`, `${c.length} selected · ${humanSize(c.reduce((n, x) => n + Number(x.dataset.s), 0))}`) : T('ما حددت شي', 'Nothing selected'); $('mOk').disabled = !c.length; };
+  const start = [90, 60, 30].find((d) => old(d).length) || 30;
+  const p = modal(T('نظّف المقاطع القديمة', 'Tidy up old clips'), `<div>${T('هذي مقاطع قديمة ما عدلت عليها. شيل الصح عن اللي تبيه، والباقي ينتقل لسلة المحذوفات.', 'These are old clips you have not edited. Untick the ones you want; the rest go to the Recycle Bin.')}</div>
+    <div class="seg" id="tdDays" style="margin:12px 0">${[30, 60, 90].map((d) => `<button data-v="${d}" class="${d === start ? 'on' : ''}">${T(`أقدم من ${d} يوم`, `Older than ${d} days`)}</button>`).join('')}</div>
+    <div class="td-list" id="tdList">${rows(start)}</div><div class="foot" id="tdSum"></div>`, T('انقلها للسلة', 'Move to the bin'), true);
+  $('tdDays').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; segSet('tdDays', b.dataset.v); $('tdList').innerHTML = rows(Number(b.dataset.v)); sum(); };
+  $('tdList').onchange = sum; sum();
+  const yes = await p; $('mOk').disabled = false;
+  if (yes) libTidyDo([...document.querySelectorAll('#tdList input:checked')].map((x) => x.dataset.f));
+}
 
 /* ------------------------------------------------------------ instant replay */
 function rpSettings() { return (S.rp && S.rp.settings) || {}; }
@@ -2696,6 +2772,7 @@ window.gbEvent = (name, data) => {
     case 'rec_clips': renderClips(data); S.lib.clips = data || []; if (S.page === 'library') renderLib(); break;
     case 'lib_thumb': onLibThumb(data || {}); break;
     case 'lib_session': onLibSession(data || {}); break;
+    case 'phone': onPhone(data || {}); break;
     case 'rec_folder': onRecFolder(data || {}); break;
     case 'rec_need_folder': onRecNeedFolder(); break;
     case 'rec_encoder': onRecEncoder(data || {}); break;

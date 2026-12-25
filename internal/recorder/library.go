@@ -32,6 +32,33 @@ type Clip struct {
 	Cam      *Rect     `json:"cam,omitempty"`    // where the webcam is in the picture (for 9:16)
 	Kinds    []string  `json:"kinds,omitempty"`  // what each audio track records: mix | app | allbut | output | input
 	FPS      int       `json:"fps,omitempty"`
+	Auto     bool      `json:"auto,omitempty"`  // a strong moment saved by itself
+	Score    float64   `json:"score,omitempty"` // how strong it was
+	Kept     bool      `json:"kept,omitempty"`  // the user said to keep it
+	Shot     bool      `json:"shot,omitempty"`  // a picture of the screen, not a video
+}
+
+// GameFolder names a game's own folder (set by the program: it knows the
+// games' real names). nil or "" = the exe's name.
+var GameFolder func(exe string) string
+
+// SaveDir is where a recording of this game goes.
+func SaveDir(folder, game string, byGame bool) string {
+	if folder == "" || !byGame {
+		return folder
+	}
+	tidy := func(s string) string { return strings.Trim(strings.Join(strings.Fields(s), " "), ". ") }
+	name := ""
+	if GameFolder != nil {
+		name = tidy(GameLabel(GameFolder(game) + ".x")) // made safe for a folder's name
+	}
+	if name == "" {
+		name = tidy(GameLabel(game))
+	}
+	if name == "" {
+		return folder
+	}
+	return filepath.Join(folder, name)
 }
 
 // Rect is an area of the picture in pixels.
@@ -162,6 +189,22 @@ func (l *Library) Delete(file string) error {
 	return nil
 }
 
+// Keep marks a clip as one to keep.
+func (l *Library) Keep(file string, keep bool) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	defer crossLock()()
+	list := l.load()
+	for i := range list {
+		if strings.EqualFold(list[i].File, file) {
+			list[i].Kept = keep
+			l.save(list)
+			return true
+		}
+	}
+	return false
+}
+
 // ErrBadName means the new name can't be a file name.
 var ErrBadName = errors.New("bad name")
 
@@ -171,7 +214,7 @@ func (l *Library) Rename(file, name string) (Clip, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	defer crossLock()()
-	name = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(name), ".mp4"))
+	name = strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(name), ".mp4"), ".png"))
 	if name == "" || unsafeName.MatchString(name) || strings.HasSuffix(name, ".") || len(name) > 150 {
 		return Clip{}, ErrBadName
 	}
@@ -180,7 +223,7 @@ func (l *Library) Rename(file, name string) (Clip, error) {
 		if !strings.EqualFold(c.File, file) {
 			continue
 		}
-		to := filepath.Join(filepath.Dir(c.File), name+".mp4")
+		to := filepath.Join(filepath.Dir(c.File), name+filepath.Ext(c.File))
 		if strings.EqualFold(to, c.File) {
 			return c, nil
 		}
@@ -245,6 +288,25 @@ var partRe = regexp.MustCompile(`^(.*)\.recording-(\d+)\.mkv$`)
 // LeftoverParts finds unfinished recordings in folder (from a crash or power
 // cut), grouped by recording, parts in order.
 func LeftoverParts(folder string) map[string][]string {
+	out := map[string][]string{}
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return out
+	}
+	for _, e := range entries { // each game can have its own folder
+		if e.IsDir() {
+			for base, parts := range leftoverIn(filepath.Join(folder, e.Name())) {
+				out[base] = parts
+			}
+		}
+	}
+	for base, parts := range leftoverIn(folder) {
+		out[base] = parts
+	}
+	return out
+}
+
+func leftoverIn(folder string) map[string][]string {
 	out := map[string][]string{}
 	entries, err := os.ReadDir(folder)
 	if err != nil {

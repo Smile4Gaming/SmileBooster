@@ -75,6 +75,7 @@ const (
 	hkMoveOvl  = 3
 	hkRecord   = 4 // Ctrl+Alt+R start/stop recording
 	hkMarker   = 5 // Ctrl+Alt+B marker
+	hkShot     = 7 // Ctrl+Alt+P picture of the screen
 	wmShowMain = w32.WM_APP + 20
 	wmQuitApp  = w32.WM_APP + 21
 
@@ -286,8 +287,8 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 		for _, k := range []struct {
 			id    int
 			combo string
-		}{{hkRecord, store.Get().RecHotkey}, {hkMarker, store.Get().MarkerHotkey}, {hkReplay, store.Get().Replay.Hotkey}} {
-			if k.id == hkReplay && !store.Get().Replay.UseHotkey {
+		}{{hkRecord, store.Get().RecHotkey}, {hkMarker, store.Get().MarkerHotkey}, {hkReplay, store.Get().Replay.Hotkey}, {hkShot, store.Get().Clips.ShotHotkey}} {
+			if (k.id == hkReplay && !store.Get().Replay.UseHotkey) || (k.id == hkShot && !store.Get().Clips.ShotKey) {
 				continue
 			}
 			if m, vk, ok := hotkey.Parse(k.combo); ok {
@@ -308,6 +309,8 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 						a.recToggle()
 					case hkMarker:
 						a.recMarker()
+					case hkShot:
+						go a.screenshot()
 					case hkReplay:
 						go a.replaySave("key")
 					}
@@ -345,6 +348,7 @@ func localAppData() string {
 }
 
 func (a *App) shutdown() {
+	a.phoneStop()
 	if a.replay != nil { // the replay buffer is thrown away
 		a.replay.dropMic()
 		a.replay.rec.Stop()
@@ -686,16 +690,14 @@ func (a *App) bind() {
 	// gbSetHotkey changes the recording ("rec") or marker ("marker") shortcut.
 	b("gbSetHotkey", func(which, combo string) map[string]any {
 		combo = hotkey.Normalize(combo)
-		id := map[string]int{"rec": hkRecord, "marker": hkMarker}[which]
+		id := map[string]int{"rec": hkRecord, "marker": hkMarker, "shot": hkShot}[which]
 		if combo == "" || id == 0 {
 			return map[string]any{"ok": false, "reason": "invalid"}
 		}
 		cur := a.store.Get()
-		other := cur.MarkerHotkey
-		if which == "marker" {
-			other = cur.RecHotkey
-		}
-		if strings.EqualFold(combo, other) || (cur.Replay.UseHotkey && strings.EqualFold(combo, cur.Replay.Hotkey)) {
+		same := (which != "rec" && strings.EqualFold(combo, cur.RecHotkey)) || (which != "marker" && strings.EqualFold(combo, cur.MarkerHotkey)) ||
+			(which != "shot" && cur.Clips.ShotKey && strings.EqualFold(combo, cur.Clips.ShotHotkey))
+		if same || (cur.Replay.UseHotkey && strings.EqualFold(combo, cur.Replay.Hotkey)) {
 			return map[string]any{"ok": false, "reason": "same"}
 		}
 		if a.hotkeys != nil {
@@ -705,10 +707,13 @@ func (a *App) bind() {
 			}
 		}
 		a.store.Update(func(s *config.Settings) {
-			if which == "rec" {
+			switch which {
+			case "rec":
 				s.RecHotkey = combo
-			} else {
+			case "marker":
 				s.MarkerHotkey = combo
+			default:
+				s.Clips.ShotHotkey, s.Clips.ShotKey = combo, true
 			}
 		})
 		a.recHotkeyFailed = false
@@ -1051,6 +1056,8 @@ func (a *App) bind() {
 	a.bindMeters(b)
 	a.bindReplay(b)
 	a.bindLibrary(b)
+	a.bindMoments(b)
+	a.bindPhone(b)
 	a.bindPreview(b)
 	a.bindEase(b)
 	a.bindLauncher(b)

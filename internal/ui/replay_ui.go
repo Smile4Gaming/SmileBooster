@@ -66,6 +66,7 @@ func loadVoice() *voice.Model {
 func (a *App) initReplay() {
 	dir := filepath.Join(localAppData(), config.AppName, "Replay")
 	a.replay = &replayState{rec: recorder.NewReplay(a.rec.Library(), dir), model: loadVoice()}
+	a.initMoments()
 	a.replay.rec.OnStatus = func(recorder.Status) { a.emit("replay_state", a.replayInfo()) }
 	go func() {
 		time.Sleep(5 * time.Second) // let the program settle first
@@ -94,7 +95,20 @@ func replaySig(s config.Settings) string {
 		rc.Tracks[i].Volume = nil
 	}
 	b, _ := json.Marshal(rc)
-	return fmt.Sprintf("%d|%s", s.Replay.Seconds, b)
+	return fmt.Sprintf("%d|%s", replayHolds(s), b)
+}
+
+// replayHolds is how many seconds the buffer keeps: what instant replay is set
+// to, and enough for a strong moment when those are saved by themselves.
+func replayHolds(s config.Settings) int {
+	n := 0
+	if s.Replay.On {
+		n = s.Replay.Seconds
+	}
+	if s.Clips.Auto {
+		n = max(n, momentHold)
+	}
+	return max(n, 10)
 }
 
 // replaySync starts or stops the buffer and the word listener to match the
@@ -103,7 +117,7 @@ func (a *App) replaySync() {
 	r := a.replay
 	s := a.store.Get()
 	game := a.currentGame()
-	want := s.Replay.On && recorder.EngineReady() && s.Rec.Folder != "" && (s.Replay.OutsideGame || game != "")
+	want := recorder.EngineReady() && s.Rec.Folder != "" && ((s.Replay.On && (s.Replay.OutsideGame || game != "")) || (s.Clips.Auto && game != ""))
 	active := r.rec.Active()
 	sig := replaySig(s)
 
@@ -125,7 +139,7 @@ func (a *App) replaySync() {
 			r.mu.Unlock()
 		}
 	case want && !active && retryOK:
-		err := r.rec.StartReplay(s.Rec, s.Replay.Seconds, game)
+		err := r.rec.StartReplay(s.Rec, replayHolds(s), game)
 		r.mu.Lock()
 		if err != nil {
 			r.fails++
@@ -160,7 +174,7 @@ func (a *App) voiceSync() {
 	r := a.replay
 	s := a.store.Get()
 	r.mu.Lock()
-	want := r.model != nil && !r.teaching.Load() && (r.testing.Load() || (s.Replay.Voice && r.rec.Active()))
+	want := r.model != nil && !r.teaching.Load() && (r.testing.Load() || (s.Replay.On && s.Replay.Voice && r.rec.Active()))
 	if !want || r.mic != nil {
 		r.mu.Unlock()
 		if !want {
@@ -225,7 +239,7 @@ func (a *App) replaySave(from string) {
 	}
 	defer r.saving.Store(false)
 	a.flashOverlay(i18n.T("⏺ جاري حفظ الإعادة..."))
-	clip, err := r.rec.SaveReplay()
+	clip, err := r.rec.SaveReplay(s.Replay.Seconds, nil)
 	if err != nil {
 		msg := i18n.T("ما انحفظت الإعادة: ") + err.Error()
 		if errors.Is(err, recorder.ErrReplayEmpty) {
@@ -286,7 +300,7 @@ func (a *App) replayInfo() map[string]any {
 	defer r.mu.Unlock()
 	state := "off"
 	switch {
-	case r.rec.Active():
+	case r.rec.Active() && s.Replay.On:
 		state = "on"
 	case s.Replay.On && r.errMsg != "":
 		state = "error"
@@ -357,7 +371,7 @@ func (a *App) bindReplay(b func(string, any)) {
 			v.Hotkey = prev.Hotkey
 		}
 		cur := a.store.Get()
-		if v.UseHotkey && (strings.EqualFold(v.Hotkey, cur.RecHotkey) || strings.EqualFold(v.Hotkey, cur.MarkerHotkey)) {
+		if v.UseHotkey && (strings.EqualFold(v.Hotkey, cur.RecHotkey) || strings.EqualFold(v.Hotkey, cur.MarkerHotkey) || (cur.Clips.ShotKey && strings.EqualFold(v.Hotkey, cur.Clips.ShotHotkey))) {
 			return map[string]any{"ok": false, "reason": "same", "info": a.replayInfo()}
 		}
 		if v.UseHotkey != prev.UseHotkey || v.Hotkey != prev.Hotkey {

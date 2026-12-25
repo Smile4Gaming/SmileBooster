@@ -78,7 +78,7 @@ func (a *App) clipThumb(file string) {
 // openStudio opens a clip in the studio (its own window and process).
 // mode is "" (full studio) or "trim" (quick trim).
 func (a *App) openStudio(file, mode string) bool {
-	if _, ok := a.rec.Library().Get(file); !ok {
+	if c, ok := a.rec.Library().Get(file); !ok || c.Shot {
 		return false
 	}
 	args := []string{"--studio", file}
@@ -105,6 +105,7 @@ func (a *App) librarySession(active bool) {
 	defer session.mu.Unlock()
 	if active {
 		session.start = time.Now()
+		a.momentsNew()
 		return
 	}
 	start := session.start
@@ -112,18 +113,24 @@ func (a *App) librarySession(active bool) {
 	if start.IsZero() || time.Since(start) < 2*time.Minute {
 		return
 	}
-	n := 0
+	n, auto := 0, 0
 	for _, c := range a.rec.Library().List() {
-		if t, err := time.ParseInLocation("2006-01-02 15:04", c.Date, time.Local); err == nil && !t.Before(start.Truncate(time.Minute)) {
-			n++
+		if t, err := time.ParseInLocation("2006-01-02 15:04", c.Date, time.Local); err == nil && !t.Before(start.Truncate(time.Minute)) && !c.Edited && !c.Shot {
+			if n++; c.Auto {
+				auto++
+			}
 		}
 	}
 	if n == 0 {
 		return
 	}
-	a.emit("lib_session", map[string]any{"count": n})
+	a.emit("lib_session", map[string]any{"count": n, "auto": auto})
 	if a.store.Get().Notify {
 		a.wv.Dispatch(func() {
+			if auto > 0 {
+				a.tray.Notify(fmt.Sprintf(i18n.T("عندك %s 🎬"), shotsAr(auto)), i18n.T("أقوى لحظات اللعب جاهزة بالمكتبة. شوفها واختار اللي يعجبك."))
+				return
+			}
 			a.tray.Notify(i18n.T("مقاطع اليوم 🎬"), fmt.Sprintf(i18n.T("صوّرت %d مقطع باللعبة. تلقاها بالمكتبة تحت «اليوم»."), n))
 		})
 	}

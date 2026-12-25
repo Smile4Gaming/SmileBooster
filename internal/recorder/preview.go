@@ -67,6 +67,18 @@ func PreviewArgs(output, srcW, srcH, fps int, cursor bool, cam *CamIn) []string 
 		"-c:v", "mjpeg", "-q:v", "4", "-flush_packets", "1", "-f", "image2pipe", "pipe:1")
 }
 
+// ShotArgs builds the FFmpeg command for one picture of the screen. The third
+// frame is taken: the first ones can come before the screen is read whole.
+func ShotArgs(output int, cursor bool, out string) []string {
+	mouse := "0"
+	if cursor {
+		mouse = "1"
+	}
+	return []string{"-hide_banner", "-loglevel", "error", "-nostats", "-nostdin", "-y", "-f", "lavfi", "-i",
+		fmt.Sprintf("ddagrab=output_idx=%d:framerate=60:draw_mouse=%s", output, mouse),
+		"-vf", `hwdownload,format=bgra,select=gte(n\,2),format=rgb24`, "-frames:v", "1", "-update", "1", out}
+}
+
 // jpegSplitter cuts a stream of JPEG pictures written back to back into
 // whole pictures. It reads the JPEG structure (segment lengths, then the
 // compressed data up to the end marker), so bytes inside the picture data

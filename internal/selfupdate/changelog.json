@@ -3,6 +3,18 @@
   "version": "3.1.0",
   "items": [
    {
+    "ar": "تلعب وتلقى مقاطعك جاهزة: البرنامج يسمع صوتك وانت تلعب ويحفظ أقوى اللقطات بروحه، ولما تخلص يقولك كم لقطة عندك.",
+    "en": "Play and find your clips ready: the program hears you while you play, saves the strongest moments by itself, and tells you how many when you finish."
+   },
+   {
+    "ar": "أرسل أي مقطع لتلفونك: وجّه الكاميرا على الرمز ونزّله، داخل شبكة بيتك بدون إنترنت ولا رفع.",
+    "en": "Send any clip to your phone: point the camera at the code and download it, inside your home network with nothing uploaded."
+   },
+   {
+    "ar": "صورة الشاشة باختصار، ومجلد لكل لعبة، وعلامات تلقائية لما يعلى صوتك، وتنظيف المقاطع القديمة بموافقتك.",
+    "en": "Screenshots with a shortcut, a folder for every game, automatic markers when your voice goes up, and old clips tidied up with your approval."
+   },
+   {
     "ar": "صفحة جديدة للأستديو: افتحه فاضي وامنتج أي فيديو بجهازك، واحفظ شغلك كمشروع تفتحه بضغطتين من أي مجلد وتكمل عليه.",
     "en": "A new Studio page: open it empty, edit any video on your PC, and save your work as a project you can double-click in any folder to go on."
    },

@@ -210,6 +210,9 @@ type Recorder struct {
 	lib      *Library
 	OnStatus func(Status)
 	OnDone   func(Clip, error)
+	// Listen hears every sound track as it comes in (kind as in the settings:
+	// input | allbut | app | output), to find strong moments. It must be quick.
+	Listen func(kind string, frames []float32)
 
 	mu        sync.Mutex
 	active    bool
@@ -274,16 +277,20 @@ func (r *Recorder) StartReplay(cfg config.RecSettings, seconds int, game string)
 // ErrReplayEmpty means the buffer has nothing to save yet.
 var ErrReplayEmpty = errors.New("replay buffer is empty")
 
-// SaveReplay saves the last seconds of the buffer as a clip, while the buffer
-// keeps running.
-func (r *Recorder) SaveReplay() (Clip, error) {
+// SaveReplay saves the last secs seconds of the buffer as a clip (no more than
+// it holds), while the buffer keeps running. more, if any, fills in the clip
+// before it goes on the list.
+func (r *Recorder) SaveReplay(secs int, more func(*Clip)) (Clip, error) {
 	if r.replay == nil {
 		return Clip{}, errors.New("not a replay recorder")
 	}
 	r.replay.saveMu.Lock()
 	defer r.replay.saveMu.Unlock()
 	r.mu.Lock()
-	active, cfg, plan, game, secs, dir := r.active, r.cfg, r.plan, r.game, r.replay.seconds, r.replay.dir
+	active, cfg, plan, game, dir := r.active, r.cfg, r.plan, r.game, r.replay.dir
+	if secs <= 0 || secs > r.replay.seconds {
+		secs = r.replay.seconds
+	}
 	var trail CursorTrail
 	kinds := TrackKinds(plan, cfg.Tracks)
 	if r.trail != nil {
@@ -327,10 +334,11 @@ func (r *Recorder) SaveReplay() (Clip, error) {
 	if err := runFinish([]string{"-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", listFile, "-map", "0", "-c", "copy", joined}); err != nil {
 		return Clip{}, fmt.Errorf("replay join: %w", err)
 	}
-	if err := os.MkdirAll(cfg.Folder, 0o755); err != nil {
+	folder := SaveDir(cfg.Folder, game, cfg.ByGame)
+	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return Clip{}, ErrNoFolder
 	}
-	base := filepath.Join(cfg.Folder, BaseName(game, stamp)+" Replay")
+	base := filepath.Join(folder, BaseName(game, stamp)+" Replay")
 	out := UniquePath(base + ".mp4")
 	hevc := strings.HasPrefix(plan.Encoder, "hevc")
 	titles := plan.TrackTitles()
@@ -352,6 +360,9 @@ func (r *Recorder) SaveReplay() (Clip, error) {
 		if p := CursorFile(r.lib.Dir(), out); trail.Save(p) == nil {
 			clip.Cursor = p
 		}
+	}
+	if more != nil {
+		more(&clip)
 	}
 	r.lib.Add(clip)
 	config.Logf(i18n.T("انحفظت الإعادة الفورية: %s"), out)
@@ -451,7 +462,8 @@ func (r *Recorder) start(cfg config.RecSettings, game string) error {
 	if cfg.Folder == "" {
 		return ErrNoFolder
 	}
-	if err := os.MkdirAll(cfg.Folder, 0o755); err != nil {
+	folder := SaveDir(cfg.Folder, game, cfg.ByGame)
+	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return ErrNoFolder
 	}
 	mon, ok := PickMonitor(Monitors(), cfg.Monitor)
@@ -480,7 +492,7 @@ func (r *Recorder) start(cfg config.RecSettings, game string) error {
 	}
 	r.mu.Lock()
 	r.cfg, r.plan, r.monitor, r.game = cfg, plan, mon, game
-	r.base = filepath.Join(cfg.Folder, BaseName(game, time.Now()))
+	r.base = filepath.Join(folder, BaseName(game, time.Now()))
 	if r.replay != nil {
 		r.base = filepath.Join(r.replay.dir, "rp")
 	}
@@ -534,6 +546,15 @@ func (r *Recorder) deliver(idx int, at float64, frames []float32) {
 	r.mu.Unlock()
 	if c != nil {
 		c.Process(frames, time.Now()) // the track's volume, ducking, and its level for the meter
+	}
+	if r.Listen != nil {
+		r.mu.Lock()
+		kind := ""
+		if idx < len(r.cfg.Tracks) {
+			kind = r.cfg.Tracks[idx].Kind
+		}
+		r.mu.Unlock()
+		r.Listen(kind, frames)
 	}
 	if seg == nil || idx >= len(seg.tls) {
 		return
@@ -834,6 +855,62 @@ func (r *Recorder) Marker() bool {
 	r.mu.Unlock()
 	r.emit()
 	return true
+}
+
+// MarkerAgo marks a moment that was some seconds ago.
+func (r *Recorder) MarkerAgo(sec float64) bool {
+	r.mu.Lock()
+	if !r.active || r.seg == nil {
+		r.mu.Unlock()
+		return false
+	}
+	e := max(0, r.elapsedLocked()-sec)
+	for _, m := range r.markers { // the user marked it already
+		if m > e-8 && m < e+15 {
+			r.mu.Unlock()
+			return false
+		}
+	}
+	r.markers = append(r.markers, e)
+	sort.Float64s(r.markers)
+	r.mu.Unlock()
+	r.emit()
+	return true
+}
+
+// Screenshot saves the recorded screen as it is now, as a PNG, and puts it on
+// the clip list.
+func Screenshot(lib *Library, cfg config.RecSettings, game string) (Clip, error) {
+	if !EngineReady() {
+		return Clip{}, ErrNoEngine
+	}
+	if cfg.Folder == "" {
+		return Clip{}, ErrNoFolder
+	}
+	mon, ok := PickMonitor(Monitors(), cfg.Monitor)
+	if !ok {
+		return Clip{}, ErrNoScreen
+	}
+	folder := SaveDir(cfg.Folder, game, cfg.ByGame)
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return Clip{}, ErrNoFolder
+	}
+	now := time.Now()
+	out := UniquePath(filepath.Join(folder, BaseName(game, now)+".png"))
+	ctx, stop := context.WithTimeout(context.Background(), 15*time.Second)
+	defer stop()
+	if _, err := RunFFmpeg(ctx, ShotArgs(mon.Output, cfg.Cursor, out), nil); err != nil {
+		_ = os.Remove(out)
+		return Clip{}, err
+	}
+	st, err := os.Stat(out)
+	if err != nil || st.Size() == 0 {
+		return Clip{}, errors.New("no picture")
+	}
+	c := Clip{File: out, Title: strings.TrimSuffix(filepath.Base(out), ".png"), Game: GameLabel(game), Shot: true,
+		Date: now.Format("2006-01-02 15:04"), Size: st.Size(), Width: mon.W, Height: mon.H}
+	lib.Add(c)
+	return c, nil
 }
 
 // Stop ends the recording and saves the MP4 (in the background).
