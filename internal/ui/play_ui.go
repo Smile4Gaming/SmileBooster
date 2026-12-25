@@ -28,6 +28,13 @@ func (a *App) initPlay() {
 		}
 		a.lib.mu.Unlock()
 		line := playLine(name, g, played)
+		r := play.Report{Exe: g.Exe, Name: name, At: time.Now().Unix(), Secs: int64(played.Seconds())}
+		if ownCheck(g) {
+			r.Check = g.Check
+		}
+		if err := play.AddReport(a.reportsFile(), r); err != nil {
+			config.Logf("%v", err)
+		}
 		config.Logf("%s", line)
 		a.emit("play_end", map[string]any{"game": g, "minutes": int(played.Minutes()), "line": line})
 		if a.store.Get().Notify {
@@ -53,7 +60,15 @@ func (a *App) playSample(r sensors.Reading) {
 	a.play.Update(time.Now(), running, s)
 }
 
+func (a *App) reportsFile() string { return filepath.Join(a.dataDir, "play-reports.json") }
+
+// ownCheck: the check is this session's own, not one kept from before.
+func ownCheck(g play.Game) bool {
+	return g.Check != nil && g.Check.Label != "" && time.Since(time.Unix(g.Check.At, 0)) < time.Minute
+}
+
 func (a *App) bindPlay(b func(string, any)) {
+	b("gbReports", func() []play.Report { return play.Reports(a.reportsFile()) })
 	b("gbPlayList", func() map[string]any {
 		if a.play == nil {
 			return map[string]any{"games": []play.Game{}}

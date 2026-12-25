@@ -71,6 +71,8 @@ jobs:
           "runs as $($o.User)"
           if ($o.User -ne 'LOCAL SERVICE') { throw 'too many rights' }
           $r = Invoke-RestMethod http://127.0.0.1:8787/api/reviews -Method Post -ContentType application/json -Body '{"name":"Test","stars":5,"text":"works fine","ms":9000}'
+          $q = Invoke-RestMethod http://127.0.0.1:8787/api/report -Method Post -ContentType application/json -Body '{"kind":"user","version":"3.1.0","note":"test","text":"log"}'
+          if (-not $q.ok -or @(Get-ChildItem C:\S4G-APP\reviews\reports\*.json).Count -ne 1) { throw 'the report was not kept' }
           if (-not $r.id) { throw 'a review could not be saved' }
           icacls C:\S4G-APP\reviews
           icacls C:\S4G-APP\tools

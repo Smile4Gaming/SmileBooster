@@ -1,5 +1,9 @@
 ﻿# PC Optimizer - UNDO: restore everything apply.ps1 changed, using backup.json
 
+# -Only <file>: a JSON list of { Kind, Name } (Kind: Services | Tasks | Store | Startup). Only
+# those are put back; everything else stays in backup.json, so it can be put back later.
+param([string]$Only = '')
+
 $ErrorActionPreference = 'SilentlyContinue'
 $here       = Split-Path -Parent $MyInvocation.MyCommand.Path
 $backupPath = Join-Path $here 'backup.json'
@@ -18,6 +22,28 @@ if (-not (Test-Path -LiteralPath $backupPath)) {
 }
 $backup = Get-Content -LiteralPath $backupPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $result = New-Object System.Collections.ArrayList
+
+function Get-ItemKey([string]$kind, $x) {
+    switch ($kind) {
+        'Services' { [string]$x.Name }
+        'Tasks'    { "$($x.TaskPath)$($x.TaskName)" }
+        'Store'    { "$($x.Package)|$($x.TaskId)" }
+        'Startup'  { "$($x.Source)|$($x.Entry)" }
+    }
+}
+$rest = $null
+if ($Only) {
+    $pick = @(Get-Content -LiteralPath $Only -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ })
+    if ($pick.Count -eq 0) { exit }
+    $now  = @{}
+    $rest = [ordered]@{ Created = $backup.Created }
+    foreach ($k in 'Services', 'Tasks', 'Store', 'Startup') {
+        $all = @($backup.$k | Where-Object { $_ })
+        $now[$k]  = @($all | Where-Object { $x = $_; @($pick | Where-Object { $_.kind -eq $k -and $_.name -eq (Get-ItemKey $k $x) }).Count -gt 0 })
+        $rest[$k] = @($all | Where-Object { $x = $_; @($pick | Where-Object { $_.kind -eq $k -and $_.name -eq (Get-ItemKey $k $x) }).Count -eq 0 })
+    }
+    $backup = [pscustomobject]@{ Services = $now.Services; Tasks = $now.Tasks; Store = $now.Store; Startup = $now.Startup }
+}
 
 # Services: restore original start type, start again if it was running
 foreach ($s in @($backup.Services | Where-Object { $_ })) {
@@ -65,6 +91,10 @@ foreach ($sp in @($backup.Startup | Where-Object { $_ })) {
 }
 
 @($result) | ConvertTo-Json -Depth 4 | Out-File -LiteralPath $resultPath -Encoding UTF8
-Rename-Item -LiteralPath $backupPath -NewName ('backup-restored-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.json')
+if ($rest -and ($rest.Services.Count + $rest.Tasks.Count + $rest.Store.Count + $rest.Startup.Count) -gt 0) {
+    $rest | ConvertTo-Json -Depth 5 | Out-File -LiteralPath $backupPath -Encoding UTF8
+} else {
+    Rename-Item -LiteralPath $backupPath -NewName ('backup-restored-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.json')
+}
 
 Show-Msg "تم إرجاع كل شيء كما كان ✅`n`nيفضّل إعادة تشغيل الجهاز."

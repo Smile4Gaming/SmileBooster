@@ -163,7 +163,9 @@ function go(page) {
   if ((page === 'record') !== !!S.metersOn) { S.metersOn = page === 'record'; call('gbRecMeters', S.metersOn).catch(() => {}); call('gbRecPreview', S.metersOn).catch(() => {}); prevStream(S.metersOn); }
   if (page === 'record') call('gbRecCameras').catch(() => {});
   if (page === 'optimizer') loadOpt();
-  if (page === 'ready') { readyLoad(); loadPlay(); call('gbAdvice').catch(() => {}); }
+  if (page === 'ready') { readyLoad(); loadPlay(); }
+  if (page === 'reports') { loadReports(); call('gbAdvice').catch(() => {}); }
+  if (page === 'changes') loadChanges();
   if (page === 'gtools') gtOpen();
   if (page === 'games') loadPlay();
   if (page === 'launcher') { renderLauncher(); loadLauncher(); }
@@ -2817,6 +2819,8 @@ window.gbEvent = (name, data) => {
     case 'gt_save_done': gtSaveDone(data || {}); break;
     case 'advice': renderAdvice(data || []); break;
     case 'crash': onCrash(data || {}); break;
+    case 'changes': renderChanges(data || {}); break;
+    case 'change_done': onChangeDone(data || {}); break;
     case 'report': onReport(data || {}); break;
     case 'report_done': onReportDone(data || {}); break;
     case 'log': appendLog(data); break;
@@ -3039,6 +3043,7 @@ function onPlayEnd(d) {
   const g = d.game || {}, v = g.check && g.check.label ? VERDICT[g.check.label] : null;
   toast((d.line || T(`${gameTitle(g.exe)}: لعبت ${d.minutes} دقيقة`, `${gameTitle(g.exe)}: played ${d.minutes} min`)) + '.' + (v ? ' ' + v.t() + '.' : ''));
   if (S.page === 'games' || S.page === 'ready') loadPlay();
+  if (S.page === 'reports') loadReports();
 }
 
 /* ------------------------------------------------------------ game tools: space, saves, sensitivity, upgrades */
@@ -3123,6 +3128,49 @@ document.addEventListener('click', async (e) => {
   else if ((b = q('[data-gtback]'))) {
     if (await modal(T('ترجيع النسخة', 'Put the copy back'), T('التخزينات الحالية تنحفظ بنسخة أول، وبعدها ترجع هالنسخة مكانها. إذا اللعبة تستخدم حفظ Steam السحابي، ممكن يسألك Steam أي نسخة تبي: اختار اللي على جهازك.', 'The current saves are copied first, then this copy takes their place. If the game uses Steam Cloud, Steam may ask which one you want: choose the one on this PC.'), T('رجّعها', 'Put it back'))) { b.disabled = true; call('gbSavesBack', b.dataset.gtback, b.dataset.f).catch(() => {}); }
   }
+});
+
+/* ------------------------------------------------------------ play reports, and what the program changed */
+function loadReports() { call('gbReports').then(renderReports).catch(() => {}); }
+const prNum = (v, u) => v ? `<b dir="ltr">${Math.round(v)}${u}</b>` : '<b>–</b>';
+function renderReports(list) {
+  list = list || []; const r = list[0], c = (r && r.check) || {}, v = VERDICT[c.label];
+  $('prLast').innerHTML = r ? `<div class="card pr-last"><div class="row"><div><small>${T('آخر لعبة', 'Last game')} · ${fmtDay(r.at)}</small><h2><bdi>${esc(r.name || gameTitle(r.exe))}</bdi></h2></div></div>
+    <div class="pr-nums"><div><small>${T('مدة اللعب', 'Played')}</small><b>${fmtPlayed(r.secs)}</b></div><div><small>${T('متوسط الفريمات', 'Average FPS')}</small>${prNum(c.fps, '')}</div><div><small>${T('أعلى حرارة للمعالج', 'Hottest processor')}</small>${prNum(c.cpu_max, '°C')}</div><div><small>${T('أعلى حرارة للكرت', 'Hottest graphics card')}</small>${prNum(c.gpu_max, '°C')}</div></div>
+    ${v ? `<div class="pr-why"><b>${esc(v.t())}</b><p>${esc(v.p())}</p></div>` : `<div class="foot">${T('اللعب كان قصير، فما فيه قراءات كافية للفريمات.', 'It was a short session, so there are not enough readings for the frames.')}</div>`}</div>`
+    : `<div class="card"><div class="empty">${T('ما فيه تقارير للحين. العب ووضع اللعب شغّال، ولما تسكّر اللعبة يطلع تقريرها هني.', 'No reports yet. Play with game mode on, and when you close the game its report shows here.')}</div></div>`;
+  $('prList').innerHTML = list.length > 1 ? `<div class="pr-row pr-head"><span>${T('اللعبة', 'Game')}</span><span>${T('متى', 'When')}</span><span>${T('المدة', 'Length')}</span><span>${T('الفريمات', 'Frames')}</span><span>${T('المعالج / الكرت', 'CPU / GPU')}</span></div>` + list.slice(1).map((x) => { const k = x.check || {}; return `<div class="pr-row"><b><bdi>${esc(x.name || gameTitle(x.exe))}</bdi></b><span>${fmtDay(x.at)}</span><span>${fmtPlayed(x.secs)}</span><span>${k.fps ? T(`${L(String(Math.round(k.fps)))} فريم`, `${Math.round(k.fps)} FPS`) : '–'}</span><span>${k.cpu_max && k.gpu_max ? L(`${Math.round(k.cpu_max)}° / ${Math.round(k.gpu_max)}°`) : '–'}</span></div>`; }).join('') : `<div class="empty">${T('التقارير السابقة تتجمع هني.', 'Earlier reports gather here.')}</div>`;
+}
+S.ch = { list: [] };
+function loadChanges() { if (!S.ch.list.length) $('chList').innerHTML = `<div class="card"><div class="empty">${T('نقرا التعديلات...', 'Reading the changes...')}</div></div>`; call('gbChanges').catch(() => {}); }
+const CH_GROUP = {
+  game: () => [T('إعدادات اللعب بالويندوز', 'Windows settings for games'), T('من صفحة «جاهزية اللعب»', 'From the Game readiness page')],
+  start: () => [T('أشياء وقفناها من إنها تشتغل مع الويندوز', 'Things kept from starting with Windows'), T('من صفحة «تحسين الجهاز»', 'From the PC tune-up page')],
+  net: () => [T('الشبكة', 'Network'), T('من صفحة «الشبكة»', 'From the Network page')],
+  guard: () => [T('إصلاحات الأمان', 'Security fixes'), T('من صفحة «الحماية». ترجيعها يرجّع المشكلة اللي انصلحت.', 'From the Protection page. Putting them back brings back the problem they fixed.')],
+};
+const CH_KIND = { Services: () => T('خدمة', 'Service'), Tasks: () => T('مهمة مجدولة', 'Scheduled task'), Store: () => T('برنامج من المتجر', 'Store app'), Startup: () => T('برنامج', 'Program') };
+function chName(c) {
+  if (c.group === 'game') return READY[c.key] ? READY[c.key].t() : c.key;
+  if (c.group === 'net') return c.kind === 'dns' ? T('تغيير DNS', 'DNS changed') : c.kind === 'nic' ? T('توفير الطاقة بكرت الشبكة', 'Network card power saving') : T('تغيير DNS وتوفير الطاقة بكرت الشبكة', 'DNS and network card power saving');
+  return c.show || T('إصلاحات أمان', 'Security fixes');
+}
+function renderChanges(d) {
+  S.ch.list = d.list || []; const by = {}; S.ch.list.forEach((c, i) => (by[c.group] = by[c.group] || []).push([c, i]));
+  $('chList').innerHTML = S.ch.list.length ? ['game', 'start', 'net', 'guard'].filter((g) => by[g]).map((g) => { const [t, s] = CH_GROUP[g](); return `<div class="card"><h2>${t}</h2><div class="sub">${s}</div>${by[g].map(([c, i]) => `<div class="ch-row"><div><b><bdi>${esc(chName(c))}</bdi></b><small>${[CH_KIND[c.kind] ? CH_KIND[c.kind]() : '', c.when ? L(esc(c.when.slice(0, 16))) : ''].filter(Boolean).join(' · ')}</small></div><button class="btn small" data-chundo="${i}"><svg><use href="#i-undo"/></svg>${T('رجّع', 'Put back')}</button></div>`).join('')}</div>`; }).join('')
+    : `<div class="card"><div class="empty">${T('ما فيه تعديلات الحين ✓ جهازك مثل ما كان.', 'No changes now ✓ Your PC is as it was.')}</div></div>`;
+}
+function onChangeDone(d) {
+  if (d.busy) { toast(T('فيه شغل ثاني يشتغل الحين. انتظره يخلص وجرّب.', 'Something else is running now. Let it finish, then try.'), 'warn'); loadChanges(); }
+  else if (d.ok) { toast(T(`رجع «${chName(d)}» مثل ما كان ✓`, `“${chName(d)}” is back as it was ✓`), 'ok'); if (['start', 'game', 'net'].includes(d.group)) toast(T('بعض التعديلات ما ترجع كاملة إلا بعد ما تعيد تشغيل الجهاز.', 'Some changes are only fully back after you restart the PC.')); }
+  else if (d.admin) onReadyDone({ admin: true, id: d.key });
+  else toast(T('ما رجع: ', "It wasn't put back: ") + (d.error || ''), 'err');
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-chundo]'); if (!b) return; const c = S.ch.list[+b.dataset.chundo]; if (!c) return;
+  if (!await modal(T('ترجيع التعديل', 'Put it back'), c.group === 'guard' ? T('هذا إصلاح أمان. إذا رجّعته ترجع المشكلة اللي كانت قبله. متأكد؟', 'This was a security fix. Putting it back brings back the problem it fixed. Are you sure?') : T(`يرجع <b>${esc(chName(c))}</b> مثل ما كان قبل البرنامج.`, `<b>${esc(chName(c))}</b> goes back to how it was before the program.`), T('رجّع', 'Put back'), c.group === 'guard')) return;
+  document.querySelectorAll('[data-chundo]').forEach((x) => { x.disabled = true; }); b.textContent = T('نرجّعه...', 'Putting it back...');
+  call('gbChangeUndo', { group: c.group, kind: c.kind, key: c.key, show: c.show || '' }).catch(() => loadChanges());
 });
 
 /* ------------------------------------------------------------ reporting a problem */
@@ -3240,6 +3288,10 @@ const HELP = {
   gtools: H('مساحة ألعابك، ونسخ من تخزيناتها، وتحويل الحساسية من لعبة للثانية.', 'The space your games take, copies of their saves, and your sensitivity turned from one game to another.',
     ['«المنسية» توريك الألعاب اللي ما لعبتها من زمان وكم تاخذ.', 'قبل لا ترجّع نسخة تخزين، سكّر اللعبة.', 'محوّل الحساسية للتصويب العادي، مو للمنظار.'],
     ['“Forgotten” shows games you have not played for long and the space they take.', 'Close the game before you put a copy of its saves back.', 'The sensitivity is for normal aim, not for scopes.']),
+  reports: H('كم لعبت، والفريمات، والحرارة بعد كل لعبة، وأي قطعة تفرق لو بترقّي جهازك.', 'How long you played, the frame rate and the temperatures after each game, and which part would help if you upgrade.',
+    ['التقرير ينضاف بروحه لما تسكّر اللعبة.', 'لازم وضع اللعب يكون شغّال.'], ['A report is added by itself when you close the game.', 'Game mode has to be on.']),
+  changes: H('كل شي غيّره البرنامج بجهازك، ومعاه زر يرجعه.', 'Everything the program changed on your PC, with a button to put it back.',
+    ['اضغط «رجّع» جنب التعديل، وبس هو يرجع.', 'بعض التعديلات تحتاج تعيد تشغيل الجهاز.'], ['Press “Put back” beside a change; only that one goes back.', 'Some changes need the PC restarted.']),
   studio: H('تمنتج أي فيديو من جهازك، وتحفظه كمشروع ترجع له متى ما تبي.', 'Edit any video on your PC, and save it as a project to come back to.',
     ['اضغط «افتح الاستوديو فاضي» وأضف فيديوهاتك.', 'بالاستوديو اضغط «احفظ المشروع»، وبعدها كل تعديل ينحفظ بروحه.', 'افتح ملف المشروع بضغطتين من أي مجلد وكمّل عليه.'],
     ['Press “Open the studio empty” and add your videos.', 'In the studio press “Save the project”; after that every change saves by itself.', 'Double-click the project file in any folder to go on with it.']),

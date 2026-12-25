@@ -126,8 +126,19 @@ func OptApply(keys []string) OptResult {
 	return r
 }
 
-// OptUndo puts everything the optimizer changed back as it was.
-func OptUndo() OptResult {
+// OptChanges lists what the optimizer turned off and can put back.
+func OptChanges() []OptChange {
+	migrateOptimizer()
+	b, err := os.ReadFile(filepath.Join(optDir(), "backup.json"))
+	if err != nil {
+		return nil
+	}
+	return parseOptChanges(b)
+}
+
+// OptUndo puts everything the optimizer changed back as it was, or only the
+// things given.
+func OptUndo(only ...OptChange) OptResult {
 	migrateOptimizer()
 	if !optBackupInfo().Has {
 		return OptResult{OK: true, Message: i18n.T("ما فيه شي يحتاج رجوع.")}
@@ -138,7 +149,16 @@ func OptUndo() OptResult {
 	}
 	res := filepath.Join(dst, "undo-result.json")
 	_ = os.Remove(res)
-	_ = runPSEnv(dst, "undo.ps1", 10*time.Minute, []string{"SB_HEADLESS=1"})
+	var args []string
+	if len(only) > 0 {
+		pick := filepath.Join(dst, "undo-only.json")
+		b, _ := json.Marshal(only)
+		if err := os.WriteFile(pick, b, 0o644); err != nil {
+			return OptResult{Message: err.Error(), Backup: optBackupInfo()}
+		}
+		args = []string{"-Only", pick}
+	}
+	_ = runPSEnv(dst, "undo.ps1", 10*time.Minute, []string{"SB_HEADLESS=1"}, args...)
 	out, err := os.ReadFile(res)
 	if err != nil {
 		return OptResult{Message: i18n.T("ما اشتغل الرجوع. جرّب مرة ثانية."), Backup: optBackupInfo()}

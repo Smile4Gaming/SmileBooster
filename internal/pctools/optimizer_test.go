@@ -158,3 +158,16 @@ func TestApplyUndoResults(t *testing.T) {
 		t.Errorf("single-object undo = %+v", u)
 	}
 }
+
+func TestOptChanges(t *testing.T) {
+	got := parseOptChanges([]byte(`{"Created":"2026-12-01T10:00:00","Services":{"Name":"AdobeUpdateService","StartMode":"Auto"},"Tasks":[{"TaskPath":"\\A\\","TaskName":"Up"}],"Store":[{"Package":"Microsoft.Teams_8we","TaskId":"T"}],"Startup":[{"Source":"HKCU_Run","Entry":"Steam","Approved":null}]}`))
+	want := []OptChange{{"Services", "AdobeUpdateService", "AdobeUpdateService"}, {"Tasks", "\\A\\Up", "Up"}, {"Store", "Microsoft.Teams_8we|T", "Microsoft.Teams"}, {"Startup", "HKCU_Run|Steam", "Steam"}}
+	if len(got) != len(want) {
+		t.Fatalf("%+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("%+v, want %+v", got[i], want[i])
+		}
+	}
+}

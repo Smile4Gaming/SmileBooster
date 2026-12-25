@@ -386,6 +386,49 @@ func parseOptBackup(b []byte) OptBackup {
 	return OptBackup{Has: n > 0, Created: c, Count: n}
 }
 
+// OptChange is one thing the optimizer turned off and can put back.
+type OptChange struct {
+	Kind string `json:"kind"` // Services | Tasks | Store | Startup
+	Name string `json:"name"` // as undo.ps1 knows it
+	Show string `json:"show"`
+}
+
+// parseOptChanges lists what backup.json can put back.
+func parseOptChanges(b []byte) []OptChange {
+	var raw struct{ Services, Tasks, Store, Startup json.RawMessage }
+	if json.Unmarshal(trimBOM(b), &raw) != nil {
+		return nil
+	}
+	var out []OptChange
+	add := func(kind string, items json.RawMessage) {
+		for _, x := range list(items) {
+			var it struct{ Name, TaskPath, TaskName, Package, TaskId, Source, Entry string }
+			if json.Unmarshal(x, &it) != nil {
+				continue
+			}
+			c := OptChange{Kind: kind}
+			switch kind {
+			case "Services":
+				c.Name, c.Show = it.Name, it.Name
+			case "Tasks":
+				c.Name, c.Show = it.TaskPath+it.TaskName, it.TaskName
+			case "Store":
+				c.Name, c.Show = it.Package+"|"+it.TaskId, strings.SplitN(it.Package, "_", 2)[0]
+			case "Startup":
+				c.Name, c.Show = it.Source+"|"+it.Entry, strings.TrimSuffix(it.Entry, ".lnk")
+			}
+			if c.Show != "" {
+				out = append(out, c)
+			}
+		}
+	}
+	add("Services", raw.Services)
+	add("Tasks", raw.Tasks)
+	add("Store", raw.Store)
+	add("Startup", raw.Startup)
+	return out
+}
+
 // ---------------------------------------------------------------- performance check
 
 // PerfCheck is one line of the performance check.

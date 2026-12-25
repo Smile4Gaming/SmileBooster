@@ -267,7 +267,7 @@ func playLine(name string, g play.Game, played time.Duration) string {
 	if m >= 60 {
 		s = fmt.Sprintf(i18n.T("لعبت %s: %d ساعة و %d دقيقة"), name, m/60, m%60)
 	}
-	if c := g.Check; c != nil && time.Since(time.Unix(c.At, 0)) < time.Minute { // this session's own check, not an old one
+	if c := g.Check; ownCheck(g) {
 		if c.FPS > 0 {
 			s += fmt.Sprintf(i18n.T(" · متوسط %.0f فريم"), c.FPS)
 		}

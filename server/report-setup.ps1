@@ -1,4 +1,4 @@
-# Problem reports: keeps the secret link of the private Discord channel on this
+﻿# Problem reports: keeps the secret link of the private Discord channel on this
 # server, for the reviews program only. Run it as administrator.
 #Requires -RunAsAdministrator
 $ErrorActionPreference = 'Stop'

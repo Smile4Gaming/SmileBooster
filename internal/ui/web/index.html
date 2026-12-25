@@ -96,6 +96,7 @@
     <nav class="nav subnav" id="subTabs" aria-label="صفحات القسم" hidden>
       <div class="nav-items" data-g="play" hidden>
         <button data-page="launcher"><svg><use href="#i-lib"/></svg>مكتبة ألعابي</button>
+        <button data-page="reports"><svg><use href="#i-fps"/></svg>تقارير اللعب</button>
         <button data-page="ready"><svg><use href="#i-gauge"/></svg>جاهزية اللعب</button>
         <button data-page="games"><svg><use href="#i-game"/></svg>الألعاب</button>
         <button data-page="gtools"><svg><use href="#i-wrench"/></svg>أدوات الألعاب</button>
@@ -120,6 +121,7 @@
         <button data-page="clean"><svg><use href="#i-clean"/></svg>تنظيف الملفات المؤقتة</button>
         <button data-page="guard"><svg><use href="#i-shield"/></svg>الحماية</button>
         <button data-page="updates"><svg><use href="#i-update"/></svg>تحديث البرامج</button>
+        <button data-page="changes"><svg><use href="#i-undo"/></svg>سجل التعديلات</button>
         <button data-page="maint" data-adv><svg><use href="#i-wrench"/></svg>الصيانة</button>
         <button data-page="specs" data-adv><svg><use href="#i-spec"/></svg>مواصفات الجهاز</button>
       </div>
@@ -252,11 +254,24 @@
         <div class="sub">وأنت تلعب، البرنامج يشوف إذا كرت الشاشة هو اللي يحدد الفريمات، ولا المعالج، ولا حد للفريمات. النتيجة تطلع هني بعد كل جلسة لعب.</div>
         <div id="playLast"></div>
       </div>
+    </section>
+
+    <section class="page" id="page-reports">
+      <h1>تقارير اللعب</h1>
+      <p class="lead">بعد كل لعبة تلقى هني كم لعبت، والفريمات، والحرارة. لازم وضع اللعب يكون شغّال وتلعب أكثر من دقيقة.</p>
+      <div id="prLast"></div>
+      <div class="card"><h2>آخر 30 مرة لعبت</h2><div id="prList"></div></div>
       <div class="card">
         <h2>شنو أرقّي بجهازي؟</h2>
         <div class="sub">من ألعابك اللي لعبتها، نقولك أي قطعة تفرق معاك فعلاً، والأشياء المجانية أول.</div>
         <div id="advList"></div>
       </div>
+    </section>
+
+    <section class="page" id="page-changes">
+      <h1>سجل التعديلات</h1>
+      <p class="lead">كل شي غيّره البرنامج بجهازك وللحين شغّال. اضغط «رجّع» جنب أي واحد ويرجع مثل ما كان، والباقي ما يتأثر.</p>
+      <div id="chList"></div>
     </section>
 
     <section class="page" id="page-gtools">

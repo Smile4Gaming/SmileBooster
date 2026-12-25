@@ -1065,6 +1065,7 @@ func (a *App) bind() {
 	a.bindMontage(b)
 	a.bindGameTools(b)
 	a.bindReport(b)
+	a.bindChanges(b)
 	a.bindPreview(b)
 	a.bindEase(b)
 	a.bindLauncher(b)

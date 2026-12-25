@@ -11,8 +11,16 @@
     "en": "Game tools: what each game takes and the forgotten ones, copies of your saves to put back any time, and a sensitivity converter between games."
    },
    {
-    "ar": "تقرير بسطر بعد كل لعبة: كم لعبت ومتوسط الفريمات وأعلى حرارة. ونصيحة أي قطعة تفرق معاك لو بترقّي جهازك.",
-    "en": "A one-line report after each game: how long you played, the average frame rate and the highest temperatures. And advice on which part would really help if you upgrade."
+    "ar": "تقارير اللعب: بعد كل لعبة كم لعبت ومتوسط الفريمات وأعلى حرارة، وآخر 30 مرة لعبت. ومعاها نصيحة أي قطعة تفرق معاك لو بترقّي جهازك.",
+    "en": "Play reports: after each game, how long you played, the average frame rate and the highest temperatures, with the last 30 times kept. And advice on which part would really help if you upgrade."
+   },
+   {
+    "ar": "سجل التعديلات: كل شي غيّره البرنامج بجهازك بصفحة وحدة، ومعاه زر يرجّع كل تعديل بروحه.",
+    "en": "Changes: everything the program changed on your PC on one page, each with its own button to put it back."
+   },
+   {
+    "ar": "بلّغ عن مشكلة: زر بالقائمة، وصفحة تطلع بروحها إذا انقفل البرنامج أو الاستوديو. ما ينرسل شي بدون موافقتك، وتشوف كل اللي بينرسل.",
+    "en": "Report a problem: a button in the sidebar, and a page that shows by itself if the program or the studio closes. Nothing is sent without your say, and you see all that is sent."
    },
    {
     "ar": "تلعب وتلقى مقاطعك جاهزة: البرنامج يسمع صوتك وانت تلعب ويحفظ أقوى اللقطات بروحه، ولما تخلص يقولك كم لقطة عندك.",

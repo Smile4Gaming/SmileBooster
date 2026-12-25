@@ -803,7 +803,7 @@
  "سبتايتل": "Subtitles",
  "سجل آخر تعديل": "Last change log",
  "سجل الإصلاحات والرجوع": "Fix history and undo",
- "سجل التعديلات": "Edit history",
+ "سجل التعديلات": "Changes",
  "سجل التعديلات (Ctrl+H)": "Edit history (Ctrl+H)",
  "سجلات قديمة لأدوات الإصلاح والتحديث، ويندوز يكتب غيرها": "Old logs of the repair and update tools; Windows writes new ones",
  "سجلات ويندوز القديمة (CBS و DISM والتحديثات)": "Old Windows logs (CBS, DISM and updates)",
@@ -1484,5 +1484,11 @@
  "صارت مشكلة": "Something went wrong",
  "افتح Smile Booster عشان تشوفها، وتقدر تبلّغنا عنها.": "Open Smile Booster to see it, and you can report it to us.",
  "انرسل البلاغ": "The report was sent",
- "ما انرسل البلاغ:": "The report wasn't sent:"
+ "ما انرسل البلاغ:": "The report wasn't sent:",
+ "تقارير اللعب": "Play reports",
+ "بعد كل لعبة تلقى هني كم لعبت، والفريمات، والحرارة. لازم وضع اللعب يكون شغّال وتلعب أكثر من دقيقة.": "After each game you find here how long you played, the frame rate and the temperatures. Game mode has to be on, and you have to play for more than a minute.",
+ "آخر 30 مرة لعبت": "The last 30 times you played",
+ "كل شي غيّره البرنامج بجهازك وللحين شغّال. اضغط «رجّع» جنب أي واحد ويرجع مثل ما كان، والباقي ما يتأثر.": "Everything the program changed on your PC that is still in effect. Press Put back beside any of them and it goes back to how it was; the rest is not affected.",
+ "سجل التعديلات: رجّعنا «%s» مثل ما كان (%.0f ثانية)": "Changes: “%s” is back as it was (%.0f s)",
+ "سجل التعديلات: ما رجع «%s»: %v": "Changes: “%s” was not put back: %v"
 }
