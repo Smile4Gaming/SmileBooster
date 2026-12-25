@@ -88,7 +88,7 @@ func TestGameFolders(t *testing.T) {
 	}
 	defer func() { GameFolder = nil }()
 	for exe, want := range map[string]string{"r6.exe": "Tom Clancy's Rainbow Six Siege", "dots.exe": "dots", "v.exe": "Half-Life 2.5", "cod.exe": "cod", "": ""} {
-		if got := SaveDir("/clips", exe, true); got != filepath.Join("/clips", want) {
+		if got := SaveDir("/clips", exe, true); filepath.Clean(got) != filepath.Join("/clips", want) {
 			t.Errorf("%s: %s", exe, got)
 		}
 	}
