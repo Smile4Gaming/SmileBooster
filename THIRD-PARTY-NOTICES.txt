@@ -3,7 +3,7 @@ Smile Booster - third-party notices
 
 Smile Booster includes or uses the following software. Thank you to their authors.
 
-1) PawnIO driver installer (PawnIO_setup.exe, version 2.1.0.0)
+1) PawnIO driver installer (PawnIO_setup.exe, version 2.2.0)
    Copyright (c) namazso. Unmodified, digitally signed installer as published at
    https://github.com/namazso/PawnIO.Setup  - Source code: https://github.com/namazso/PawnIO
    License: GNU General Public License v2 (driver). The same installer is
@@ -657,9 +657,9 @@ FFmpeg is free software licensed under the GNU Lesser General Public License
 version 3 (this build uses --enable-version3 and no GPL components).
 Copyright (c) 2000-2026 the FFmpeg developers. https://ffmpeg.org
 
-Build: "ffmpeg-n8.1-latest-win64-lgpl-8.1" from the FFmpeg-Builds project
+Build: "ffmpeg-n8.1.4-45-gf8dfad3613-win64-lgpl-8.1" (24 Dec 2026) from the FFmpeg-Builds project
        https://github.com/BtbN/FFmpeg-Builds (build scripts and configuration)
-Source code of this FFmpeg version: https://github.com/FFmpeg/FFmpeg (tag n8.1)
+Source code of this FFmpeg version: https://github.com/FFmpeg/FFmpeg (release/8.1 branch, commit f8dfad3613)
 The source of every library included in the build is listed and linked by the
 build project above. You may replace ffmpeg.exe in the Smile Booster folder
 with your own build of FFmpeg.

@@ -15,6 +15,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -25,8 +27,75 @@ import (
 //go:embed scripts
 var scriptsFS embed.FS
 
-// toolsDir is <appdata>\SmileBooster\tools — where scripts live and write output.
-func toolsDir() string { return filepath.Join(config.Dir(), "tools") }
+// userTools is <appdata>\SmileBooster\tools, where these files were kept up to
+// 3.0.0, and still are for a copy that isn't installed or isn't administrator.
+func userTools() string { return filepath.Join(config.Dir(), "tools") }
+
+// toolsDir is where scripts live and write output. They run as administrator,
+// so they are kept where only administrators can change them.
+var toolsDir = sync.OnceValue(func() string {
+	dir, ok := winsys.SafeDir("tools")
+	if !ok {
+		return userTools()
+	}
+	if done := filepath.Join(dir, "moved.txt"); !fileExists(done) {
+		if err := moveTools(userTools(), dir); err != nil {
+			config.Logf("tools: %v", err)
+		} else {
+			_ = os.WriteFile(done, []byte(time.Now().Format(time.RFC3339)), 0o644)
+		}
+	}
+	return dir
+})
+
+// moveTools copies the reports and backups from one tools folder to another
+// (files already there are kept), points the backups' paths at the new place,
+// and then deletes the old folder. Scripts aren't copied: the program's own are
+// written before each use.
+func moveTools(from, to string) error {
+	if !fileExists(from) {
+		return nil
+	}
+	err := filepath.WalkDir(from, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(from, p)
+		if err != nil {
+			return err
+		}
+		dst := filepath.Join(to, rel)
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0o755)
+		}
+		if !d.Type().IsRegular() || strings.EqualFold(filepath.Ext(p), ".ps1") || fileExists(dst) {
+			return nil // links are never followed
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if strings.EqualFold(d.Name(), "fix_results.json") {
+			b = []byte(rewriteRoot(string(b), filepath.Join(from, "guard"), filepath.Join(to, "guard")))
+		}
+		return os.WriteFile(dst, b, 0o644)
+	})
+	if err != nil {
+		return err // the old folder stays
+	}
+	return os.RemoveAll(from)
+}
+
+// KeepForUninstall puts the reports and backups back in the user's folder, so
+// they stay when the program is deleted but its settings are kept.
+func KeepForUninstall() {
+	if dir, ok := winsys.SafeDir("tools"); ok && fileExists(filepath.Join(dir, "moved.txt")) {
+		if err := moveTools(dir, userTools()); err != nil {
+			config.Logf("tools: %v", err)
+		}
+		_ = os.Remove(filepath.Join(userTools(), "moved.txt"))
+	}
+}
 
 // ensure extracts one tool's embedded scripts (e.g. "network") into the app-data
 // folder, refreshing them so the versions shipped with the app are always used.
@@ -47,7 +116,9 @@ func ensure(tool string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		_ = os.WriteFile(filepath.Join(dst, e.Name()), data, 0o644)
+		if err := os.WriteFile(filepath.Join(dst, e.Name()), data, 0o644); err != nil {
+			return "", err // never run a script that isn't the program's own
+		}
 	}
 	return dst, nil
 }

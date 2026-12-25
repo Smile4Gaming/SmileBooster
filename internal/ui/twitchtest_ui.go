@@ -17,6 +17,7 @@ import (
 	"gamebooster/internal/pctools"
 	"gamebooster/internal/twitchtest"
 	"gamebooster/internal/w32"
+	"gamebooster/internal/winsys"
 )
 
 // ttState is where getting and starting TwitchTest stands.
@@ -29,7 +30,16 @@ var ttState struct {
 	err       string
 }
 
-func ttRoot() string { return filepath.Join(localAppData(), config.AppName, "Tools", "TwitchTest") }
+// ttRoot is where TwitchTest is kept. It runs as administrator, so when this
+// program does too it is kept where only administrators can change it.
+var ttRoot = sync.OnceValue(func() string {
+	old := filepath.Join(localAppData(), config.AppName, "Tools", "TwitchTest")
+	if dir, ok := winsys.SafeDir("TwitchTest"); ok {
+		_ = os.RemoveAll(old) // up to 3.0.0; it is downloaded again
+		return dir
+	}
+	return old
+})
 
 func ttInfo() map[string]any {
 	ttState.mu.Lock()
@@ -113,6 +123,24 @@ func (a *App) ttOpen() {
 						fail(i18n.T("Windows Defender ما رضى على ملف TwitchTest، فحذفناه وما شغّلناه."))
 						return
 					}
+					// it must be the exact file known for this version; a version
+					// newer than this program knows is the user's choice
+					body, err := os.ReadFile(newExe)
+					match, sure := twitchtest.Check(ver, body)
+					if err != nil || (sure && !match) {
+						_ = os.RemoveAll(tmp)
+						fail(i18n.T("ملف TwitchTest اللي نزل مو نفس الملف الأصلي (بصمته مختلفة)، فحذفناه وما شغّلناه."))
+						return
+					}
+					if !sure && w32.MessageBox(0, fmt.Sprintf(i18n.T("نزلت نسخة جديدة من TwitchTest (%s) من موقعه الرسمي، وما نعرف بصمتها للحين. تبي تستخدمها؟"), ver),
+						config.AppTitle, w32.MB_YESNO|w32.MB_ICONQUESTION) != w32.IDYES {
+						_ = os.RemoveAll(tmp)
+						if exe == "" {
+							fail(i18n.T("ما نزّلنا النسخة الجديدة لأنك ما وافقت عليها."))
+							return
+						}
+						goto start
+					}
 					final := filepath.Join(root, ver)
 					_ = os.RemoveAll(final)
 					if err := os.Rename(tmp, final); err != nil {
@@ -134,6 +162,7 @@ func (a *App) ttOpen() {
 			}
 		}
 	}
+start:
 	if exe == "" {
 		fail(i18n.T("ما قدرنا نوصل لموقع TwitchTest. تأكد من الإنترنت وجرّب مرة ثانية."))
 		return
@@ -145,6 +174,14 @@ func (a *App) ttOpen() {
 	// TwitchTest reads the connection's details, which Windows gives only to
 	// programs running as administrator: Windows asks first if needed.
 	// It is told not to send the results anywhere.
+	// Its file is checked once more and held so nothing can swap it meanwhile.
+	unlock, err := winsys.LockFile(exe, func(b []byte) bool { match, sure := twitchtest.Check(have, b); return match || !sure })
+	if err != nil {
+		_ = os.RemoveAll(filepath.Dir(exe))
+		fail(i18n.T("ملف TwitchTest اللي عندك تغيّر عن الأصلي، فحذفناه وما شغّلناه. جرّب مرة ثانية وبيتحمّل من جديد."))
+		return
+	}
+	defer unlock()
 	r, _, _ := w32.ShellExecuteW.Call(0, w32.StrPtr("runas"), w32.StrPtr(exe), w32.StrPtr("--disable-data-upload"),
 		w32.StrPtr(filepath.Dir(exe)), w32.SW_SHOWNORMAL)
 	if r <= 32 {

@@ -7,6 +7,7 @@ package main
 import (
 	"fmt"
 	"gamebooster/internal/i18n"
+	"gamebooster/internal/sysdir"
 	"log"
 	"os"
 	"path/filepath"
@@ -65,16 +66,30 @@ func main() {
 		}
 	}()
 
+	// Windows starts the program in the folder of the file that was double-
+	// clicked; nothing should ever be looked for there
+	leaveFolder := func(v string) string {
+		if p, err := filepath.Abs(v); err == nil && v != "" {
+			v = p
+		}
+		_ = os.Chdir(sysdir.System())
+		return v
+	}
+
 	// the clip studio runs as its own window and process
 	if v, ok := flagValue(args, "--studio"); ok {
+		v = leaveFolder(v)
 		studio.Run(v, has(args, "--trim"))
 		return
 	}
 	// a saved studio project (also what a double click on a .sbproj file runs)
 	if v, ok := flagValue(args, "--project"); ok {
+		v = leaveFolder(v)
 		studio.OpenProject(v)
 		return
 	}
+
+	leaveFolder("")
 
 	// Stream Deck / shortcuts: SmileBooster.exe --color "Profile name" | normal | next
 	if v, ok := flagValue(args, "--color"); ok {

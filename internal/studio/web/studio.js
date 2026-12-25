@@ -2239,7 +2239,7 @@ function renderTools(body) {
     <p>${S.cursor ? T('يكبّر بنعومة حول الماوس بالأماكن اللي تختارها، ويرجع لحاله.', 'Zooms in smoothly around the mouse where you choose, then back out.') : T('هالمقطع ما فيه مكان الماوس محفوظ (يتسجّل بالمقاطع الجديدة بس). التكبير بيكون على نص الشاشة.', "This clip has no saved mouse position (only new recordings have it). The zoom will be on the middle of the screen.")}</p>
     <div class="fld"><label>${T('قوة التكبير', 'Zoom strength')}<b translate="no">${zl.toFixed(1)}×</b></label><input type="range" id="zLevel" data-unit="×" min="1.2" max="3" step="0.1" value="${zl}"></div>
     <div class="row wrap"><button class="btn small" onclick="addZoomHere()"><svg><use href="#i-plus"/></svg>${T('كبّر هني', 'Zoom here')}</button>${S.cursor ? `<button class="btn small" onclick="autoZoom()">${T('تلقائي (لما تستخدم الماوس)', 'Automatic (when you use the mouse)')}</button>` : ''}</div>
-    ${S.P.zoom.regions.map((r, i) => `<div class="list-item" style="margin-top:6px"><span class="nm" translate="no" dir="ltr">${fmt(r.from)} → ${fmt(r.to)}</span><button class="ibtn" onclick="seekSrc(${r.from})" title="${T('روح له', 'Go there')}"><svg><use href="#i-play"/></svg></button><button class="ibtn" onclick="delZoom(${i})" title="${T('احذف', 'Delete')}"><svg><use href="#i-x"/></svg></button></div>`).join('')}
+    ${S.P.zoom.regions.map((r, i) => `<div class="list-item" style="margin-top:6px"><span class="nm" translate="no" dir="ltr">${fmt(r.from)} → ${fmt(r.to)}</span><button class="ibtn" data-t="${+r.from}" onclick="seekSrc(+this.dataset.t)" title="${T('روح له', 'Go there')}"><svg><use href="#i-play"/></svg></button><button class="ibtn" data-i="${i}" onclick="delZoom(+this.dataset.i)" title="${T('احذف', 'Delete')}"><svg><use href="#i-x"/></svg></button></div>`).join('')}
   </div>
   <div class="tool"><h5><svg><use href="#i-photo"/></svg>${T('صورة مصغرة', 'Thumbnail')}</h5>
     <p>${T('قوالب جاهزة ليوتيوب من لقطات الفيديو، تكتب عليها وتحط ملصقات وصور.', 'Ready templates for YouTube from the video’s frames, with your words, stickers and pictures.')}</p>
@@ -2682,7 +2682,7 @@ function inspOv(o) {
   <!--more--><div class="grid2">${fld(T('يبدأ', 'Starts'), null, `<input type="number" id="ovStart" step="0.1" min="0" value="${o.start.toFixed(2)}">`)}${fld(T('ينتهي', 'Ends'), null, `<input type="number" id="ovEnd" step="0.1" min="0" value="${o.end.toFixed(2)}">`)}</div>
   ${keysSection(o, 'ov')}<!--/more-->
   <div class="hr"></div>
-  <div class="row wrap"><button class="btn small" onclick="ovFromHere()">${T('يبدأ من المؤشر', 'Start at the playhead')}</button><button class="btn small" onclick="${o.vt ? 'duplicateSel()' : 'dupOv()'}">${T('نسخة ثانية', 'Duplicate')}</button><button class="btn small danger" onclick="deleteSel()"><svg><use href="#i-del"/></svg>${T('احذف', 'Delete')}</button></div>`;
+  <div class="row wrap"><button class="btn small" onclick="ovFromHere()">${T('يبدأ من المؤشر', 'Start at the playhead')}</button><button class="btn small" data-vt="${o.vt ? 1 : ''}" onclick="this.dataset.vt ? duplicateSel() : dupOv()">${T('نسخة ثانية', 'Duplicate')}</button><button class="btn small danger" onclick="deleteSel()"><svg><use href="#i-del"/></svg>${T('احذف', 'Delete')}</button></div>`;
 }
 function toHex(c) {
   if (/^#[0-9a-f]{6}$/i.test(c)) return c;
@@ -2986,7 +2986,7 @@ async function runExport(preset) {
   } finally { if (short) { S.P = P0; S.exp.temp = false; if (S.exp.preset0) S.exp.preset = S.exp.preset0; capShown = null; renderAll(); } }
 }
 function savedList(clips) {
-  return clips.map((c) => `<div class="saved-row"><b translate="no" dir="auto">${esc((c.file || '').split(/[\\/]/).pop())}</b><span class="row"><button class="btn small" onclick="call('stOpen', ${esc(JSON.stringify(c.file || ''))})"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn small" onclick="call('stReveal', ${esc(JSON.stringify(c.file || ''))})"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button></span></div>`).join('');
+  return clips.map((c) => `<div class="saved-row"><b translate="no" dir="auto">${esc((c.file || '').split(/[\\/]/).pop())}</b><span class="row"><button class="btn small" data-f="${esc(c.file || '')}" onclick="call('stOpen', this.dataset.f)"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn small" data-f="${esc(c.file || '')}" onclick="call('stReveal', this.dataset.f)"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button></span></div>`).join('');
 }
 function showExportProgress() {
   const html = `<div style="text-align:center;padding:10px 0"><div class="big-pct" translate="no">${Math.round((S.exp.pct || 0) * 100)}%</div>
@@ -3016,7 +3016,7 @@ function onExport(d) {
     const c = d.clip || {};
     closeModal(true);
     modal(T('انحفظ الفيديو ✓', 'Video saved ✓'), `<div><b translate="no" dir="auto">${esc((c.file || '').split(/[\\/]/).pop())}</b></div><div class="foot" style="margin-top:6px">${T('ياخذته', 'Took')} ${fmt(d.secs || 0, false)} · ${T('ينحفظ بالمكتبة بعد', 'It is in the library too')}</div>
-      <div class="row" style="margin-top:14px"><button class="btn" onclick="call('stOpen', ${esc(JSON.stringify(c.file || ''))})"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn" onclick="call('stReveal', ${esc(JSON.stringify(c.file || ''))})"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button></div>`,
+      <div class="row" style="margin-top:14px"><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stOpen', this.dataset.f)"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stReveal', this.dataset.f)"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button></div>`,
     T('تمام', 'OK'), { noCancel: true });
   }
 }
@@ -3068,7 +3068,7 @@ function onTrim(d) {
   if (d.error) { $('trimNote').textContent = d.error; return; }
   if (d.done) {
     const f = (d.clip || {}).file || '';
-    $('trimNote').innerHTML = `${T('انحفظ ✓', 'Saved ✓')} <b dir="auto">${esc(f.split(/[\\/]/).pop())}</b> <button class="btn small" onclick="call('stReveal', ${esc(JSON.stringify(f))})">${T('افتح مكانه', 'Show in folder')}</button>`;
+    $('trimNote').innerHTML = `${T('انحفظ ✓', 'Saved ✓')} <b dir="auto">${esc(f.split(/[\\/]/).pop())}</b> <button class="btn small" data-f="${esc(f)}" onclick="call('stReveal', this.dataset.f)">${T('افتح مكانه', 'Show in folder')}</button>`;
   }
 }
 function openFullStudio() {
@@ -4545,7 +4545,7 @@ async function bumpOpen(kind, id, made) {
       ${inp('name', 'اسم القناة', 'Channel name', T('اسم قناتك', 'Your channel'))}
       <div id="bpTagBox">${inp('tag', 'سطر صغير (اختياري)', 'Small line (optional)', T('مثال: أقوى لحظات اللعب', 'e.g. Best gaming moments'))}</div>
       ${fld(T('الشعار', 'Logo'), null, '<div id="bpLogo"></div>')}
-      ${fld(T('الألوان', 'Colours'), null, `<div class="bump-cols">${BUMP_COLORS.map(([a, c]) => `<button data-bc="${a},${c}" style="background:linear-gradient(120deg,${a} 50%,${c} 50%)" aria-label="${T('لونين', 'Two colours')} ${a} ${c}"></button>`).join('')}</div><div class="row" style="margin-top:6px"><input type="color" id="bpC1" aria-label="${T('اللون الأول', 'First colour')}" value="${b.c1}"><input type="color" id="bpC2" aria-label="${T('اللون الثاني', 'Second colour')}" value="${b.c2}"></div>`)}
+      ${fld(T('الألوان', 'Colours'), null, `<div class="bump-cols">${BUMP_COLORS.map(([a, c]) => `<button data-bc="${a},${c}" style="background:linear-gradient(120deg,${a} 50%,${c} 50%)" aria-label="${T('لونين', 'Two colours')} ${a} ${c}"></button>`).join('')}</div><div class="row" style="margin-top:6px"><input type="color" id="bpC1" aria-label="${T('اللون الأول', 'First colour')}" value="${toHex(b.c1)}"><input type="color" id="bpC2" aria-label="${T('اللون الثاني', 'Second colour')}" value="${toHex(b.c2)}"></div>`)}
       ${fld(T('الخط', 'Font'), null, `<select id="bpFont">${fonts}</select>`)}
       ${intro ? '' : fld(T('حساباتك (اللي تتركه فاضي ما يطلع، لحد 6)', 'Your accounts (empty ones are left out, up to 6)'), null, `<div class="bump-note"><b>${T('شعارات المنصات', 'Platform logos')}</b>${T('اضغط المربع اللي جنب اسم المنصة وحط شعارها. لازم الصورة تكون مفرّغة من الخلفية وبصيغة:', 'Press the square beside a platform and add its logo. The picture must have no background and be a')}<span translate="no" dir="ltr">PNG</span></div><div class="foot c-warn" id="bpIconWarn" role="status" style="margin-bottom:8px" hidden></div><div class="bump-acc">${BUMP_PLACES.map(([k, n]) => `<div class="acc"><span data-bi="${k}"></span><span translate="no">${k === 'web' ? T('موقع', 'Website') : n}</span><input type="text" dir="ltr" maxlength="50" data-bh="${k}" aria-label="${n}" value="${esc(b.handles[k] || '')}"></div>`).join('')}</div>`)}
       ${fld(T('المدة', 'Length'), `${o.dur}s`, `<input type="range" id="bpDur" min="${intro ? 3 : 5}" max="${intro ? 8 : 20}" step="0.5" value="${o.dur}">`)}

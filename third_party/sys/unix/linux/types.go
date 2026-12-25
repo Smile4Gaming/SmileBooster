@@ -54,6 +54,7 @@ package unix
 #include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/param.h>
+#include <sys/pidfd.h>
 #include <sys/ptrace.h>
 #include <sys/resource.h>
 #include <sys/select.h>
@@ -117,10 +118,12 @@ struct termios2 {
 #include <linux/fs.h>
 #include <linux/fsverity.h>
 #include <linux/genetlink.h>
+#include <linux/gpio.h>
 #include <linux/hdreg.h>
 #include <linux/hidraw.h>
 #include <linux/icmp.h>
 #include <linux/icmpv6.h>
+#include <linux/if_addrlabel.h>
 #include <linux/if_alg.h>
 #include <linux/if_bridge.h>
 #include <linux/if_packet.h>
@@ -129,11 +132,13 @@ struct termios2 {
 #include <linux/if_xdp.h>
 #include <linux/inet_diag.h>
 #include <linux/ipc.h>
+#include <linux/ipmi.h>
 #include <linux/kcm.h>
 #include <linux/keyctl.h>
 #include <linux/landlock.h>
 #include <linux/loop.h>
 #include <linux/lwtunnel.h>
+#include <linux/mempolicy.h>
 #include <linux/mpls_iptunnel.h>
 #include <linux/ncsi.h>
 #include <linux/net_namespace.h>
@@ -148,6 +153,7 @@ struct termios2 {
 #include <linux/nexthop.h>
 #include <linux/nfc.h>
 #include <linux/nl80211.h>
+#include <linux/nsfs.h>
 #include <linux/openat2.h>
 #include <linux/perf_event.h>
 #include <linux/pps.h>
@@ -211,6 +217,34 @@ typedef struct {
 	unsigned int		st_pad4;
 
 	long			st_blocks;
+} my_stat;
+#elif defined(__sparc__) && defined(__arch64__)
+
+// The glibc and kernel stat do not agree on sparc64 either: glibc puts st_ino
+// at offset 16 and st_nlink at 28, the kernel at 8 and 16. The raw syscalls
+// fill the kernel's struct stat64, so use that, with the same adjustments as
+// above.
+typedef struct {
+	unsigned long		st_dev;
+	unsigned long		st_ino;
+	unsigned long		st_nlink;
+
+	unsigned int		st_mode;
+	unsigned int		st_uid;
+	unsigned int		st_gid;
+	unsigned int		__pad0;
+
+	unsigned long		st_rdev;
+	long			st_size;
+	long			st_blksize;
+	long			st_blocks;
+
+	// Declared as six separate longs in the kernel.
+	struct timespec		st_atim;
+	struct timespec		st_mtim;
+	struct timespec		st_ctim;
+
+	long			__unused[3];
 } my_stat;
 #else
 typedef struct stat my_stat;
@@ -535,6 +569,16 @@ struct my_ptp_perout_request {
 	unsigned int flags;
 	struct ptp_clock_time on;
 };
+
+// the one defined in linux/nsfs.h has anonymous nested struct
+struct my_ns_id_req {
+	__u32 size;
+	__u32 spare;
+	__u64 ns_id;
+	__u32 ns_type;
+	__u32 spare2;
+	__u64 user_ns_id;
+};
 */
 import "C"
 
@@ -561,6 +605,8 @@ type (
 // Time
 
 type Timespec C.struct_timespec
+
+type KernelTimespec C.struct___kernel_timespec
 
 type Timeval C.struct_timeval
 
@@ -770,6 +816,8 @@ type PacketMreq C.struct_packet_mreq
 
 type Msghdr C.struct_msghdr
 
+type Mmsghdr C.struct_mmsghdr
+
 type Cmsghdr C.struct_cmsghdr
 
 type Inet4Pktinfo C.struct_in_pktinfo
@@ -824,6 +872,7 @@ const (
 	SizeofIPv6Mreq          = C.sizeof_struct_ipv6_mreq
 	SizeofPacketMreq        = C.sizeof_struct_packet_mreq
 	SizeofMsghdr            = C.sizeof_struct_msghdr
+	SizeofMmsghdr           = C.sizeof_struct_mmsghdr
 	SizeofCmsghdr           = C.sizeof_struct_cmsghdr
 	SizeofInet4Pktinfo      = C.sizeof_struct_in_pktinfo
 	SizeofInet6Pktinfo      = C.sizeof_struct_in6_pktinfo
@@ -839,107 +888,115 @@ const (
 // Netlink routing and interface messages
 
 const (
-	NDA_UNSPEC         = C.NDA_UNSPEC
-	NDA_DST            = C.NDA_DST
-	NDA_LLADDR         = C.NDA_LLADDR
-	NDA_CACHEINFO      = C.NDA_CACHEINFO
-	NDA_PROBES         = C.NDA_PROBES
-	NDA_VLAN           = C.NDA_VLAN
-	NDA_PORT           = C.NDA_PORT
-	NDA_VNI            = C.NDA_VNI
-	NDA_IFINDEX        = C.NDA_IFINDEX
-	NDA_MASTER         = C.NDA_MASTER
-	NDA_LINK_NETNSID   = C.NDA_LINK_NETNSID
-	NDA_SRC_VNI        = C.NDA_SRC_VNI
-	NTF_USE            = C.NTF_USE
-	NTF_SELF           = C.NTF_SELF
-	NTF_MASTER         = C.NTF_MASTER
-	NTF_PROXY          = C.NTF_PROXY
-	NTF_EXT_LEARNED    = C.NTF_EXT_LEARNED
-	NTF_OFFLOADED      = C.NTF_OFFLOADED
-	NTF_ROUTER         = C.NTF_ROUTER
-	NUD_INCOMPLETE     = C.NUD_INCOMPLETE
-	NUD_REACHABLE      = C.NUD_REACHABLE
-	NUD_STALE          = C.NUD_STALE
-	NUD_DELAY          = C.NUD_DELAY
-	NUD_PROBE          = C.NUD_PROBE
-	NUD_FAILED         = C.NUD_FAILED
-	NUD_NOARP          = C.NUD_NOARP
-	NUD_PERMANENT      = C.NUD_PERMANENT
-	NUD_NONE           = C.NUD_NONE
-	IFA_UNSPEC         = C.IFA_UNSPEC
-	IFA_ADDRESS        = C.IFA_ADDRESS
-	IFA_LOCAL          = C.IFA_LOCAL
-	IFA_LABEL          = C.IFA_LABEL
-	IFA_BROADCAST      = C.IFA_BROADCAST
-	IFA_ANYCAST        = C.IFA_ANYCAST
-	IFA_CACHEINFO      = C.IFA_CACHEINFO
-	IFA_MULTICAST      = C.IFA_MULTICAST
-	IFA_FLAGS          = C.IFA_FLAGS
-	IFA_RT_PRIORITY    = C.IFA_RT_PRIORITY
-	IFA_TARGET_NETNSID = C.IFA_TARGET_NETNSID
-	RT_SCOPE_UNIVERSE  = C.RT_SCOPE_UNIVERSE
-	RT_SCOPE_SITE      = C.RT_SCOPE_SITE
-	RT_SCOPE_LINK      = C.RT_SCOPE_LINK
-	RT_SCOPE_HOST      = C.RT_SCOPE_HOST
-	RT_SCOPE_NOWHERE   = C.RT_SCOPE_NOWHERE
-	RT_TABLE_UNSPEC    = C.RT_TABLE_UNSPEC
-	RT_TABLE_COMPAT    = C.RT_TABLE_COMPAT
-	RT_TABLE_DEFAULT   = C.RT_TABLE_DEFAULT
-	RT_TABLE_MAIN      = C.RT_TABLE_MAIN
-	RT_TABLE_LOCAL     = C.RT_TABLE_LOCAL
-	RT_TABLE_MAX       = C.RT_TABLE_MAX
-	RTA_UNSPEC         = C.RTA_UNSPEC
-	RTA_DST            = C.RTA_DST
-	RTA_SRC            = C.RTA_SRC
-	RTA_IIF            = C.RTA_IIF
-	RTA_OIF            = C.RTA_OIF
-	RTA_GATEWAY        = C.RTA_GATEWAY
-	RTA_PRIORITY       = C.RTA_PRIORITY
-	RTA_PREFSRC        = C.RTA_PREFSRC
-	RTA_METRICS        = C.RTA_METRICS
-	RTA_MULTIPATH      = C.RTA_MULTIPATH
-	RTA_FLOW           = C.RTA_FLOW
-	RTA_CACHEINFO      = C.RTA_CACHEINFO
-	RTA_TABLE          = C.RTA_TABLE
-	RTA_MARK           = C.RTA_MARK
-	RTA_MFC_STATS      = C.RTA_MFC_STATS
-	RTA_VIA            = C.RTA_VIA
-	RTA_NEWDST         = C.RTA_NEWDST
-	RTA_PREF           = C.RTA_PREF
-	RTA_ENCAP_TYPE     = C.RTA_ENCAP_TYPE
-	RTA_ENCAP          = C.RTA_ENCAP
-	RTA_EXPIRES        = C.RTA_EXPIRES
-	RTA_PAD            = C.RTA_PAD
-	RTA_UID            = C.RTA_UID
-	RTA_TTL_PROPAGATE  = C.RTA_TTL_PROPAGATE
-	RTA_IP_PROTO       = C.RTA_IP_PROTO
-	RTA_SPORT          = C.RTA_SPORT
-	RTA_DPORT          = C.RTA_DPORT
-	RTN_UNSPEC         = C.RTN_UNSPEC
-	RTN_UNICAST        = C.RTN_UNICAST
-	RTN_LOCAL          = C.RTN_LOCAL
-	RTN_BROADCAST      = C.RTN_BROADCAST
-	RTN_ANYCAST        = C.RTN_ANYCAST
-	RTN_MULTICAST      = C.RTN_MULTICAST
-	RTN_BLACKHOLE      = C.RTN_BLACKHOLE
-	RTN_UNREACHABLE    = C.RTN_UNREACHABLE
-	RTN_PROHIBIT       = C.RTN_PROHIBIT
-	RTN_THROW          = C.RTN_THROW
-	RTN_NAT            = C.RTN_NAT
-	RTN_XRESOLVE       = C.RTN_XRESOLVE
-	SizeofNlMsghdr     = C.sizeof_struct_nlmsghdr
-	SizeofNlMsgerr     = C.sizeof_struct_nlmsgerr
-	SizeofRtGenmsg     = C.sizeof_struct_rtgenmsg
-	SizeofNlAttr       = C.sizeof_struct_nlattr
-	SizeofRtAttr       = C.sizeof_struct_rtattr
-	SizeofIfInfomsg    = C.sizeof_struct_ifinfomsg
-	SizeofIfAddrmsg    = C.sizeof_struct_ifaddrmsg
-	SizeofIfaCacheinfo = C.sizeof_struct_ifa_cacheinfo
-	SizeofRtMsg        = C.sizeof_struct_rtmsg
-	SizeofRtNexthop    = C.sizeof_struct_rtnexthop
-	SizeofNdUseroptmsg = C.sizeof_struct_nduseroptmsg
-	SizeofNdMsg        = C.sizeof_struct_ndmsg
+	NDA_UNSPEC            = C.NDA_UNSPEC
+	NDA_DST               = C.NDA_DST
+	NDA_LLADDR            = C.NDA_LLADDR
+	NDA_CACHEINFO         = C.NDA_CACHEINFO
+	NDA_PROBES            = C.NDA_PROBES
+	NDA_VLAN              = C.NDA_VLAN
+	NDA_PORT              = C.NDA_PORT
+	NDA_VNI               = C.NDA_VNI
+	NDA_IFINDEX           = C.NDA_IFINDEX
+	NDA_MASTER            = C.NDA_MASTER
+	NDA_LINK_NETNSID      = C.NDA_LINK_NETNSID
+	NDA_SRC_VNI           = C.NDA_SRC_VNI
+	NTF_USE               = C.NTF_USE
+	NTF_SELF              = C.NTF_SELF
+	NTF_MASTER            = C.NTF_MASTER
+	NTF_PROXY             = C.NTF_PROXY
+	NTF_EXT_LEARNED       = C.NTF_EXT_LEARNED
+	NTF_OFFLOADED         = C.NTF_OFFLOADED
+	NTF_ROUTER            = C.NTF_ROUTER
+	NUD_INCOMPLETE        = C.NUD_INCOMPLETE
+	NUD_REACHABLE         = C.NUD_REACHABLE
+	NUD_STALE             = C.NUD_STALE
+	NUD_DELAY             = C.NUD_DELAY
+	NUD_PROBE             = C.NUD_PROBE
+	NUD_FAILED            = C.NUD_FAILED
+	NUD_NOARP             = C.NUD_NOARP
+	NUD_PERMANENT         = C.NUD_PERMANENT
+	NUD_NONE              = C.NUD_NONE
+	IFA_UNSPEC            = C.IFA_UNSPEC
+	IFA_ADDRESS           = C.IFA_ADDRESS
+	IFA_LOCAL             = C.IFA_LOCAL
+	IFA_LABEL             = C.IFA_LABEL
+	IFA_BROADCAST         = C.IFA_BROADCAST
+	IFA_ANYCAST           = C.IFA_ANYCAST
+	IFA_CACHEINFO         = C.IFA_CACHEINFO
+	IFA_MULTICAST         = C.IFA_MULTICAST
+	IFA_FLAGS             = C.IFA_FLAGS
+	IFA_RT_PRIORITY       = C.IFA_RT_PRIORITY
+	IFA_TARGET_NETNSID    = C.IFA_TARGET_NETNSID
+	IFAL_LABEL            = C.IFAL_LABEL
+	IFAL_ADDRESS          = C.IFAL_ADDRESS
+	RT_SCOPE_UNIVERSE     = C.RT_SCOPE_UNIVERSE
+	RT_SCOPE_SITE         = C.RT_SCOPE_SITE
+	RT_SCOPE_LINK         = C.RT_SCOPE_LINK
+	RT_SCOPE_HOST         = C.RT_SCOPE_HOST
+	RT_SCOPE_NOWHERE      = C.RT_SCOPE_NOWHERE
+	RT_TABLE_UNSPEC       = C.RT_TABLE_UNSPEC
+	RT_TABLE_COMPAT       = C.RT_TABLE_COMPAT
+	RT_TABLE_DEFAULT      = C.RT_TABLE_DEFAULT
+	RT_TABLE_MAIN         = C.RT_TABLE_MAIN
+	RT_TABLE_LOCAL        = C.RT_TABLE_LOCAL
+	RT_TABLE_MAX          = C.RT_TABLE_MAX
+	RTA_UNSPEC            = C.RTA_UNSPEC
+	RTA_DST               = C.RTA_DST
+	RTA_SRC               = C.RTA_SRC
+	RTA_IIF               = C.RTA_IIF
+	RTA_OIF               = C.RTA_OIF
+	RTA_GATEWAY           = C.RTA_GATEWAY
+	RTA_PRIORITY          = C.RTA_PRIORITY
+	RTA_PREFSRC           = C.RTA_PREFSRC
+	RTA_METRICS           = C.RTA_METRICS
+	RTA_MULTIPATH         = C.RTA_MULTIPATH
+	RTA_FLOW              = C.RTA_FLOW
+	RTA_CACHEINFO         = C.RTA_CACHEINFO
+	RTA_TABLE             = C.RTA_TABLE
+	RTA_MARK              = C.RTA_MARK
+	RTA_MFC_STATS         = C.RTA_MFC_STATS
+	RTA_VIA               = C.RTA_VIA
+	RTA_NEWDST            = C.RTA_NEWDST
+	RTA_PREF              = C.RTA_PREF
+	RTA_ENCAP_TYPE        = C.RTA_ENCAP_TYPE
+	RTA_ENCAP             = C.RTA_ENCAP
+	RTA_EXPIRES           = C.RTA_EXPIRES
+	RTA_PAD               = C.RTA_PAD
+	RTA_UID               = C.RTA_UID
+	RTA_TTL_PROPAGATE     = C.RTA_TTL_PROPAGATE
+	RTA_IP_PROTO          = C.RTA_IP_PROTO
+	RTA_SPORT             = C.RTA_SPORT
+	RTA_DPORT             = C.RTA_DPORT
+	RTN_UNSPEC            = C.RTN_UNSPEC
+	RTN_UNICAST           = C.RTN_UNICAST
+	RTN_LOCAL             = C.RTN_LOCAL
+	RTN_BROADCAST         = C.RTN_BROADCAST
+	RTN_ANYCAST           = C.RTN_ANYCAST
+	RTN_MULTICAST         = C.RTN_MULTICAST
+	RTN_BLACKHOLE         = C.RTN_BLACKHOLE
+	RTN_UNREACHABLE       = C.RTN_UNREACHABLE
+	RTN_PROHIBIT          = C.RTN_PROHIBIT
+	RTN_THROW             = C.RTN_THROW
+	RTN_NAT               = C.RTN_NAT
+	RTN_XRESOLVE          = C.RTN_XRESOLVE
+	PREFIX_UNSPEC         = C.PREFIX_UNSPEC
+	PREFIX_ADDRESS        = C.PREFIX_ADDRESS
+	PREFIX_CACHEINFO      = C.PREFIX_CACHEINFO
+	SizeofNlMsghdr        = C.sizeof_struct_nlmsghdr
+	SizeofNlMsgerr        = C.sizeof_struct_nlmsgerr
+	SizeofRtGenmsg        = C.sizeof_struct_rtgenmsg
+	SizeofNlAttr          = C.sizeof_struct_nlattr
+	SizeofRtAttr          = C.sizeof_struct_rtattr
+	SizeofIfInfomsg       = C.sizeof_struct_ifinfomsg
+	SizeofPrefixmsg       = C.sizeof_struct_prefixmsg
+	SizeofPrefixCacheinfo = C.sizeof_struct_prefix_cacheinfo
+	SizeofIfAddrmsg       = C.sizeof_struct_ifaddrmsg
+	SizeofIfAddrlblmsg    = C.sizeof_struct_ifaddrlblmsg
+	SizeofIfaCacheinfo    = C.sizeof_struct_ifa_cacheinfo
+	SizeofRtMsg           = C.sizeof_struct_rtmsg
+	SizeofRtNexthop       = C.sizeof_struct_rtnexthop
+	SizeofNdUseroptmsg    = C.sizeof_struct_nduseroptmsg
+	SizeofNdMsg           = C.sizeof_struct_ndmsg
 )
 
 type NlMsghdr C.struct_nlmsghdr
@@ -954,7 +1011,13 @@ type RtAttr C.struct_rtattr
 
 type IfInfomsg C.struct_ifinfomsg
 
+type Prefixmsg C.struct_prefixmsg
+
+type PrefixCacheinfo C.struct_prefix_cacheinfo
+
 type IfAddrmsg C.struct_ifaddrmsg
+
+type IfAddrlblmsg C.struct_ifaddrlblmsg
 
 type IfaCacheinfo C.struct_ifa_cacheinfo
 
@@ -1022,22 +1085,6 @@ type Ustat_t C.struct_ustat
 type EpollEvent C.struct_my_epoll_event
 
 const (
-	AT_EMPTY_PATH   = C.AT_EMPTY_PATH
-	AT_FDCWD        = C.AT_FDCWD
-	AT_NO_AUTOMOUNT = C.AT_NO_AUTOMOUNT
-	AT_REMOVEDIR    = C.AT_REMOVEDIR
-
-	AT_STATX_SYNC_AS_STAT = C.AT_STATX_SYNC_AS_STAT
-	AT_STATX_FORCE_SYNC   = C.AT_STATX_FORCE_SYNC
-	AT_STATX_DONT_SYNC    = C.AT_STATX_DONT_SYNC
-
-	AT_RECURSIVE = C.AT_RECURSIVE
-
-	AT_SYMLINK_FOLLOW   = C.AT_SYMLINK_FOLLOW
-	AT_SYMLINK_NOFOLLOW = C.AT_SYMLINK_NOFOLLOW
-
-	AT_EACCESS = C.AT_EACCESS
-
 	OPEN_TREE_CLONE   = C.OPEN_TREE_CLONE
 	OPEN_TREE_CLOEXEC = C.OPEN_TREE_CLOEXEC
 
@@ -1071,6 +1118,22 @@ const (
 type OpenHow C.struct_open_how
 
 const SizeofOpenHow = C.sizeof_struct_open_how
+
+type NsIdReq C.struct_my_ns_id_req
+
+const (
+	NS_ID_REQ_SIZE_VER0 = C.NS_ID_REQ_SIZE_VER0
+	LISTNS_CURRENT_USER = C.LISTNS_CURRENT_USER
+
+	TIME_NS   = C.TIME_NS
+	MNT_NS    = C.MNT_NS
+	CGROUP_NS = C.CGROUP_NS
+	UTS_NS    = C.UTS_NS
+	IPC_NS    = C.IPC_NS
+	USER_NS   = C.USER_NS
+	PID_NS    = C.PID_NS
+	NET_NS    = C.NET_NS
+)
 
 const (
 	RESOLVE_BENEATH       = C.RESOLVE_BENEATH
@@ -2293,8 +2356,11 @@ const (
 	NFT_PAYLOAD_LL_HEADER             = C.NFT_PAYLOAD_LL_HEADER
 	NFT_PAYLOAD_NETWORK_HEADER        = C.NFT_PAYLOAD_NETWORK_HEADER
 	NFT_PAYLOAD_TRANSPORT_HEADER      = C.NFT_PAYLOAD_TRANSPORT_HEADER
+	NFT_PAYLOAD_INNER_HEADER          = C.NFT_PAYLOAD_INNER_HEADER
+	NFT_PAYLOAD_TUN_HEADER            = C.NFT_PAYLOAD_TUN_HEADER
 	NFT_PAYLOAD_CSUM_NONE             = C.NFT_PAYLOAD_CSUM_NONE
 	NFT_PAYLOAD_CSUM_INET             = C.NFT_PAYLOAD_CSUM_INET
+	NFT_PAYLOAD_CSUM_SCTP             = C.NFT_PAYLOAD_CSUM_SCTP
 	NFT_PAYLOAD_L4CSUM_PSEUDOHDR      = C.NFT_PAYLOAD_L4CSUM_PSEUDOHDR
 	NFTA_PAYLOAD_UNSPEC               = C.NFTA_PAYLOAD_UNSPEC
 	NFTA_PAYLOAD_DREG                 = C.NFTA_PAYLOAD_DREG
@@ -2381,6 +2447,11 @@ const (
 	NFT_CT_AVGPKT                     = C.NFT_CT_AVGPKT
 	NFT_CT_ZONE                       = C.NFT_CT_ZONE
 	NFT_CT_EVENTMASK                  = C.NFT_CT_EVENTMASK
+	NFT_CT_SRC_IP                     = C.NFT_CT_SRC_IP
+	NFT_CT_DST_IP                     = C.NFT_CT_DST_IP
+	NFT_CT_SRC_IP6                    = C.NFT_CT_SRC_IP6
+	NFT_CT_DST_IP6                    = C.NFT_CT_DST_IP6
+	NFT_CT_ID                         = C.NFT_CT_ID
 	NFTA_CT_UNSPEC                    = C.NFTA_CT_UNSPEC
 	NFTA_CT_DREG                      = C.NFTA_CT_DREG
 	NFTA_CT_KEY                       = C.NFTA_CT_KEY
@@ -3105,8 +3176,25 @@ const (
 )
 
 // generated by:
-// perl -nlE '/^\s*(RTNLGRP_\w+)/ && say "$1 = C.$1"' include/uapi/linux/rtnetlink.h
+// perl -nlE '/^\s*((RTNLGRP_|TCA_)\w+)/ && say "$1 = C.$1"' include/uapi/linux/rtnetlink.h
 const (
+	TCA_UNSPEC            = C.TCA_UNSPEC
+	TCA_KIND              = C.TCA_KIND
+	TCA_OPTIONS           = C.TCA_OPTIONS
+	TCA_STATS             = C.TCA_STATS
+	TCA_XSTATS            = C.TCA_XSTATS
+	TCA_RATE              = C.TCA_RATE
+	TCA_FCNT              = C.TCA_FCNT
+	TCA_STATS2            = C.TCA_STATS2
+	TCA_STAB              = C.TCA_STAB
+	TCA_PAD               = C.TCA_PAD
+	TCA_DUMP_INVISIBLE    = C.TCA_DUMP_INVISIBLE
+	TCA_CHAIN             = C.TCA_CHAIN
+	TCA_HW_OFFLOAD        = C.TCA_HW_OFFLOAD
+	TCA_INGRESS_BLOCK     = C.TCA_INGRESS_BLOCK
+	TCA_EGRESS_BLOCK      = C.TCA_EGRESS_BLOCK
+	TCA_DUMP_FLAGS        = C.TCA_DUMP_FLAGS
+	TCA_EXT_WARN_MSG      = C.TCA_EXT_WARN_MSG
 	RTNLGRP_NONE          = C.RTNLGRP_NONE
 	RTNLGRP_LINK          = C.RTNLGRP_LINK
 	RTNLGRP_NOTIFY        = C.RTNLGRP_NOTIFY
@@ -3141,6 +3229,18 @@ const (
 	RTNLGRP_IPV6_MROUTE_R = C.RTNLGRP_IPV6_MROUTE_R
 	RTNLGRP_NEXTHOP       = C.RTNLGRP_NEXTHOP
 	RTNLGRP_BRVLAN        = C.RTNLGRP_BRVLAN
+	RTNLGRP_MCTP_IFADDR   = C.RTNLGRP_MCTP_IFADDR
+	RTNLGRP_TUNNEL        = C.RTNLGRP_TUNNEL
+	RTNLGRP_STATS         = C.RTNLGRP_STATS
+	RTNLGRP_IPV4_MCADDR   = C.RTNLGRP_IPV4_MCADDR
+	RTNLGRP_IPV6_MCADDR   = C.RTNLGRP_IPV6_MCADDR
+	RTNLGRP_IPV6_ACADDR   = C.RTNLGRP_IPV6_ACADDR
+	TCA_ROOT_UNSPEC       = C.TCA_ROOT_UNSPEC
+	TCA_ROOT_TAB          = C.TCA_ROOT_TAB
+	TCA_ROOT_FLAGS        = C.TCA_ROOT_FLAGS
+	TCA_ROOT_COUNT        = C.TCA_ROOT_COUNT
+	TCA_ROOT_TIME_DELTA   = C.TCA_ROOT_TIME_DELTA
+	TCA_ROOT_EXT_WARN_MSG = C.TCA_ROOT_EXT_WARN_MSG
 )
 
 // Capabilities
@@ -3556,7 +3656,11 @@ type FsverityEnableArg C.struct_fsverity_enable_arg
 
 type Nhmsg C.struct_nhmsg
 
+const SizeofNhmsg = C.sizeof_struct_nhmsg
+
 type NexthopGrp C.struct_nexthop_grp
+
+const SizeofNexthopGrp = C.sizeof_struct_nexthop_grp
 
 const (
 	NHA_UNSPEC     = C.NHA_UNSPEC
@@ -3823,6 +3927,15 @@ const (
 	ETHTOOL_MSG_PSE_GET                       = C.ETHTOOL_MSG_PSE_GET
 	ETHTOOL_MSG_PSE_SET                       = C.ETHTOOL_MSG_PSE_SET
 	ETHTOOL_MSG_RSS_GET                       = C.ETHTOOL_MSG_RSS_GET
+	ETHTOOL_MSG_PLCA_GET_CFG                  = C.ETHTOOL_MSG_PLCA_GET_CFG
+	ETHTOOL_MSG_PLCA_SET_CFG                  = C.ETHTOOL_MSG_PLCA_SET_CFG
+	ETHTOOL_MSG_PLCA_GET_STATUS               = C.ETHTOOL_MSG_PLCA_GET_STATUS
+	ETHTOOL_MSG_MM_GET                        = C.ETHTOOL_MSG_MM_GET
+	ETHTOOL_MSG_MM_SET                        = C.ETHTOOL_MSG_MM_SET
+	ETHTOOL_MSG_MODULE_FW_FLASH_ACT           = C.ETHTOOL_MSG_MODULE_FW_FLASH_ACT
+	ETHTOOL_MSG_PHY_GET                       = C.ETHTOOL_MSG_PHY_GET
+	ETHTOOL_MSG_TSCONFIG_GET                  = C.ETHTOOL_MSG_TSCONFIG_GET
+	ETHTOOL_MSG_TSCONFIG_SET                  = C.ETHTOOL_MSG_TSCONFIG_SET
 	ETHTOOL_MSG_USER_MAX                      = C.ETHTOOL_MSG_USER_MAX
 	ETHTOOL_MSG_KERNEL_NONE                   = C.ETHTOOL_MSG_KERNEL_NONE
 	ETHTOOL_MSG_STRSET_GET_REPLY              = C.ETHTOOL_MSG_STRSET_GET_REPLY
@@ -3863,6 +3976,16 @@ const (
 	ETHTOOL_MSG_MODULE_NTF                    = C.ETHTOOL_MSG_MODULE_NTF
 	ETHTOOL_MSG_PSE_GET_REPLY                 = C.ETHTOOL_MSG_PSE_GET_REPLY
 	ETHTOOL_MSG_RSS_GET_REPLY                 = C.ETHTOOL_MSG_RSS_GET_REPLY
+	ETHTOOL_MSG_PLCA_GET_CFG_REPLY            = C.ETHTOOL_MSG_PLCA_GET_CFG_REPLY
+	ETHTOOL_MSG_PLCA_GET_STATUS_REPLY         = C.ETHTOOL_MSG_PLCA_GET_STATUS_REPLY
+	ETHTOOL_MSG_PLCA_NTF                      = C.ETHTOOL_MSG_PLCA_NTF
+	ETHTOOL_MSG_MM_GET_REPLY                  = C.ETHTOOL_MSG_MM_GET_REPLY
+	ETHTOOL_MSG_MM_NTF                        = C.ETHTOOL_MSG_MM_NTF
+	ETHTOOL_MSG_MODULE_FW_FLASH_NTF           = C.ETHTOOL_MSG_MODULE_FW_FLASH_NTF
+	ETHTOOL_MSG_PHY_GET_REPLY                 = C.ETHTOOL_MSG_PHY_GET_REPLY
+	ETHTOOL_MSG_PHY_NTF                       = C.ETHTOOL_MSG_PHY_NTF
+	ETHTOOL_MSG_TSCONFIG_GET_REPLY            = C.ETHTOOL_MSG_TSCONFIG_GET_REPLY
+	ETHTOOL_MSG_TSCONFIG_SET_REPLY            = C.ETHTOOL_MSG_TSCONFIG_SET_REPLY
 	ETHTOOL_MSG_KERNEL_MAX                    = C.ETHTOOL_MSG_KERNEL_MAX
 	ETHTOOL_FLAG_COMPACT_BITSETS              = C.ETHTOOL_FLAG_COMPACT_BITSETS
 	ETHTOOL_FLAG_OMIT_REPLY                   = C.ETHTOOL_FLAG_OMIT_REPLY
@@ -3970,6 +4093,11 @@ const (
 	ETHTOOL_A_RINGS_TCP_DATA_SPLIT            = C.ETHTOOL_A_RINGS_TCP_DATA_SPLIT
 	ETHTOOL_A_RINGS_CQE_SIZE                  = C.ETHTOOL_A_RINGS_CQE_SIZE
 	ETHTOOL_A_RINGS_TX_PUSH                   = C.ETHTOOL_A_RINGS_TX_PUSH
+	ETHTOOL_A_RINGS_RX_PUSH                   = C.ETHTOOL_A_RINGS_RX_PUSH
+	ETHTOOL_A_RINGS_TX_PUSH_BUF_LEN           = C.ETHTOOL_A_RINGS_TX_PUSH_BUF_LEN
+	ETHTOOL_A_RINGS_TX_PUSH_BUF_LEN_MAX       = C.ETHTOOL_A_RINGS_TX_PUSH_BUF_LEN_MAX
+	ETHTOOL_A_RINGS_HDS_THRESH                = C.ETHTOOL_A_RINGS_HDS_THRESH
+	ETHTOOL_A_RINGS_HDS_THRESH_MAX            = C.ETHTOOL_A_RINGS_HDS_THRESH_MAX
 	ETHTOOL_A_RINGS_MAX                       = C.ETHTOOL_A_RINGS_MAX
 	ETHTOOL_A_CHANNELS_UNSPEC                 = C.ETHTOOL_A_CHANNELS_UNSPEC
 	ETHTOOL_A_CHANNELS_HEADER                 = C.ETHTOOL_A_CHANNELS_HEADER
@@ -4036,6 +4164,8 @@ const (
 	ETHTOOL_A_TSINFO_TX_TYPES                 = C.ETHTOOL_A_TSINFO_TX_TYPES
 	ETHTOOL_A_TSINFO_RX_FILTERS               = C.ETHTOOL_A_TSINFO_RX_FILTERS
 	ETHTOOL_A_TSINFO_PHC_INDEX                = C.ETHTOOL_A_TSINFO_PHC_INDEX
+	ETHTOOL_A_TSINFO_STATS                    = C.ETHTOOL_A_TSINFO_STATS
+	ETHTOOL_A_TSINFO_HWTSTAMP_PROVIDER        = C.ETHTOOL_A_TSINFO_HWTSTAMP_PROVIDER
 	ETHTOOL_A_TSINFO_MAX                      = C.ETHTOOL_A_TSINFO_MAX
 	ETHTOOL_A_CABLE_TEST_UNSPEC               = C.ETHTOOL_A_CABLE_TEST_UNSPEC
 	ETHTOOL_A_CABLE_TEST_HEADER               = C.ETHTOOL_A_CABLE_TEST_HEADER
@@ -4122,6 +4252,19 @@ const (
 	ETHTOOL_A_TUNNEL_INFO_MAX                 = C.ETHTOOL_A_TUNNEL_INFO_MAX
 )
 
+const (
+	TCP_V4_FLOW    = C.TCP_V4_FLOW
+	UDP_V4_FLOW    = C.UDP_V4_FLOW
+	TCP_V6_FLOW    = C.TCP_V6_FLOW
+	UDP_V6_FLOW    = C.UDP_V6_FLOW
+	ESP_V4_FLOW    = C.ESP_V4_FLOW
+	ESP_V6_FLOW    = C.ESP_V6_FLOW
+	IP_USER_FLOW   = C.IP_USER_FLOW
+	IPV6_USER_FLOW = C.IPV6_USER_FLOW
+	IPV6_FLOW      = C.IPV6_FLOW
+	ETHER_FLOW     = C.ETHER_FLOW
+)
+
 const SPEED_UNKNOWN = C.SPEED_UNKNOWN
 
 type EthtoolDrvinfo C.struct_ethtool_drvinfo
@@ -4131,19 +4274,29 @@ type EthtoolTsInfo C.struct_ethtool_ts_info
 type HwTstampConfig C.struct_hwtstamp_config
 
 const (
-	HWTSTAMP_FILTER_NONE            = C.HWTSTAMP_FILTER_NONE
-	HWTSTAMP_FILTER_ALL             = C.HWTSTAMP_FILTER_ALL
-	HWTSTAMP_FILTER_SOME            = C.HWTSTAMP_FILTER_SOME
-	HWTSTAMP_FILTER_PTP_V1_L4_EVENT = C.HWTSTAMP_FILTER_PTP_V1_L4_EVENT
-	HWTSTAMP_FILTER_PTP_V2_L4_EVENT = C.HWTSTAMP_FILTER_PTP_V2_L4_EVENT
-	HWTSTAMP_FILTER_PTP_V2_L2_EVENT = C.HWTSTAMP_FILTER_PTP_V2_L2_EVENT
-	HWTSTAMP_FILTER_PTP_V2_EVENT    = C.HWTSTAMP_FILTER_PTP_V2_EVENT
+	HWTSTAMP_FILTER_NONE                = C.HWTSTAMP_FILTER_NONE
+	HWTSTAMP_FILTER_ALL                 = C.HWTSTAMP_FILTER_ALL
+	HWTSTAMP_FILTER_SOME                = C.HWTSTAMP_FILTER_SOME
+	HWTSTAMP_FILTER_PTP_V1_L4_EVENT     = C.HWTSTAMP_FILTER_PTP_V1_L4_EVENT
+	HWTSTAMP_FILTER_PTP_V1_L4_SYNC      = C.HWTSTAMP_FILTER_PTP_V1_L4_SYNC
+	HWTSTAMP_FILTER_PTP_V1_L4_DELAY_REQ = C.HWTSTAMP_FILTER_PTP_V1_L4_DELAY_REQ
+	HWTSTAMP_FILTER_PTP_V2_L4_EVENT     = C.HWTSTAMP_FILTER_PTP_V2_L4_EVENT
+	HWTSTAMP_FILTER_PTP_V2_L4_SYNC      = C.HWTSTAMP_FILTER_PTP_V2_L4_SYNC
+	HWTSTAMP_FILTER_PTP_V2_L4_DELAY_REQ = C.HWTSTAMP_FILTER_PTP_V2_L4_DELAY_REQ
+	HWTSTAMP_FILTER_PTP_V2_L2_EVENT     = C.HWTSTAMP_FILTER_PTP_V2_L2_EVENT
+	HWTSTAMP_FILTER_PTP_V2_L2_SYNC      = C.HWTSTAMP_FILTER_PTP_V2_L2_SYNC
+	HWTSTAMP_FILTER_PTP_V2_L2_DELAY_REQ = C.HWTSTAMP_FILTER_PTP_V2_L2_DELAY_REQ
+	HWTSTAMP_FILTER_PTP_V2_EVENT        = C.HWTSTAMP_FILTER_PTP_V2_EVENT
+	HWTSTAMP_FILTER_PTP_V2_SYNC         = C.HWTSTAMP_FILTER_PTP_V2_SYNC
+	HWTSTAMP_FILTER_PTP_V2_DELAY_REQ    = C.HWTSTAMP_FILTER_PTP_V2_DELAY_REQ
+	HWTSTAMP_FILTER_NTP_ALL             = C.HWTSTAMP_FILTER_NTP_ALL
 )
 
 const (
 	HWTSTAMP_TX_OFF          = C.HWTSTAMP_TX_OFF
 	HWTSTAMP_TX_ON           = C.HWTSTAMP_TX_ON
 	HWTSTAMP_TX_ONESTEP_SYNC = C.HWTSTAMP_TX_ONESTEP_SYNC
+	HWTSTAMP_TX_ONESTEP_P2P  = C.HWTSTAMP_TX_ONESTEP_P2P
 )
 
 type (
@@ -4296,10 +4449,46 @@ const (
 )
 
 // pidfd flags.
+//
+// Generated by:
+// perl -nlE '/^#define (PIDFD_\w+)/ && say "$1 uint32 = C.$1"' /usr/include/sys/pidfd.h
 
 const (
-	PIDFD_NONBLOCK = C.O_NONBLOCK
+	PIDFD_NONBLOCK                        = C.PIDFD_NONBLOCK
+	PIDFD_THREAD                          = C.PIDFD_THREAD
+	PIDFD_SIGNAL_THREAD                   = C.PIDFD_SIGNAL_THREAD
+	PIDFD_SIGNAL_THREAD_GROUP             = C.PIDFD_SIGNAL_THREAD_GROUP
+	PIDFD_SIGNAL_PROCESS_GROUP            = C.PIDFD_SIGNAL_PROCESS_GROUP
+	PIDFD_GET_CGROUP_NAMESPACE            = C.PIDFD_GET_CGROUP_NAMESPACE
+	PIDFD_GET_IPC_NAMESPACE               = C.PIDFD_GET_IPC_NAMESPACE
+	PIDFD_GET_MNT_NAMESPACE               = C.PIDFD_GET_MNT_NAMESPACE
+	PIDFD_GET_NET_NAMESPACE               = C.PIDFD_GET_NET_NAMESPACE
+	PIDFD_GET_PID_NAMESPACE               = C.PIDFD_GET_PID_NAMESPACE
+	PIDFD_GET_PID_FOR_CHILDREN_NAMESPACE  = C.PIDFD_GET_PID_FOR_CHILDREN_NAMESPACE
+	PIDFD_GET_TIME_NAMESPACE              = C.PIDFD_GET_TIME_NAMESPACE
+	PIDFD_GET_TIME_FOR_CHILDREN_NAMESPACE = C.PIDFD_GET_TIME_FOR_CHILDREN_NAMESPACE
+	PIDFD_GET_USER_NAMESPACE              = C.PIDFD_GET_USER_NAMESPACE
+	PIDFD_GET_UTS_NAMESPACE               = C.PIDFD_GET_UTS_NAMESPACE
+	PIDFD_SELF_THREAD                     = C.PIDFD_SELF_THREAD
+	PIDFD_SELF_THREAD_GROUP               = C.PIDFD_SELF_THREAD_GROUP
+	PIDFD_SELF                            = C.PIDFD_SELF
+	PIDFD_SELF_PROCESS                    = C.PIDFD_SELF_PROCESS
+	PIDFD_INFO_PID                        = C.PIDFD_INFO_PID
+	PIDFD_INFO_CREDS                      = C.PIDFD_INFO_CREDS
+	PIDFD_INFO_CGROUPID                   = C.PIDFD_INFO_CGROUPID
+	PIDFD_INFO_EXIT                       = C.PIDFD_INFO_EXIT
+	PIDFD_INFO_COREDUMP                   = C.PIDFD_INFO_COREDUMP
+	PIDFD_COREDUMPED                      = C.PIDFD_COREDUMPED
+	PIDFD_COREDUMP_SKIP                   = C.PIDFD_COREDUMP_SKIP
+	PIDFD_COREDUMP_USER                   = C.PIDFD_COREDUMP_USER
+	PIDFD_COREDUMP_ROOT                   = C.PIDFD_COREDUMP_ROOT
+	PIDFD_INFO_SIZE_VER0                  = C.PIDFD_INFO_SIZE_VER0
+	PIDFD_GET_INFO                        = C.PIDFD_GET_INFO
 )
+
+const SizeofPidfdInfo = C.sizeof_struct_pidfd_info
+
+type PidfdInfo C.struct_pidfd_info
 
 // shm
 
@@ -4490,6 +4679,7 @@ const (
 	NL80211_ATTR_AKM_SUITES                                 = C.NL80211_ATTR_AKM_SUITES
 	NL80211_ATTR_AP_ISOLATE                                 = C.NL80211_ATTR_AP_ISOLATE
 	NL80211_ATTR_AP_SETTINGS_FLAGS                          = C.NL80211_ATTR_AP_SETTINGS_FLAGS
+	NL80211_ATTR_ASSOC_SPP_AMSDU                            = C.NL80211_ATTR_ASSOC_SPP_AMSDU
 	NL80211_ATTR_AUTH_DATA                                  = C.NL80211_ATTR_AUTH_DATA
 	NL80211_ATTR_AUTH_TYPE                                  = C.NL80211_ATTR_AUTH_TYPE
 	NL80211_ATTR_BANDS                                      = C.NL80211_ATTR_BANDS
@@ -4500,6 +4690,7 @@ const (
 	NL80211_ATTR_BSS_BASIC_RATES                            = C.NL80211_ATTR_BSS_BASIC_RATES
 	NL80211_ATTR_BSS                                        = C.NL80211_ATTR_BSS
 	NL80211_ATTR_BSS_CTS_PROT                               = C.NL80211_ATTR_BSS_CTS_PROT
+	NL80211_ATTR_BSS_DUMP_INCLUDE_USE_DATA                  = C.NL80211_ATTR_BSS_DUMP_INCLUDE_USE_DATA
 	NL80211_ATTR_BSS_HT_OPMODE                              = C.NL80211_ATTR_BSS_HT_OPMODE
 	NL80211_ATTR_BSSID                                      = C.NL80211_ATTR_BSSID
 	NL80211_ATTR_BSS_SELECT                                 = C.NL80211_ATTR_BSS_SELECT
@@ -4559,6 +4750,7 @@ const (
 	NL80211_ATTR_DTIM_PERIOD                                = C.NL80211_ATTR_DTIM_PERIOD
 	NL80211_ATTR_DURATION                                   = C.NL80211_ATTR_DURATION
 	NL80211_ATTR_EHT_CAPABILITY                             = C.NL80211_ATTR_EHT_CAPABILITY
+	NL80211_ATTR_EMA_RNR_ELEMS                              = C.NL80211_ATTR_EMA_RNR_ELEMS
 	NL80211_ATTR_EML_CAPABILITY                             = C.NL80211_ATTR_EML_CAPABILITY
 	NL80211_ATTR_EXT_CAPA                                   = C.NL80211_ATTR_EXT_CAPA
 	NL80211_ATTR_EXT_CAPA_MASK                              = C.NL80211_ATTR_EXT_CAPA_MASK
@@ -4594,6 +4786,7 @@ const (
 	NL80211_ATTR_HIDDEN_SSID                                = C.NL80211_ATTR_HIDDEN_SSID
 	NL80211_ATTR_HT_CAPABILITY                              = C.NL80211_ATTR_HT_CAPABILITY
 	NL80211_ATTR_HT_CAPABILITY_MASK                         = C.NL80211_ATTR_HT_CAPABILITY_MASK
+	NL80211_ATTR_HW_TIMESTAMP_ENABLED                       = C.NL80211_ATTR_HW_TIMESTAMP_ENABLED
 	NL80211_ATTR_IE_ASSOC_RESP                              = C.NL80211_ATTR_IE_ASSOC_RESP
 	NL80211_ATTR_IE                                         = C.NL80211_ATTR_IE
 	NL80211_ATTR_IE_PROBE_RESP                              = C.NL80211_ATTR_IE_PROBE_RESP
@@ -4627,6 +4820,7 @@ const (
 	NL80211_ATTR_MAX                                        = C.NL80211_ATTR_MAX
 	NL80211_ATTR_MAX_CRIT_PROT_DURATION                     = C.NL80211_ATTR_MAX_CRIT_PROT_DURATION
 	NL80211_ATTR_MAX_CSA_COUNTERS                           = C.NL80211_ATTR_MAX_CSA_COUNTERS
+	NL80211_ATTR_MAX_HW_TIMESTAMP_PEERS                     = C.NL80211_ATTR_MAX_HW_TIMESTAMP_PEERS
 	NL80211_ATTR_MAX_MATCH_SETS                             = C.NL80211_ATTR_MAX_MATCH_SETS
 	NL80211_ATTR_MAX_NUM_AKM_SUITES                         = C.NL80211_ATTR_MAX_NUM_AKM_SUITES
 	NL80211_ATTR_MAX_NUM_PMKIDS                             = C.NL80211_ATTR_MAX_NUM_PMKIDS
@@ -4651,9 +4845,12 @@ const (
 	NL80211_ATTR_MGMT_SUBTYPE                               = C.NL80211_ATTR_MGMT_SUBTYPE
 	NL80211_ATTR_MLD_ADDR                                   = C.NL80211_ATTR_MLD_ADDR
 	NL80211_ATTR_MLD_CAPA_AND_OPS                           = C.NL80211_ATTR_MLD_CAPA_AND_OPS
+	NL80211_ATTR_MLO_LINK_DISABLED                          = C.NL80211_ATTR_MLO_LINK_DISABLED
 	NL80211_ATTR_MLO_LINK_ID                                = C.NL80211_ATTR_MLO_LINK_ID
 	NL80211_ATTR_MLO_LINKS                                  = C.NL80211_ATTR_MLO_LINKS
 	NL80211_ATTR_MLO_SUPPORT                                = C.NL80211_ATTR_MLO_SUPPORT
+	NL80211_ATTR_MLO_TTLM_DLINK                             = C.NL80211_ATTR_MLO_TTLM_DLINK
+	NL80211_ATTR_MLO_TTLM_ULINK                             = C.NL80211_ATTR_MLO_TTLM_ULINK
 	NL80211_ATTR_MNTR_FLAGS                                 = C.NL80211_ATTR_MNTR_FLAGS
 	NL80211_ATTR_MPATH_INFO                                 = C.NL80211_ATTR_MPATH_INFO
 	NL80211_ATTR_MPATH_NEXT_HOP                             = C.NL80211_ATTR_MPATH_NEXT_HOP
@@ -4686,12 +4883,14 @@ const (
 	NL80211_ATTR_PORT_AUTHORIZED                            = C.NL80211_ATTR_PORT_AUTHORIZED
 	NL80211_ATTR_POWER_RULE_MAX_ANT_GAIN                    = C.NL80211_ATTR_POWER_RULE_MAX_ANT_GAIN
 	NL80211_ATTR_POWER_RULE_MAX_EIRP                        = C.NL80211_ATTR_POWER_RULE_MAX_EIRP
+	NL80211_ATTR_POWER_RULE_PSD                             = C.NL80211_ATTR_POWER_RULE_PSD
 	NL80211_ATTR_PREV_BSSID                                 = C.NL80211_ATTR_PREV_BSSID
 	NL80211_ATTR_PRIVACY                                    = C.NL80211_ATTR_PRIVACY
 	NL80211_ATTR_PROBE_RESP                                 = C.NL80211_ATTR_PROBE_RESP
 	NL80211_ATTR_PROBE_RESP_OFFLOAD                         = C.NL80211_ATTR_PROBE_RESP_OFFLOAD
 	NL80211_ATTR_PROTOCOL_FEATURES                          = C.NL80211_ATTR_PROTOCOL_FEATURES
 	NL80211_ATTR_PS_STATE                                   = C.NL80211_ATTR_PS_STATE
+	NL80211_ATTR_PUNCT_BITMAP                               = C.NL80211_ATTR_PUNCT_BITMAP
 	NL80211_ATTR_QOS_MAP                                    = C.NL80211_ATTR_QOS_MAP
 	NL80211_ATTR_RADAR_BACKGROUND                           = C.NL80211_ATTR_RADAR_BACKGROUND
 	NL80211_ATTR_RADAR_EVENT                                = C.NL80211_ATTR_RADAR_EVENT
@@ -4820,7 +5019,9 @@ const (
 	NL80211_ATTR_WIPHY_FREQ                                 = C.NL80211_ATTR_WIPHY_FREQ
 	NL80211_ATTR_WIPHY_FREQ_HINT                            = C.NL80211_ATTR_WIPHY_FREQ_HINT
 	NL80211_ATTR_WIPHY_FREQ_OFFSET                          = C.NL80211_ATTR_WIPHY_FREQ_OFFSET
+	NL80211_ATTR_WIPHY_INTERFACE_COMBINATIONS               = C.NL80211_ATTR_WIPHY_INTERFACE_COMBINATIONS
 	NL80211_ATTR_WIPHY_NAME                                 = C.NL80211_ATTR_WIPHY_NAME
+	NL80211_ATTR_WIPHY_RADIOS                               = C.NL80211_ATTR_WIPHY_RADIOS
 	NL80211_ATTR_WIPHY_RETRY_LONG                           = C.NL80211_ATTR_WIPHY_RETRY_LONG
 	NL80211_ATTR_WIPHY_RETRY_SHORT                          = C.NL80211_ATTR_WIPHY_RETRY_SHORT
 	NL80211_ATTR_WIPHY_RTS_THRESHOLD                        = C.NL80211_ATTR_WIPHY_RTS_THRESHOLD
@@ -4855,6 +5056,8 @@ const (
 	NL80211_BAND_ATTR_IFTYPE_DATA                           = C.NL80211_BAND_ATTR_IFTYPE_DATA
 	NL80211_BAND_ATTR_MAX                                   = C.NL80211_BAND_ATTR_MAX
 	NL80211_BAND_ATTR_RATES                                 = C.NL80211_BAND_ATTR_RATES
+	NL80211_BAND_ATTR_S1G_CAPA                              = C.NL80211_BAND_ATTR_S1G_CAPA
+	NL80211_BAND_ATTR_S1G_MCS_NSS_SET                       = C.NL80211_BAND_ATTR_S1G_MCS_NSS_SET
 	NL80211_BAND_ATTR_VHT_CAPA                              = C.NL80211_BAND_ATTR_VHT_CAPA
 	NL80211_BAND_ATTR_VHT_MCS_SET                           = C.NL80211_BAND_ATTR_VHT_MCS_SET
 	NL80211_BAND_IFTYPE_ATTR_EHT_CAP_MAC                    = C.NL80211_BAND_IFTYPE_ATTR_EHT_CAP_MAC
@@ -4878,6 +5081,10 @@ const (
 	NL80211_BSS_BEACON_INTERVAL                             = C.NL80211_BSS_BEACON_INTERVAL
 	NL80211_BSS_BEACON_TSF                                  = C.NL80211_BSS_BEACON_TSF
 	NL80211_BSS_BSSID                                       = C.NL80211_BSS_BSSID
+	NL80211_BSS_CANNOT_USE_6GHZ_PWR_MISMATCH                = C.NL80211_BSS_CANNOT_USE_6GHZ_PWR_MISMATCH
+	NL80211_BSS_CANNOT_USE_NSTR_NONPRIMARY                  = C.NL80211_BSS_CANNOT_USE_NSTR_NONPRIMARY
+	NL80211_BSS_CANNOT_USE_REASONS                          = C.NL80211_BSS_CANNOT_USE_REASONS
+	NL80211_BSS_CANNOT_USE_UHB_PWR_MISMATCH                 = C.NL80211_BSS_CANNOT_USE_UHB_PWR_MISMATCH
 	NL80211_BSS_CAPABILITY                                  = C.NL80211_BSS_CAPABILITY
 	NL80211_BSS_CHAIN_SIGNAL                                = C.NL80211_BSS_CHAIN_SIGNAL
 	NL80211_BSS_CHAN_WIDTH_10                               = C.NL80211_BSS_CHAN_WIDTH_10
@@ -4909,6 +5116,9 @@ const (
 	NL80211_BSS_STATUS                                      = C.NL80211_BSS_STATUS
 	NL80211_BSS_STATUS_IBSS_JOINED                          = C.NL80211_BSS_STATUS_IBSS_JOINED
 	NL80211_BSS_TSF                                         = C.NL80211_BSS_TSF
+	NL80211_BSS_USE_FOR                                     = C.NL80211_BSS_USE_FOR
+	NL80211_BSS_USE_FOR_MLD_LINK                            = C.NL80211_BSS_USE_FOR_MLD_LINK
+	NL80211_BSS_USE_FOR_NORMAL                              = C.NL80211_BSS_USE_FOR_NORMAL
 	NL80211_CHAN_HT20                                       = C.NL80211_CHAN_HT20
 	NL80211_CHAN_HT40MINUS                                  = C.NL80211_CHAN_HT40MINUS
 	NL80211_CHAN_HT40PLUS                                   = C.NL80211_CHAN_HT40PLUS
@@ -4994,6 +5204,7 @@ const (
 	NL80211_CMD_LEAVE_IBSS                                  = C.NL80211_CMD_LEAVE_IBSS
 	NL80211_CMD_LEAVE_MESH                                  = C.NL80211_CMD_LEAVE_MESH
 	NL80211_CMD_LEAVE_OCB                                   = C.NL80211_CMD_LEAVE_OCB
+	NL80211_CMD_LINKS_REMOVED                               = C.NL80211_CMD_LINKS_REMOVED
 	NL80211_CMD_MAX                                         = C.NL80211_CMD_MAX
 	NL80211_CMD_MICHAEL_MIC_FAILURE                         = C.NL80211_CMD_MICHAEL_MIC_FAILURE
 	NL80211_CMD_MODIFY_LINK_STA                             = C.NL80211_CMD_MODIFY_LINK_STA
@@ -5038,6 +5249,7 @@ const (
 	NL80211_CMD_SET_COALESCE                                = C.NL80211_CMD_SET_COALESCE
 	NL80211_CMD_SET_CQM                                     = C.NL80211_CMD_SET_CQM
 	NL80211_CMD_SET_FILS_AAD                                = C.NL80211_CMD_SET_FILS_AAD
+	NL80211_CMD_SET_HW_TIMESTAMP                            = C.NL80211_CMD_SET_HW_TIMESTAMP
 	NL80211_CMD_SET_INTERFACE                               = C.NL80211_CMD_SET_INTERFACE
 	NL80211_CMD_SET_KEY                                     = C.NL80211_CMD_SET_KEY
 	NL80211_CMD_SET_MAC_ACL                                 = C.NL80211_CMD_SET_MAC_ACL
@@ -5057,6 +5269,7 @@ const (
 	NL80211_CMD_SET_SAR_SPECS                               = C.NL80211_CMD_SET_SAR_SPECS
 	NL80211_CMD_SET_STATION                                 = C.NL80211_CMD_SET_STATION
 	NL80211_CMD_SET_TID_CONFIG                              = C.NL80211_CMD_SET_TID_CONFIG
+	NL80211_CMD_SET_TID_TO_LINK_MAPPING                     = C.NL80211_CMD_SET_TID_TO_LINK_MAPPING
 	NL80211_CMD_SET_TX_BITRATE_MASK                         = C.NL80211_CMD_SET_TX_BITRATE_MASK
 	NL80211_CMD_SET_WDS_PEER                                = C.NL80211_CMD_SET_WDS_PEER
 	NL80211_CMD_SET_WIPHY                                   = C.NL80211_CMD_SET_WIPHY
@@ -5124,6 +5337,7 @@ const (
 	NL80211_EXT_FEATURE_AIRTIME_FAIRNESS                    = C.NL80211_EXT_FEATURE_AIRTIME_FAIRNESS
 	NL80211_EXT_FEATURE_AP_PMKSA_CACHING                    = C.NL80211_EXT_FEATURE_AP_PMKSA_CACHING
 	NL80211_EXT_FEATURE_AQL                                 = C.NL80211_EXT_FEATURE_AQL
+	NL80211_EXT_FEATURE_AUTH_AND_DEAUTH_RANDOM_TA           = C.NL80211_EXT_FEATURE_AUTH_AND_DEAUTH_RANDOM_TA
 	NL80211_EXT_FEATURE_BEACON_PROTECTION_CLIENT            = C.NL80211_EXT_FEATURE_BEACON_PROTECTION_CLIENT
 	NL80211_EXT_FEATURE_BEACON_PROTECTION                   = C.NL80211_EXT_FEATURE_BEACON_PROTECTION
 	NL80211_EXT_FEATURE_BEACON_RATE_HE                      = C.NL80211_EXT_FEATURE_BEACON_RATE_HE
@@ -5139,6 +5353,7 @@ const (
 	NL80211_EXT_FEATURE_CQM_RSSI_LIST                       = C.NL80211_EXT_FEATURE_CQM_RSSI_LIST
 	NL80211_EXT_FEATURE_DATA_ACK_SIGNAL_SUPPORT             = C.NL80211_EXT_FEATURE_DATA_ACK_SIGNAL_SUPPORT
 	NL80211_EXT_FEATURE_DEL_IBSS_STA                        = C.NL80211_EXT_FEATURE_DEL_IBSS_STA
+	NL80211_EXT_FEATURE_DFS_CONCURRENT                      = C.NL80211_EXT_FEATURE_DFS_CONCURRENT
 	NL80211_EXT_FEATURE_DFS_OFFLOAD                         = C.NL80211_EXT_FEATURE_DFS_OFFLOAD
 	NL80211_EXT_FEATURE_ENABLE_FTM_RESPONDER                = C.NL80211_EXT_FEATURE_ENABLE_FTM_RESPONDER
 	NL80211_EXT_FEATURE_EXT_KEY_ID                          = C.NL80211_EXT_FEATURE_EXT_KEY_ID
@@ -5158,9 +5373,12 @@ const (
 	NL80211_EXT_FEATURE_OCE_PROBE_REQ_DEFERRAL_SUPPRESSION  = C.NL80211_EXT_FEATURE_OCE_PROBE_REQ_DEFERRAL_SUPPRESSION
 	NL80211_EXT_FEATURE_OCE_PROBE_REQ_HIGH_TX_RATE          = C.NL80211_EXT_FEATURE_OCE_PROBE_REQ_HIGH_TX_RATE
 	NL80211_EXT_FEATURE_OPERATING_CHANNEL_VALIDATION        = C.NL80211_EXT_FEATURE_OPERATING_CHANNEL_VALIDATION
+	NL80211_EXT_FEATURE_OWE_OFFLOAD_AP                      = C.NL80211_EXT_FEATURE_OWE_OFFLOAD_AP
+	NL80211_EXT_FEATURE_OWE_OFFLOAD                         = C.NL80211_EXT_FEATURE_OWE_OFFLOAD
 	NL80211_EXT_FEATURE_POWERED_ADDR_CHANGE                 = C.NL80211_EXT_FEATURE_POWERED_ADDR_CHANGE
 	NL80211_EXT_FEATURE_PROTECTED_TWT                       = C.NL80211_EXT_FEATURE_PROTECTED_TWT
 	NL80211_EXT_FEATURE_PROT_RANGE_NEGO_AND_MEASURE         = C.NL80211_EXT_FEATURE_PROT_RANGE_NEGO_AND_MEASURE
+	NL80211_EXT_FEATURE_PUNCT                               = C.NL80211_EXT_FEATURE_PUNCT
 	NL80211_EXT_FEATURE_RADAR_BACKGROUND                    = C.NL80211_EXT_FEATURE_RADAR_BACKGROUND
 	NL80211_EXT_FEATURE_RRM                                 = C.NL80211_EXT_FEATURE_RRM
 	NL80211_EXT_FEATURE_SAE_OFFLOAD_AP                      = C.NL80211_EXT_FEATURE_SAE_OFFLOAD_AP
@@ -5172,8 +5390,10 @@ const (
 	NL80211_EXT_FEATURE_SCHED_SCAN_BAND_SPECIFIC_RSSI_THOLD = C.NL80211_EXT_FEATURE_SCHED_SCAN_BAND_SPECIFIC_RSSI_THOLD
 	NL80211_EXT_FEATURE_SCHED_SCAN_RELATIVE_RSSI            = C.NL80211_EXT_FEATURE_SCHED_SCAN_RELATIVE_RSSI
 	NL80211_EXT_FEATURE_SECURE_LTF                          = C.NL80211_EXT_FEATURE_SECURE_LTF
+	NL80211_EXT_FEATURE_SECURE_NAN                          = C.NL80211_EXT_FEATURE_SECURE_NAN
 	NL80211_EXT_FEATURE_SECURE_RTT                          = C.NL80211_EXT_FEATURE_SECURE_RTT
 	NL80211_EXT_FEATURE_SET_SCAN_DWELL                      = C.NL80211_EXT_FEATURE_SET_SCAN_DWELL
+	NL80211_EXT_FEATURE_SPP_AMSDU_SUPPORT                   = C.NL80211_EXT_FEATURE_SPP_AMSDU_SUPPORT
 	NL80211_EXT_FEATURE_STA_TX_PWR                          = C.NL80211_EXT_FEATURE_STA_TX_PWR
 	NL80211_EXT_FEATURE_TXQS                                = C.NL80211_EXT_FEATURE_TXQS
 	NL80211_EXT_FEATURE_UNSOL_BCAST_PROBE_RESP              = C.NL80211_EXT_FEATURE_UNSOL_BCAST_PROBE_RESP
@@ -5220,7 +5440,10 @@ const (
 	NL80211_FREQUENCY_ATTR_2MHZ                             = C.NL80211_FREQUENCY_ATTR_2MHZ
 	NL80211_FREQUENCY_ATTR_4MHZ                             = C.NL80211_FREQUENCY_ATTR_4MHZ
 	NL80211_FREQUENCY_ATTR_8MHZ                             = C.NL80211_FREQUENCY_ATTR_8MHZ
+	NL80211_FREQUENCY_ATTR_ALLOW_6GHZ_VLP_AP                = C.NL80211_FREQUENCY_ATTR_ALLOW_6GHZ_VLP_AP
+	NL80211_FREQUENCY_ATTR_CAN_MONITOR                      = C.NL80211_FREQUENCY_ATTR_CAN_MONITOR
 	NL80211_FREQUENCY_ATTR_DFS_CAC_TIME                     = C.NL80211_FREQUENCY_ATTR_DFS_CAC_TIME
+	NL80211_FREQUENCY_ATTR_DFS_CONCURRENT                   = C.NL80211_FREQUENCY_ATTR_DFS_CONCURRENT
 	NL80211_FREQUENCY_ATTR_DFS_STATE                        = C.NL80211_FREQUENCY_ATTR_DFS_STATE
 	NL80211_FREQUENCY_ATTR_DFS_TIME                         = C.NL80211_FREQUENCY_ATTR_DFS_TIME
 	NL80211_FREQUENCY_ATTR_DISABLED                         = C.NL80211_FREQUENCY_ATTR_DISABLED
@@ -5234,6 +5457,8 @@ const (
 	NL80211_FREQUENCY_ATTR_NO_160MHZ                        = C.NL80211_FREQUENCY_ATTR_NO_160MHZ
 	NL80211_FREQUENCY_ATTR_NO_20MHZ                         = C.NL80211_FREQUENCY_ATTR_NO_20MHZ
 	NL80211_FREQUENCY_ATTR_NO_320MHZ                        = C.NL80211_FREQUENCY_ATTR_NO_320MHZ
+	NL80211_FREQUENCY_ATTR_NO_6GHZ_AFC_CLIENT               = C.NL80211_FREQUENCY_ATTR_NO_6GHZ_AFC_CLIENT
+	NL80211_FREQUENCY_ATTR_NO_6GHZ_VLP_CLIENT               = C.NL80211_FREQUENCY_ATTR_NO_6GHZ_VLP_CLIENT
 	NL80211_FREQUENCY_ATTR_NO_80MHZ                         = C.NL80211_FREQUENCY_ATTR_NO_80MHZ
 	NL80211_FREQUENCY_ATTR_NO_EHT                           = C.NL80211_FREQUENCY_ATTR_NO_EHT
 	NL80211_FREQUENCY_ATTR_NO_HE                            = C.NL80211_FREQUENCY_ATTR_NO_HE
@@ -5241,8 +5466,11 @@ const (
 	NL80211_FREQUENCY_ATTR_NO_HT40_PLUS                     = C.NL80211_FREQUENCY_ATTR_NO_HT40_PLUS
 	NL80211_FREQUENCY_ATTR_NO_IBSS                          = C.NL80211_FREQUENCY_ATTR_NO_IBSS
 	NL80211_FREQUENCY_ATTR_NO_IR                            = C.NL80211_FREQUENCY_ATTR_NO_IR
+	NL80211_FREQUENCY_ATTR_NO_UHB_AFC_CLIENT                = C.NL80211_FREQUENCY_ATTR_NO_UHB_AFC_CLIENT
+	NL80211_FREQUENCY_ATTR_NO_UHB_VLP_CLIENT                = C.NL80211_FREQUENCY_ATTR_NO_UHB_VLP_CLIENT
 	NL80211_FREQUENCY_ATTR_OFFSET                           = C.NL80211_FREQUENCY_ATTR_OFFSET
 	NL80211_FREQUENCY_ATTR_PASSIVE_SCAN                     = C.NL80211_FREQUENCY_ATTR_PASSIVE_SCAN
+	NL80211_FREQUENCY_ATTR_PSD                              = C.NL80211_FREQUENCY_ATTR_PSD
 	NL80211_FREQUENCY_ATTR_RADAR                            = C.NL80211_FREQUENCY_ATTR_RADAR
 	NL80211_FREQUENCY_ATTR_WMM                              = C.NL80211_FREQUENCY_ATTR_WMM
 	NL80211_FTM_RESP_ATTR_CIVICLOC                          = C.NL80211_FTM_RESP_ATTR_CIVICLOC
@@ -5307,6 +5535,7 @@ const (
 	NL80211_IFTYPE_STATION                                  = C.NL80211_IFTYPE_STATION
 	NL80211_IFTYPE_UNSPECIFIED                              = C.NL80211_IFTYPE_UNSPECIFIED
 	NL80211_IFTYPE_WDS                                      = C.NL80211_IFTYPE_WDS
+	NL80211_KCK_EXT_LEN_32                                  = C.NL80211_KCK_EXT_LEN_32
 	NL80211_KCK_EXT_LEN                                     = C.NL80211_KCK_EXT_LEN
 	NL80211_KCK_LEN                                         = C.NL80211_KCK_LEN
 	NL80211_KEK_EXT_LEN                                     = C.NL80211_KEK_EXT_LEN
@@ -5335,6 +5564,7 @@ const (
 	NL80211_MAX_SUPP_HT_RATES                               = C.NL80211_MAX_SUPP_HT_RATES
 	NL80211_MAX_SUPP_RATES                                  = C.NL80211_MAX_SUPP_RATES
 	NL80211_MAX_SUPP_REG_RULES                              = C.NL80211_MAX_SUPP_REG_RULES
+	NL80211_MAX_SUPP_SELECTORS                              = C.NL80211_MAX_SUPP_SELECTORS
 	NL80211_MBSSID_CONFIG_ATTR_EMA                          = C.NL80211_MBSSID_CONFIG_ATTR_EMA
 	NL80211_MBSSID_CONFIG_ATTR_INDEX                        = C.NL80211_MBSSID_CONFIG_ATTR_INDEX
 	NL80211_MBSSID_CONFIG_ATTR_MAX                          = C.NL80211_MBSSID_CONFIG_ATTR_MAX
@@ -5580,11 +5810,16 @@ const (
 	NL80211_RADAR_PRE_CAC_EXPIRED                           = C.NL80211_RADAR_PRE_CAC_EXPIRED
 	NL80211_RATE_INFO_10_MHZ_WIDTH                          = C.NL80211_RATE_INFO_10_MHZ_WIDTH
 	NL80211_RATE_INFO_160_MHZ_WIDTH                         = C.NL80211_RATE_INFO_160_MHZ_WIDTH
+	NL80211_RATE_INFO_16_MHZ_WIDTH                          = C.NL80211_RATE_INFO_16_MHZ_WIDTH
+	NL80211_RATE_INFO_1_MHZ_WIDTH                           = C.NL80211_RATE_INFO_1_MHZ_WIDTH
+	NL80211_RATE_INFO_2_MHZ_WIDTH                           = C.NL80211_RATE_INFO_2_MHZ_WIDTH
 	NL80211_RATE_INFO_320_MHZ_WIDTH                         = C.NL80211_RATE_INFO_320_MHZ_WIDTH
 	NL80211_RATE_INFO_40_MHZ_WIDTH                          = C.NL80211_RATE_INFO_40_MHZ_WIDTH
+	NL80211_RATE_INFO_4_MHZ_WIDTH                           = C.NL80211_RATE_INFO_4_MHZ_WIDTH
 	NL80211_RATE_INFO_5_MHZ_WIDTH                           = C.NL80211_RATE_INFO_5_MHZ_WIDTH
 	NL80211_RATE_INFO_80_MHZ_WIDTH                          = C.NL80211_RATE_INFO_80_MHZ_WIDTH
 	NL80211_RATE_INFO_80P80_MHZ_WIDTH                       = C.NL80211_RATE_INFO_80P80_MHZ_WIDTH
+	NL80211_RATE_INFO_8_MHZ_WIDTH                           = C.NL80211_RATE_INFO_8_MHZ_WIDTH
 	NL80211_RATE_INFO_BITRATE32                             = C.NL80211_RATE_INFO_BITRATE32
 	NL80211_RATE_INFO_BITRATE                               = C.NL80211_RATE_INFO_BITRATE
 	NL80211_RATE_INFO_EHT_GI_0_8                            = C.NL80211_RATE_INFO_EHT_GI_0_8
@@ -5630,6 +5865,8 @@ const (
 	NL80211_RATE_INFO_HE_RU_ALLOC                           = C.NL80211_RATE_INFO_HE_RU_ALLOC
 	NL80211_RATE_INFO_MAX                                   = C.NL80211_RATE_INFO_MAX
 	NL80211_RATE_INFO_MCS                                   = C.NL80211_RATE_INFO_MCS
+	NL80211_RATE_INFO_S1G_MCS                               = C.NL80211_RATE_INFO_S1G_MCS
+	NL80211_RATE_INFO_S1G_NSS                               = C.NL80211_RATE_INFO_S1G_NSS
 	NL80211_RATE_INFO_SHORT_GI                              = C.NL80211_RATE_INFO_SHORT_GI
 	NL80211_RATE_INFO_VHT_MCS                               = C.NL80211_RATE_INFO_VHT_MCS
 	NL80211_RATE_INFO_VHT_NSS                               = C.NL80211_RATE_INFO_VHT_NSS
@@ -5647,14 +5884,19 @@ const (
 	NL80211_REKEY_DATA_KEK                                  = C.NL80211_REKEY_DATA_KEK
 	NL80211_REKEY_DATA_REPLAY_CTR                           = C.NL80211_REKEY_DATA_REPLAY_CTR
 	NL80211_REPLAY_CTR_LEN                                  = C.NL80211_REPLAY_CTR_LEN
+	NL80211_RRF_ALLOW_6GHZ_VLP_AP                           = C.NL80211_RRF_ALLOW_6GHZ_VLP_AP
 	NL80211_RRF_AUTO_BW                                     = C.NL80211_RRF_AUTO_BW
 	NL80211_RRF_DFS                                         = C.NL80211_RRF_DFS
+	NL80211_RRF_DFS_CONCURRENT                              = C.NL80211_RRF_DFS_CONCURRENT
 	NL80211_RRF_GO_CONCURRENT                               = C.NL80211_RRF_GO_CONCURRENT
 	NL80211_RRF_IR_CONCURRENT                               = C.NL80211_RRF_IR_CONCURRENT
 	NL80211_RRF_NO_160MHZ                                   = C.NL80211_RRF_NO_160MHZ
 	NL80211_RRF_NO_320MHZ                                   = C.NL80211_RRF_NO_320MHZ
+	NL80211_RRF_NO_6GHZ_AFC_CLIENT                          = C.NL80211_RRF_NO_6GHZ_AFC_CLIENT
+	NL80211_RRF_NO_6GHZ_VLP_CLIENT                          = C.NL80211_RRF_NO_6GHZ_VLP_CLIENT
 	NL80211_RRF_NO_80MHZ                                    = C.NL80211_RRF_NO_80MHZ
 	NL80211_RRF_NO_CCK                                      = C.NL80211_RRF_NO_CCK
+	NL80211_RRF_NO_EHT                                      = C.NL80211_RRF_NO_EHT
 	NL80211_RRF_NO_HE                                       = C.NL80211_RRF_NO_HE
 	NL80211_RRF_NO_HT40                                     = C.NL80211_RRF_NO_HT40
 	NL80211_RRF_NO_HT40MINUS                                = C.NL80211_RRF_NO_HT40MINUS
@@ -5665,7 +5907,10 @@ const (
 	NL80211_RRF_NO_IR                                       = C.NL80211_RRF_NO_IR
 	NL80211_RRF_NO_OFDM                                     = C.NL80211_RRF_NO_OFDM
 	NL80211_RRF_NO_OUTDOOR                                  = C.NL80211_RRF_NO_OUTDOOR
+	NL80211_RRF_NO_UHB_AFC_CLIENT                           = C.NL80211_RRF_NO_UHB_AFC_CLIENT
+	NL80211_RRF_NO_UHB_VLP_CLIENT                           = C.NL80211_RRF_NO_UHB_VLP_CLIENT
 	NL80211_RRF_PASSIVE_SCAN                                = C.NL80211_RRF_PASSIVE_SCAN
+	NL80211_RRF_PSD                                         = C.NL80211_RRF_PSD
 	NL80211_RRF_PTMP_ONLY                                   = C.NL80211_RRF_PTMP_ONLY
 	NL80211_RRF_PTP_ONLY                                    = C.NL80211_RRF_PTP_ONLY
 	NL80211_RXMGMT_FLAG_ANSWERED                            = C.NL80211_RXMGMT_FLAG_ANSWERED
@@ -5726,6 +5971,7 @@ const (
 	NL80211_STA_FLAG_MAX_OLD_API                            = C.NL80211_STA_FLAG_MAX_OLD_API
 	NL80211_STA_FLAG_MFP                                    = C.NL80211_STA_FLAG_MFP
 	NL80211_STA_FLAG_SHORT_PREAMBLE                         = C.NL80211_STA_FLAG_SHORT_PREAMBLE
+	NL80211_STA_FLAG_SPP_AMSDU                              = C.NL80211_STA_FLAG_SPP_AMSDU
 	NL80211_STA_FLAG_TDLS_PEER                              = C.NL80211_STA_FLAG_TDLS_PEER
 	NL80211_STA_FLAG_WME                                    = C.NL80211_STA_FLAG_WME
 	NL80211_STA_INFO_ACK_SIGNAL_AVG                         = C.NL80211_STA_INFO_ACK_SIGNAL_AVG
@@ -5884,6 +6130,13 @@ const (
 	NL80211_VHT_CAPABILITY_LEN                              = C.NL80211_VHT_CAPABILITY_LEN
 	NL80211_VHT_NSS_MAX                                     = C.NL80211_VHT_NSS_MAX
 	NL80211_WIPHY_NAME_MAXLEN                               = C.NL80211_WIPHY_NAME_MAXLEN
+	NL80211_WIPHY_RADIO_ATTR_FREQ_RANGE                     = C.NL80211_WIPHY_RADIO_ATTR_FREQ_RANGE
+	NL80211_WIPHY_RADIO_ATTR_INDEX                          = C.NL80211_WIPHY_RADIO_ATTR_INDEX
+	NL80211_WIPHY_RADIO_ATTR_INTERFACE_COMBINATION          = C.NL80211_WIPHY_RADIO_ATTR_INTERFACE_COMBINATION
+	NL80211_WIPHY_RADIO_ATTR_MAX                            = C.NL80211_WIPHY_RADIO_ATTR_MAX
+	NL80211_WIPHY_RADIO_FREQ_ATTR_END                       = C.NL80211_WIPHY_RADIO_FREQ_ATTR_END
+	NL80211_WIPHY_RADIO_FREQ_ATTR_MAX                       = C.NL80211_WIPHY_RADIO_FREQ_ATTR_MAX
+	NL80211_WIPHY_RADIO_FREQ_ATTR_START                     = C.NL80211_WIPHY_RADIO_FREQ_ATTR_START
 	NL80211_WMMR_AIFSN                                      = C.NL80211_WMMR_AIFSN
 	NL80211_WMMR_CW_MAX                                     = C.NL80211_WMMR_CW_MAX
 	NL80211_WMMR_CW_MIN                                     = C.NL80211_WMMR_CW_MIN
@@ -5915,6 +6168,7 @@ const (
 	NL80211_WOWLAN_TRIG_PKT_PATTERN                         = C.NL80211_WOWLAN_TRIG_PKT_PATTERN
 	NL80211_WOWLAN_TRIG_RFKILL_RELEASE                      = C.NL80211_WOWLAN_TRIG_RFKILL_RELEASE
 	NL80211_WOWLAN_TRIG_TCP_CONNECTION                      = C.NL80211_WOWLAN_TRIG_TCP_CONNECTION
+	NL80211_WOWLAN_TRIG_UNPROTECTED_DEAUTH_DISASSOC         = C.NL80211_WOWLAN_TRIG_UNPROTECTED_DEAUTH_DISASSOC
 	NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211                    = C.NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211
 	NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211_LEN                = C.NL80211_WOWLAN_TRIG_WAKEUP_PKT_80211_LEN
 	NL80211_WOWLAN_TRIG_WAKEUP_PKT_8023                     = C.NL80211_WOWLAN_TRIG_WAKEUP_PKT_8023
@@ -6103,3 +6357,81 @@ type SockDiagReq C.struct_sock_diag_req
 
 // Removed in Linux 6.13, kept for backwards compatibility.
 const RTM_NEWNVLAN = 0x70
+
+// Memory policy modes and flags for [SetMemPolicy], as defined in /usr/include/linux/mempolicy.h.
+// Not all can be used, see set_mempolicy(2).
+// Generated by:
+// $ { perl -nlE '/^#define (MPOL_\w+)/ && say "\t$1 = C.$1"' /usr/include/linux/mempolicy.h; perl -nlE '/^\s*(MPOL_\w+)/ && say "\t$1 = C.$1"' /usr/include/linux/mempolicy.h; } | sort | uniq
+const (
+	MPOL_BIND                = C.MPOL_BIND
+	MPOL_DEFAULT             = C.MPOL_DEFAULT
+	MPOL_F_ADDR              = C.MPOL_F_ADDR
+	MPOL_F_MEMS_ALLOWED      = C.MPOL_F_MEMS_ALLOWED
+	MPOL_F_MOF               = C.MPOL_F_MOF
+	MPOL_F_MORON             = C.MPOL_F_MORON
+	MPOL_F_NODE              = C.MPOL_F_NODE
+	MPOL_F_NUMA_BALANCING    = C.MPOL_F_NUMA_BALANCING
+	MPOL_F_RELATIVE_NODES    = C.MPOL_F_RELATIVE_NODES
+	MPOL_F_SHARED            = C.MPOL_F_SHARED
+	MPOL_F_STATIC_NODES      = C.MPOL_F_STATIC_NODES
+	MPOL_INTERLEAVE          = C.MPOL_INTERLEAVE
+	MPOL_LOCAL               = C.MPOL_LOCAL
+	MPOL_MAX                 = C.MPOL_MAX
+	MPOL_MF_INTERNAL         = C.MPOL_MF_INTERNAL
+	MPOL_MF_LAZY             = C.MPOL_MF_LAZY
+	MPOL_MF_MOVE_ALL         = C.MPOL_MF_MOVE_ALL
+	MPOL_MF_MOVE             = C.MPOL_MF_MOVE
+	MPOL_MF_STRICT           = C.MPOL_MF_STRICT
+	MPOL_MF_VALID            = C.MPOL_MF_VALID
+	MPOL_MODE_FLAGS          = C.MPOL_MODE_FLAGS
+	MPOL_PREFERRED           = C.MPOL_PREFERRED
+	MPOL_PREFERRED_MANY      = C.MPOL_PREFERRED_MANY
+	MPOL_WEIGHTED_INTERLEAVE = C.MPOL_WEIGHTED_INTERLEAVE
+)
+
+// GPIO API
+const (
+	GPIO_GET_CHIPINFO_IOCTL          = C.GPIO_GET_CHIPINFO_IOCTL
+	GPIO_V2_GET_LINEINFO_IOCTL       = C.GPIO_V2_GET_LINEINFO_IOCTL
+	GPIO_V2_GET_LINE_IOCTL           = C.GPIO_V2_GET_LINE_IOCTL
+	GPIO_V2_LINE_GET_VALUES_IOCTL    = C.GPIO_V2_LINE_GET_VALUES_IOCTL
+	GPIO_V2_LINE_SET_VALUES_IOCTL    = C.GPIO_V2_LINE_SET_VALUES_IOCTL
+	GPIO_V2_GET_LINEINFO_WATCH_IOCTL = C.GPIO_V2_GET_LINEINFO_WATCH_IOCTL
+	GPIO_GET_LINEINFO_UNWATCH_IOCTL  = C.GPIO_GET_LINEINFO_UNWATCH_IOCTL
+)
+const (
+	GPIO_V2_LINE_ATTR_ID_FLAGS         = C.GPIO_V2_LINE_ATTR_ID_FLAGS
+	GPIO_V2_LINE_ATTR_ID_OUTPUT_VALUES = C.GPIO_V2_LINE_ATTR_ID_OUTPUT_VALUES
+	GPIO_V2_LINE_ATTR_ID_DEBOUNCE      = C.GPIO_V2_LINE_ATTR_ID_DEBOUNCE
+	GPIO_V2_LINE_CHANGED_REQUESTED     = C.GPIO_V2_LINE_CHANGED_REQUESTED
+	GPIO_V2_LINE_CHANGED_RELEASED      = C.GPIO_V2_LINE_CHANGED_RELEASED
+	GPIO_V2_LINE_CHANGED_CONFIG        = C.GPIO_V2_LINE_CHANGED_CONFIG
+	GPIO_V2_LINE_EVENT_RISING_EDGE     = C.GPIO_V2_LINE_EVENT_RISING_EDGE
+	GPIO_V2_LINE_EVENT_FALLING_EDGE    = C.GPIO_V2_LINE_EVENT_FALLING_EDGE
+)
+
+type GPIOChipInfo C.struct_gpiochip_info
+type GPIOV2LineValues C.struct_gpio_v2_line_values
+type GPIOV2LineAttribute C.struct_gpio_v2_line_attribute
+type GPIOV2LineConfigAttribute C.struct_gpio_v2_line_config_attribute
+type GPIOV2LineConfig C.struct_gpio_v2_line_config
+type GPIOV2LineRequest C.struct_gpio_v2_line_request
+type GPIOV2LineInfo C.struct_gpio_v2_line_info
+type GPIOV2LineInfoChanged C.struct_gpio_v2_line_info_changed
+type GPIOV2LineEvent C.struct_gpio_v2_line_event
+
+// IPMI SI
+const (
+	IPMI_MAX_ADDR_SIZE              = C.IPMI_MAX_ADDR_SIZE
+	IPMI_SYSTEM_INTERFACE_ADDR_TYPE = C.IPMI_SYSTEM_INTERFACE_ADDR_TYPE
+	IPMI_BMC_CHANNEL                = C.IPMI_BMC_CHANNEL
+	IPMI_RESPONSE_RECV_TYPE         = C.IPMI_RESPONSE_RECV_TYPE
+
+	IPMICTL_SEND_COMMAND = C.IPMICTL_SEND_COMMAND
+	IPMICTL_RECEIVE_MSG  = C.IPMICTL_RECEIVE_MSG
+)
+
+type IPMISystemInterfaceAddr C.struct_ipmi_system_interface_addr
+type IPMIMsg C.struct_ipmi_msg
+type IPMIReq C.struct_ipmi_req
+type IPMIRecv C.struct_ipmi_recv

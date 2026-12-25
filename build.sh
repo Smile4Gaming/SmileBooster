@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds dist/SmileBoosterSetup.exe (and dist/SmileBooster.exe) for Windows x64.
-# Works on Linux, macOS or Windows (Git Bash) with Go 1.24+. No internet needed:
+# Works on Linux, macOS or Windows (Git Bash) with Go 1.27+. No internet needed:
 # all libraries are in third_party/ and the bundled programs in payload/.
 set -euo pipefail
 cd "$(dirname "$0")"

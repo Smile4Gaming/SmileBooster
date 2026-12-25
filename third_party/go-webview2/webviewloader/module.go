@@ -1,6 +1,7 @@
 package webviewloader
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 	"unsafe"
@@ -10,7 +11,10 @@ import (
 )
 
 var (
-	nativeModule                                       = windows.NewLazyDLL("WebView2Loader")
+	// Smile Booster: WebView2Loader.dll is only ever the copy built into the
+	// program. Looking for it on disk also searches the current folder, where
+	// a file with that name could have been put by someone else.
+	nativeModule                                       = builtInOnly{}
 	nativeCreate                                       = nativeModule.NewProc("CreateCoreWebView2EnvironmentWithOptions")
 	nativeCompareBrowserVersions                       = nativeModule.NewProc("CompareBrowserVersions")
 	nativeGetAvailableCoreWebView2BrowserVersionString = nativeModule.NewProc("GetAvailableCoreWebView2BrowserVersionString")
@@ -151,3 +155,13 @@ func loadFromMemory(nativeErr error) error {
 	})
 	return err
 }
+
+type builtInOnly struct{}
+
+func (builtInOnly) Load() error { return errBuiltIn }
+
+func (builtInOnly) NewProc(name string) *windows.LazyProc {
+	return windows.NewLazySystemDLL("kernel32.dll").NewProc(name)
+}
+
+var errBuiltIn = errors.New("the built-in copy is used")

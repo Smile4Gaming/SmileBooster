@@ -4,13 +4,13 @@ package sensors
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 
+	"gamebooster/internal/sysdir"
 	"gamebooster/internal/w32"
 )
 
@@ -27,8 +27,8 @@ func loadNVML() (*nvml, error) {
 	var dll *windows.DLL
 	var err error
 	for _, p := range []string{
-		filepath.Join(os.Getenv("SystemRoot"), "System32", "nvml.dll"),
-		filepath.Join(os.Getenv("ProgramFiles"), "NVIDIA Corporation", "NVSMI", "nvml.dll"),
+		filepath.Join(sysdir.System(), "nvml.dll"),
+		filepath.Join(sysdir.ProgramFiles(), "NVIDIA Corporation", "NVSMI", "nvml.dll"),
 	} {
 		if dll, err = windows.LoadDLL(p); err == nil {
 			break

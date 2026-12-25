@@ -49,6 +49,11 @@ const (
 	// whisper.cpp's format. Downloaded the first time it is picked.
 	gulfModelURL  = "https://huggingface.co/linkstar612/polyvox-whisper-ggml/resolve/main/ggml-oddadmix-ar-turbo-q8_0.bin"
 	gulfModelName = "ggml-oddadmix-ar-turbo-q8_0.bin"
+
+	// the exact files these addresses gave when they were chosen: anything
+	// else is thrown away
+	whisperModelSHA = "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"
+	gulfModelSHA    = "e6d57cd0897b7bd1b84c4e4172ba551b181bac8c4e3489cb488ff4ed4594dd9f"
 )
 
 func gulfPath(dataDir string) string {
@@ -293,7 +298,11 @@ func (a *app) whisperDownload(gpu bool) {
 		if gotGPU {
 			sub = "gpu"
 		}
-		zipPath := filepath.Join(dir, asset.Name)
+		if !strings.HasPrefix(asset.Digest, "sha256:") || !strings.HasPrefix(asset.URL, "https://github.com/ggml-org/whisper.cpp/releases/download/") {
+			fail(errors.New("the Whisper download has no checksum on GitHub"))
+			return
+		}
+		zipPath := filepath.Join(dir, filepath.Base(asset.Name))
 		err = download(ctx, asset.URL, zipPath, asset.Size, strings.TrimPrefix(asset.Digest, "sha256:"), func(d, t int64) {
 			a.emit("st_whisper", map[string]any{"step": "program", "done": d, "total": t})
 		})
@@ -312,7 +321,7 @@ func (a *app) whisperDownload(gpu bool) {
 	}
 	if !fileOK(modelPath(a.dataDir)) {
 		a.emit("st_whisper", map[string]any{"step": "model"})
-		err := download(ctx, whisperModel, modelPath(a.dataDir), 0, "", func(d, t int64) {
+		err := download(ctx, whisperModel, modelPath(a.dataDir), 0, whisperModelSHA, func(d, t int64) {
 			a.emit("st_whisper", map[string]any{"step": "model", "done": d, "total": t})
 		})
 		if err == nil {
@@ -332,7 +341,7 @@ func (a *app) whisperDownload(gpu bool) {
 func (a *app) getGulf(ctx context.Context) error {
 	gp := gulfPath(a.dataDir)
 	a.emit("st_captions", map[string]any{"step": "gulf"})
-	err := download(ctx, gulfModelURL, gp, 0, "", func(d, t int64) {
+	err := download(ctx, gulfModelURL, gp, 0, gulfModelSHA, func(d, t int64) {
 		a.emit("st_captions", map[string]any{"step": "gulf", "got": d, "total": t})
 	})
 	if err == nil {

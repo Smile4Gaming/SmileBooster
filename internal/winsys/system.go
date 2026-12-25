@@ -227,6 +227,9 @@ func PawnIOVersion() string {
 
 // OpenURL opens a link or a folder with the default program.
 func OpenURL(target string) {
+	if openAsUser(target) {
+		return
+	}
 	w32.ShellExecuteW.Call(0, w32.StrPtr("open"), w32.StrPtr(target), 0, 0, w32.SW_SHOWNORMAL)
 }
 

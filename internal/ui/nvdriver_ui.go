@@ -14,6 +14,7 @@ import (
 	"gamebooster/internal/config"
 	"gamebooster/internal/i18n"
 	"gamebooster/internal/nvdriver"
+	"gamebooster/internal/sysdir"
 	"gamebooster/internal/winsys"
 )
 
@@ -47,7 +48,7 @@ func oldDismissKey(version string) string { return "old:" + version }
 
 // nvidiaSMI reads the installed driver and the card name ("" when there is no NVIDIA card).
 func nvidiaSMI() (version, gpu string) {
-	smi := filepath.Join(os.Getenv("SystemRoot"), "System32", "nvidia-smi.exe")
+	smi := filepath.Join(sysdir.System(), "nvidia-smi.exe")
 	if _, err := os.Stat(smi); err != nil {
 		return "", ""
 	}

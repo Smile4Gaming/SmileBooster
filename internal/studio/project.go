@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -454,6 +455,7 @@ func (p *Project) Normalize() {
 	if p.FPS <= 0 {
 		p.FPS = 60
 	}
+	p.cleanIDs()
 	// empty lists go to the page as [] (null broke it after "back to the original clip")
 	if p.Overlays == nil {
 		p.Overlays = []Overlay{}
@@ -808,4 +810,31 @@ func Load(path string, in Info) (*Project, error) {
 	p.Source = in.File
 	p.Normalize()
 	return &p, nil
+}
+
+var idRx = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
+
+// cleanID gives back an id the page can use as it is; one with anything else
+// in it (a project file changed by hand) becomes a plain one, always the same.
+func cleanID(id string) string {
+	if id == "" || idRx.MatchString(id) {
+		return id
+	}
+	h := sha1.Sum([]byte(id))
+	return "x" + hex.EncodeToString(h[:6])
+}
+
+func (p *Project) cleanIDs() {
+	for i := range p.Segments {
+		p.Segments[i].ID = cleanID(p.Segments[i].ID)
+	}
+	for i := range p.Overlays {
+		p.Overlays[i].ID = cleanID(p.Overlays[i].ID)
+	}
+	for i := range p.Audio {
+		p.Audio[i].ID, p.Audio[i].Link = cleanID(p.Audio[i].ID), cleanID(p.Audio[i].Link)
+	}
+	for i := range p.Media {
+		p.Media[i].ID = cleanID(p.Media[i].ID)
+	}
 }

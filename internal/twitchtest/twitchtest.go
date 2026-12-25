@@ -6,6 +6,8 @@ package twitchtest
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
@@ -117,4 +119,21 @@ func Installed(root string) (version, exe string) {
 		}
 	}
 	return "", ""
+}
+
+// known has the SHA-256 of the TwitchTest.exe of each version that was looked
+// at before a Smile Booster release.
+var known = map[string]string{
+	"2.0": "d31a74d847b73a74a5cc0dd3946c5887cf0d28ee128e5f4835e7c6a57842cd48",
+}
+
+// Check compares a TwitchTest.exe with the known one of its version. sure is
+// false for a version newer than this Smile Booster knows.
+func Check(version string, exe []byte) (match, sure bool) {
+	want, ok := known[version]
+	if !ok {
+		return false, false
+	}
+	h := sha256.Sum256(exe)
+	return hex.EncodeToString(h[:]) == want, true
 }

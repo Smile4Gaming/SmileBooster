@@ -3,6 +3,7 @@
 package winsys
 
 import (
+	"gamebooster/internal/sysdir"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -97,7 +98,7 @@ func taskXML(exe, args string, atLogon bool, userID string) string {
 </Task>`
 }
 
-func writeUTF16(path, text string) error {
+func utf16File(text string) []byte {
 	u := utf16.Encode([]rune(text))
 	buf := make([]byte, 2+len(u)*2)
 	buf[0], buf[1] = 0xFF, 0xFE // BOM
@@ -105,7 +106,7 @@ func writeUTF16(path, text string) error {
 		buf[2+i*2] = byte(c)
 		buf[3+i*2] = byte(c >> 8)
 	}
-	return os.WriteFile(path, buf, 0o644)
+	return buf
 }
 
 // CreateTask registers a task for exe. userID "" means the current user.
@@ -113,12 +114,12 @@ func CreateTask(name, exe, args string, atLogon bool, userID string) bool {
 	if userID == "" {
 		userID = currentUserID()
 	}
-	tmp := filepath.Join(os.TempDir(), "smilebooster-task.xml")
-	if writeUTF16(tmp, taskXML(exe, args, atLogon, userID)) != nil {
+	tmp, release, err := LockedTemp("task.xml", utf16File(taskXML(exe, args, atLogon, userID)))
+	if err != nil {
 		return false
 	}
-	defer os.Remove(tmp)
-	_, err := RunHidden(20*time.Second, "schtasks", "/create", "/tn", name, "/xml", tmp, "/f")
+	defer release()
+	_, err = RunHidden(20*time.Second, "schtasks", "/create", "/tn", name, "/xml", tmp, "/f")
 	return err == nil
 }
 
@@ -178,8 +179,7 @@ func DeleteTaskFolder(prefix string) {
 // InProtectedFolder is true when the exe lives under Program Files, where only
 // admins can write. Tasks that run with admin rights are only created then.
 func InProtectedFolder(exe string) bool {
-	for _, env := range []string{"ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"} {
-		root := os.Getenv(env)
+	for _, root := range []string{sysdir.ProgramFiles(), sysdir.ProgramFiles() + " (x86)"} {
 		if root != "" && strings.HasPrefix(strings.ToLower(filepath.Clean(exe)), strings.ToLower(filepath.Clean(root))+`\`) {
 			return true
 		}

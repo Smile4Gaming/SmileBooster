@@ -38,7 +38,8 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          go-version: stable   # always the newest Go, with its security fixes
+          check-latest: true
           cache: false
 
       - name: Build
@@ -49,6 +50,51 @@ jobs:
 
       - name: Test
         run: go test ./...
+
+      # the reviews program of the site starts with the fewest rights
+      - name: Reviews service
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($f in Get-ChildItem server, internal -Recurse -Filter *.ps1) {
+            $e = $null; $null = [Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
+            if ($e) { throw "$($f.Name): $($e[0].Message)" }
+          }
+          go build -o server/s4g-reviews.exe ./server/reviews
+          powershell -NoProfile -ExecutionPolicy Bypass -File server/reviews-setup.ps1 -OnlyService
+          if ($LASTEXITCODE) { throw 'setup failed' }
+          $o = Invoke-CimMethod (Get-CimInstance Win32_Process -Filter "Name='s4g-reviews.exe'") GetOwner
+          "runs as $($o.User)"
+          if ($o.User -ne 'LOCAL SERVICE') { throw 'too many rights' }
+          $r = Invoke-RestMethod http://127.0.0.1:8787/api/reviews -Method Post -ContentType application/json -Body '{"name":"Test","stars":5,"text":"works fine","ms":9000}'
+          if (-not $r.id) { throw 'a review could not be saved' }
+          icacls C:\S4G-APP\reviews
+          icacls C:\S4G-APP\tools
+
+      # Windows Defender looks at everything that is shipped
+      - name: Virus scan (Windows Defender)
+        shell: powershell
+        run: |
+          $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+          Get-MpPreference | Select-Object -Expand ExclusionPath | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          & $mp -SignatureUpdate | Select-Object -Last 2
+          $d = New-Item -ItemType Directory -Force C:\scan
+          Copy-Item dist\*.exe, payload\PawnIO_setup.exe $d
+          $i = [IO.File]::OpenRead("$PWD\payload\ffmpeg.exe.gz"); $z = New-Object IO.Compression.GZipStream($i, [IO.Compression.CompressionMode]::Decompress)
+          $w = [IO.File]::Create("$d\ffmpeg.exe"); $z.CopyTo($w); $w.Close()
+          (Get-MpComputerStatus | Select-Object AMEngineVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Out-String).Trim()
+          # a harmless test file must be found, or the scan itself doesn't work
+          $t = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+          New-Item -ItemType Directory -Force C:\scantest | Out-Null
+          try { [IO.File]::WriteAllText('C:\scantest\test.com', $t) } catch {}
+          & $mp -Scan -ScanType 3 -File C:\scantest -DisableRemediation; "test file: $LASTEXITCODE (2 = found)"
+          if ($LASTEXITCODE -ne 2 -and (Test-Path C:\scantest\test.com)) { throw 'the scan did not find the test file' }
+          foreach ($f in Get-ChildItem $d) {
+            & $mp -Scan -ScanType 3 -File $f.FullName -DisableRemediation
+            "$($f.Name): $LASTEXITCODE (0 = clean)  $((Get-FileHash $f.FullName).Hash)"
+            if ($LASTEXITCODE -ne 0) { throw "$($f.Name) did not pass" }
+          }
+          exit 0
 
   build:
     runs-on: ubuntu-latest
@@ -61,7 +107,8 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          go-version: stable   # always the newest Go, with its security fixes
+          check-latest: true
           cache: false
 
       - name: Test
@@ -74,6 +121,16 @@ jobs:
 
       - name: Build
         run: ./build.sh
+
+      # a second, independent virus scan
+      - name: Virus scan (ClamAV)
+        run: |
+          sudo apt-get update -q >/dev/null && sudo apt-get install -yq clamav >/dev/null
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --quiet || sudo freshclam
+          mkdir scan && cp dist/*.exe payload/PawnIO_setup.exe scan/ && gzip -dc payload/ffmpeg.exe.gz > scan/ffmpeg.exe
+          clamscan --version
+          clamscan --max-filesize=500M --max-scansize=900M -r scan
 
       - name: Check the version matches the tag
         if: startsWith(github.ref, 'refs/tags/v')

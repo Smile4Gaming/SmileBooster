@@ -6,6 +6,7 @@
 # 3. Tells Caddy to send /api/* on the site to it (the Caddyfile is copied first).
 # Run it as administrator, with s4g-reviews.exe next to it.
 #Requires -RunAsAdministrator
+param([switch]$OnlyService) # steps 1 and 2 only (used by the automatic test)
 $ErrorActionPreference = 'Stop'
 $Root  = 'C:\S4G-APP'
 $Tools = Join-Path $Root 'tools'
@@ -80,16 +81,38 @@ Write-Host "[ok] program: $exe"
 $action   = New-ScheduledTaskAction -Execute $exe -Argument "-addr $Api -data `"$Data`"" -WorkingDirectory $Tools
 $trigger  = New-ScheduledTaskTrigger -AtStartup
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartInterval (New-TimeSpan -Minutes 1) -RestartCount 999 -MultipleInstances IgnoreNew
-$princ    = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-Register-ScheduledTask -TaskName 'S4G-APP reviews' -Action $action -Trigger $trigger -Settings $settings -Principal $princ -Force | Out-Null
-Start-ScheduledTask -TaskName 'S4G-APP reviews'
-$up = $false
-foreach ($i in 1..10) {
-    Start-Sleep 1
-    try { if ((Invoke-WebRequest "http://$Api/api/health" -UseBasicParsing -TimeoutSec 5).Content -eq 'ok') { $up = $true; break } } catch {}
+# It runs as Windows' "Local Service": the account with the fewest rights. It
+# can read its own program and write its own folder, and nothing else here.
+function Rights([string]$path, [string[]]$grants) {
+    $r = Run 'icacls.exe' (@($path, '/inheritance:r', '/grant:r') + $grants)
+    if ($r.Code -ne 0) { throw "could not set the rights of ${path}: $($r.Out)" }
 }
-if (-not $up) { throw "the reviews program did not start (see $Data\reviews.log)" }
-Write-Host '[ok] the reviews program runs, and starts with Windows'
+# *S-1-5-18 Windows, *S-1-5-32-544 administrators, *S-1-5-19 Local Service, *S-1-5-32-545 users
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+Rights $Tools @('*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX', '*S-1-5-19:(OI)(CI)RX')
+Rights $Data  @('*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-19:(OI)(CI)M', "*${me}:(OI)(CI)RX")
+foreach ($p in $Tools, $Data) { $null = Run 'icacls.exe' @("$p\*", '/reset', '/T', '/C', '/Q') }
+Write-Host '[ok] its folders can only be changed by who needs to'
+
+function Start-Reviews([string]$account) {
+    $level = if ($account -eq 'SYSTEM') { 'Highest' } else { 'Limited' }
+    $princ = New-ScheduledTaskPrincipal -UserId $account -LogonType ServiceAccount -RunLevel $level
+    Register-ScheduledTask -TaskName 'S4G-APP reviews' -Action $action -Trigger $trigger -Settings $settings -Principal $princ -Force | Out-Null
+    Start-ScheduledTask -TaskName 'S4G-APP reviews'
+    foreach ($i in 1..10) {
+        Start-Sleep 1
+        try { if ((Invoke-WebRequest "http://$Api/api/health" -UseBasicParsing -TimeoutSec 5).Content -eq 'ok') { return $true } } catch {}
+    }
+    $false
+}
+if (-not (Start-Reviews 'NT AUTHORITY\LOCAL SERVICE')) {
+    Stop-ScheduledTask -TaskName 'S4G-APP reviews' -ErrorAction SilentlyContinue
+    # the site keeps its reviews while this is looked at
+    if (Start-Reviews 'SYSTEM') { throw 'the reviews program did not start with fewer rights, so it runs as before' }
+    throw "the reviews program did not start (see $Data\reviews.log)"
+}
+Write-Host '[ok] the reviews program runs with few rights, and starts with Windows'
+if ($OnlyService) { return }
 
 # ---------------------------------------------------------------- 3. Caddy
 $c = Get-CaddySetup

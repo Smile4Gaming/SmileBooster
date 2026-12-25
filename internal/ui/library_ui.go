@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -82,20 +81,14 @@ func (a *App) openStudio(file, mode string) bool {
 	if _, ok := a.rec.Library().Get(file); !ok {
 		return false
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return false
-	}
 	args := []string{"--studio", file}
 	if mode == "trim" {
 		args = append(args, "--trim")
 	}
-	cmd := exec.Command(exe, args...)
-	if err := cmd.Start(); err != nil {
+	if err := projlist.StartStudio(args...); err != nil {
 		config.Logf("%s %v", i18n.T("ما قدرنا نفتح الاستوديو:"), err)
 		return false
 	}
-	go func() { _ = cmd.Wait() }()
 	return true
 }
 
@@ -159,7 +152,7 @@ func (a *App) bindLibrary(b func(string, any)) {
 		if err != nil {
 			return map[string]any{"error": i18n.T("هذا الملف مو مشروع Smile Booster، أو خربان.")}
 		}
-		if _, err := os.Stat(source); err != nil {
+		if _, err := os.Stat(source); projlist.NetHost(source) == "" && err != nil {
 			return map[string]any{"error": i18n.T("المقطع الأصلي لهالمشروع مو موجود. يمكن انحذف أو انتقل.")}
 		}
 		if err := projlist.Launch(path); err != nil {

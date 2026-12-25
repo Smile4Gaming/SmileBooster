@@ -76,13 +76,16 @@ func (a *app) bindProjects(b func(string, any)) {
 			return map[string]any{"error": i18n.T("هذا الملف مو مشروع Smile Booster، أو خربان.")}
 		}
 		if !strings.EqualFold(filepath.Clean(f.Project.Source), filepath.Clean(a.info.File)) {
-			if _, err := os.Stat(f.Project.Source); err != nil {
+			if _, err := os.Stat(f.Project.Source); projlist.NetHost(f.Project.Source) == "" && err != nil {
 				return map[string]any{"error": i18n.T("المقطع الأصلي لهالمشروع مو موجود. يمكن انحذف أو انتقل.")}
 			}
 			if err := projlist.Launch(path); err != nil {
 				return map[string]any{"error": err.Error()}
 			}
 			return map[string]any{"elsewhere": true, "title": f.Title}
+		}
+		if !askNet(f) {
+			return map[string]any{"cancelled": true}
 		}
 		p, err := f.ForClip(a.info)
 		if err != nil {

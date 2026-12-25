@@ -69,6 +69,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch rest {
 	case "":
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		// the page is all here: it loads and sends nothing anywhere else
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' data:; "+
+			"img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'")
 		_, _ = w.Write(s.Page())
 	case "preview.mjpg":
 		s.stream(w, r)

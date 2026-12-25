@@ -236,6 +236,19 @@ func (a *App) bindLauncher(b func(string, any)) {
 		}
 		prog, args := booster.SplitLaunch(cmd)
 		var r uintptr
+		// games start with the user's normal rights, not as administrator like
+		// this program (one that needs more asks for it by itself)
+		if winsys.IsAdmin() {
+			if prog == "" {
+				winsys.OpenURL(args)
+				config.Logf(i18n.T("تشغيل من مكتبة الألعاب: %s"), g.Name)
+				return true
+			}
+			if winsys.StartLineAsUser(prog, strings.TrimSpace(`"`+prog+`" `+args), filepath.Dir(prog)) == nil {
+				config.Logf(i18n.T("تشغيل من مكتبة الألعاب: %s"), g.Name)
+				return true
+			}
+		}
 		if prog == "" {
 			r, _, _ = w32.ShellExecuteW.Call(0, w32.StrPtr("open"), w32.StrPtr(args), 0, 0, w32.SW_SHOWNORMAL)
 		} else {

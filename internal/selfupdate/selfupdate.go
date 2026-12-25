@@ -84,6 +84,12 @@ func (r Release) Installable() bool {
 	return r.SHA256 != "" && r.Size > 0 && strings.HasPrefix(r.URL, "https://github.com/"+Repo+"/releases/download/")
 }
 
+// Matches says b is exactly the installer this release describes.
+func (r Release) Matches(b []byte) bool {
+	h := sha256.Sum256(b)
+	return r.SHA256 != "" && int64(len(b)) == r.Size && hex.EncodeToString(h[:]) == r.SHA256
+}
+
 func parts(v string) []int {
 	var out []int
 	for _, p := range strings.Split(strings.TrimPrefix(v, "v"), ".") {

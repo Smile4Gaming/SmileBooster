@@ -9,6 +9,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -65,7 +67,54 @@ func ReadProjectFile(path string) (*ProjectFile, error) {
 	if f.Version > 1 {
 		return nil, fmt.Errorf("the project was saved by a newer Smile Booster")
 	}
+	if badPath(f.Project.Source) {
+		return nil, ErrNotProject
+	}
+	for _, p := range f.Project.paths() {
+		if badPath(*p) {
+			*p = ""
+		}
+	}
 	return &f, nil
+}
+
+// paths are all the files a project uses, its clip first.
+func (p *Project) paths() []*string {
+	out := []*string{&p.Source}
+	for i := range p.Media {
+		out = append(out, &p.Media[i].File)
+	}
+	for i := range p.Audio {
+		out = append(out, &p.Audio[i].File)
+	}
+	for i := range p.Overlays {
+		out = append(out, &p.Overlays[i].Src)
+	}
+	for i := range p.Segments {
+		out = append(out, &p.Segments[i].Src)
+	}
+	return out
+}
+
+var protoRx = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.,-]+:`)
+
+// badPath is an address FFmpeg would open that isn't a file (http://, concat:,
+// pipe:...), or a device. A drive letter has one letter, so it isn't matched.
+func badPath(p string) bool {
+	s := strings.ReplaceAll(p, "/", `\`)
+	return protoRx.MatchString(p) || strings.HasPrefix(s, `\\.\`) || strings.ContainsAny(p, "\x00\r\n")
+}
+
+// NetHosts are the other computers a project's files are on. Only opening
+// such a file already tells that computer who the user is.
+func (p *Project) NetHosts() []string {
+	var out []string
+	for _, f := range p.paths() {
+		if h := projlist.NetHost(*f); h != "" && !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // ForClip checks that a saved project fits the clip being opened and gets it

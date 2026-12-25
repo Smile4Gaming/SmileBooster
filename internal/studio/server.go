@@ -64,6 +64,10 @@ func (s *Server) Add(name, path string) string {
 func (s *Server) Close() { _ = s.srv.Close() }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Host != s.ln.Addr().String() { // another name pointing here (DNS rebinding)
+		http.Error(w, "wrong host", http.StatusForbidden)
+		return
+	}
 	rest, ok := strings.CutPrefix(r.URL.Path, "/"+s.key+"/")
 	if !ok {
 		http.NotFound(w, r)

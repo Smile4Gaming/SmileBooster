@@ -1,5 +1,30 @@
 [
  {
+  "version": "3.0.1",
+  "items": [
+   {
+    "ar": "تحديث أمان: ملفات مشاريع الاستوديو صارت تنفتح بأمان حتى لو وصلتك من شخص ثاني، والبرنامج يسألك قبل ما يفتح مشروع ملفاته على جهاز ثاني بالشبكة.",
+    "en": "Security update: studio project files open safely even when they come from someone else, and the program asks before opening a project whose files are on another computer."
+   },
+   {
+    "ar": "الاستوديو والألعاب والمواقع اللي تفتحها من البرنامج تشتغل بصلاحية عادية، مو بصلاحية المسؤول.",
+    "en": "The studio, and the games and websites you open from the program, now run with normal rights instead of as administrator."
+   },
+   {
+    "ar": "أدوات الفحص والتسريع وملف التحديث محفوظة بمكان محمي ما تقدر البرامج الثانية تغيّره.",
+    "en": "The check and speed-up tools and the update file are kept in a protected place other programs can't change."
+   },
+   {
+    "ar": "كل ملف ينزّله البرنامج (TwitchTest وأدوات الترجمة) لازم يطابق بصمة الملف الأصلي، وإلا ينحذف.",
+    "en": "Every file the program downloads (TwitchTest and the caption tools) must match the original file's fingerprint, or it is deleted."
+   },
+   {
+    "ar": "محرك فيديو أحدث فيه إصلاحات أمان.",
+    "en": "A newer video engine with security fixes."
+   }
+  ]
+ },
+ {
   "version": "3.0.0",
   "items": [
    {

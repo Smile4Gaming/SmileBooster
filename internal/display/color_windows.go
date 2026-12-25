@@ -17,6 +17,7 @@ import (
 
 	"gamebooster/internal/config"
 	"gamebooster/internal/recorder"
+	"gamebooster/internal/sysdir"
 )
 
 var (
@@ -238,7 +239,7 @@ func colorDir() string {
 	if r, _, _ := procGetColorDirectory.Call(0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); r != 0 {
 		return windows.UTF16ToString(buf[:])
 	}
-	return filepath.Join(os.Getenv("WINDIR"), `System32\spool\drivers\color`)
+	return filepath.Join(sysdir.System(), `spool\drivers\color`)
 }
 
 func u16(s string) uintptr { p, _ := syscall.UTF16PtrFromString(s); return uintptr(unsafe.Pointer(p)) }
@@ -252,11 +253,15 @@ const (
 // to the screen, so it shows up in Color Management for that screen.
 func InstallProfile(device, name string, r Ramp) error {
 	file := ProfileFileName(name)
-	tmp := filepath.Join(os.TempDir(), file)
-	if err := os.WriteFile(tmp, ICC(name, r), 0o644); err != nil {
+	dir, err := os.MkdirTemp("", "smilebooster-")
+	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp)
+	defer os.RemoveAll(dir)
+	tmp := filepath.Join(dir, file)
+	if err := os.WriteFile(tmp, ICC(name, r), 0o600); err != nil {
+		return err
+	}
 	_ = os.Remove(filepath.Join(colorDir(), file)) // replace an older version of the same profile
 	if ok, _, e := procInstallProfile.Call(0, u16(tmp)); ok == 0 {
 		return e
@@ -399,5 +404,5 @@ func ReadProfile(file string) (ICCInfo, bool) {
 
 // OpenColorManagement opens Windows' Color Management window.
 func OpenColorManagement() error {
-	return exec.Command(filepath.Join(os.Getenv("WINDIR"), "System32", "colorcpl.exe")).Start()
+	return exec.Command(filepath.Join(sysdir.System(), "colorcpl.exe")).Start()
 }

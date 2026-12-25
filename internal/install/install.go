@@ -19,6 +19,7 @@ import (
 
 	"gamebooster/internal/booster"
 	"gamebooster/internal/config"
+	"gamebooster/internal/pctools"
 	"gamebooster/internal/proc"
 	"gamebooster/internal/w32"
 	"gamebooster/internal/winsys"
@@ -319,6 +320,9 @@ func Uninstall(quiet bool) {
 	removeData := false
 	if !quiet {
 		removeData = w32.MessageBox(0, i18n.T("تبي تحذف إعداداتك والسجل كمان؟"), title, w32.MB_YESNO|w32.MB_ICONQUESTION) == w32.IDYES
+	}
+	if !removeData {
+		pctools.KeepForUninstall()
 	}
 	if removeData {
 		_ = os.RemoveAll(config.Dir())

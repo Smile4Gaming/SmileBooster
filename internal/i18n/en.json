@@ -1363,5 +1363,11 @@
  "🎮 وضع اللعب": "🎮 Game mode",
  "🔒 آمن مع BattlEye": "🔒 Safe with BattlEye",
  "🛡️ الحماية": "🛡️ Protection",
- "🧹 التنظيف والتحديث": "🧹 Cleaning & updates"
+ "🧹 التنظيف والتحديث": "🧹 Cleaning & updates",
+ "هذا المشروع يستخدم ملفات من جهاز ثاني على الشبكة:": "This project uses files on another computer on the network:",
+ "إذا الجهاز مو لك أو المشروع من شخص ما تعرفه، لا تفتحه. تبي تكمل؟": "If that computer isn't yours, or the project came from someone you don't know, don't open it. Continue?",
+ "ملف TwitchTest اللي نزل مو نفس الملف الأصلي (بصمته مختلفة)، فحذفناه وما شغّلناه.": "The TwitchTest file that was downloaded isn't the original one (its fingerprint is different), so it was deleted and not started.",
+ "نزلت نسخة جديدة من TwitchTest (%s) من موقعه الرسمي، وما نعرف بصمتها للحين. تبي تستخدمها؟": "A new TwitchTest version (%s) came from its official site, and its fingerprint isn't known yet. Use it?",
+ "ما نزّلنا النسخة الجديدة لأنك ما وافقت عليها.": "The new version wasn't kept because you didn't agree to it.",
+ "ملف TwitchTest اللي عندك تغيّر عن الأصلي، فحذفناه وما شغّلناه. جرّب مرة ثانية وبيتحمّل من جديد.": "The TwitchTest file on this PC was changed from the original, so it was deleted and not started. Try again and it will be downloaded anew."
 }

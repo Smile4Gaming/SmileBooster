@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -32,6 +33,14 @@ func (a *App) initUpdate() {
 	if p := a.store.Get().UpdatePending; p != "" {
 		a.store.Update(func(s *config.Settings) { s.UpdatePending = "" })
 		selfupdate.Cleanup(os.TempDir())
+		if dir, ok := winsys.SafeDir("update"); ok {
+			selfupdate.Cleanup(dir)
+		}
+		if old, _ := filepath.Glob(filepath.Join(os.TempDir(), "smilebooster-update-*")); len(old) > 0 {
+			for _, d := range old {
+				_ = os.RemoveAll(d)
+			}
+		}
 		go func() {
 			time.Sleep(3 * time.Second)
 			a.wv.Dispatch(func() {
@@ -157,7 +166,11 @@ func (a *App) installUpdate() {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	last := -1
-	path, err := selfupdate.Download(ctx, *rel, os.TempDir(), config.Version, func(pct int) {
+	dir, err := updateDir()
+	if err != nil {
+		dir = os.TempDir()
+	}
+	path, err := selfupdate.Download(ctx, *rel, dir, config.Version, func(pct int) {
 		if pct >= last+2 || pct == 100 {
 			last = pct
 			a.setUpd(func(u *updState) { u.pct = pct })
@@ -173,12 +186,26 @@ func (a *App) installUpdate() {
 	a.setUpd(func(u *updState) { u.state = "installing" })
 	a.store.Update(func(s *config.Settings) { s.UpdatePending = rel.Version })
 	config.Logf("%s", i18n.T("يثبّت التحديث: ")+rel.Version)
-	if !winsys.RunAsAdmin(path, "--update") {
+	// held from the last check until Windows has started it
+	unlock, err := winsys.LockFile(path, rel.Matches)
+	if err != nil || !winsys.RunAsAdmin(path, "--update") {
 		a.store.Update(func(s *config.Settings) { s.UpdatePending = "" })
 		a.setUpd(func(u *updState) {
 			u.state, u.err = "error", i18n.T("ما قدرنا نشغّل ملف التحديث.")
 		})
 	}
+	if unlock != nil {
+		unlock()
+	}
+}
+
+// updateDir is a folder for the new installer that other programs can't
+// prepare in advance, and can't write to when this program is administrator.
+func updateDir() (string, error) {
+	if dir, ok := winsys.SafeDir("update"); ok {
+		return dir, nil
+	}
+	return os.MkdirTemp("", "smilebooster-update-")
 }
 
 func (a *App) bindUpdate(b func(string, any)) {

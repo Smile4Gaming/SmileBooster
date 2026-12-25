@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"gamebooster/internal/config"
 	"gamebooster/internal/i18n"
 	"gamebooster/internal/winsys"
 )
@@ -28,7 +29,29 @@ func Launch(path string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(exe, "--project", path)
+	return startStudio(exe, "--project", path)
+}
+
+// StartStudio opens the studio with these arguments in its own process.
+func StartStudio(args ...string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return startStudio(exe, args...)
+}
+
+// The studio opens videos and projects from anywhere and needs nothing from
+// the administrator, so it runs with the user's normal rights.
+func startStudio(exe string, args ...string) error {
+	if winsys.IsAdmin() {
+		err := winsys.StartAsUser(exe, args, filepath.Dir(exe))
+		if err == nil {
+			return nil
+		}
+		config.Logf("studio: %v", err)
+	}
+	cmd := exec.Command(exe, args...)
 	if err := cmd.Start(); err != nil {
 		return err
 	}

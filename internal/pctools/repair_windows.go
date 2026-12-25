@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"gamebooster/internal/sysdir"
 	"gamebooster/internal/winsys"
 )
 
@@ -43,7 +44,7 @@ func CheckFile(path string) (FileCheck, error) {
 		return r, err
 	}
 	r.Size, r.SHA256 = n, hex.EncodeToString(h.Sum(nil))
-	mp := filepath.Join(os.Getenv("ProgramFiles"), "Windows Defender", "MpCmdRun.exe")
+	mp := filepath.Join(sysdir.ProgramFiles(), "Windows Defender", "MpCmdRun.exe")
 	if _, err := os.Stat(mp); err == nil {
 		cmd := exec.Command(mp, "-Scan", "-ScanType", "3", "-File", path, "-DisableRemediation")
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
@@ -109,14 +110,14 @@ func RepairWindows(step func(string)) RepairResult {
 	}
 	step("sfc")
 	start := time.Now()
-	sfc := filepath.Join(os.Getenv("SystemRoot"), "Sysnative", "sfc.exe") // the 64-bit one even from a 32-bit view
+	sfc := filepath.Join(sysdir.Windows(), "Sysnative", "sfc.exe") // the 64-bit one even from a 32-bit view
 	if _, err := os.Stat(sfc); err != nil {
-		sfc = filepath.Join(os.Getenv("SystemRoot"), "System32", "sfc.exe")
+		sfc = filepath.Join(sysdir.Windows(), "System32", "sfc.exe")
 	}
 	if _, err := winsys.RunHidden(90*time.Minute, sfc, "/scannow"); err != nil && err.Error() == "timeout" {
 		r.Error = "timeout"
 	}
-	if b, err := os.ReadFile(filepath.Join(os.Getenv("SystemRoot"), "Logs", "CBS", "CBS.log")); err == nil {
+	if b, err := os.ReadFile(filepath.Join(sysdir.Windows(), "Logs", "CBS", "CBS.log")); err == nil {
 		r.SFC = ParseCBS(string(b), start)
 	}
 	return r

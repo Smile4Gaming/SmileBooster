@@ -6,20 +6,43 @@ import (
 	"errors"
 	"fmt"
 	"gamebooster/internal/i18n"
+	"gamebooster/internal/sysdir"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"gamebooster/internal/winsys"
 )
 
+// packagedWinget is the newest winget.exe in its real package folder, if this
+// program runs as administrator and that copy works ("" otherwise).
+var packagedWinget = sync.OnceValue(func() string {
+	if !winsys.IsAdmin() {
+		return ""
+	}
+	list, _ := filepath.Glob(filepath.Join(sysdir.ProgramFiles(), "WindowsApps", "Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe", "winget.exe"))
+	sort.Slice(list, func(i, j int) bool { return newerPackage(list[i], list[j]) })
+	for _, p := range list {
+		if out, err := winsys.RunHidden(20*time.Second, p, "--version"); err == nil && strings.HasPrefix(strings.TrimSpace(string(out)), "v") {
+			return p
+		}
+	}
+	return ""
+})
+
 // wingetPath finds winget.exe. The plain "winget" alias is often not on PATH
 // for an elevated, non-interactive process, so we also try the per-user
 // WindowsApps alias and the real package folder.
 func wingetPath() (string, bool) {
+	// as administrator, only the real package folder: the other places can be
+	// changed by any program of the user
+	if p := packagedWinget(); p != "" {
+		return p, true
+	}
 	if p, err := exec.LookPath("winget"); err == nil && p != "" {
 		return p, true
 	}
@@ -28,15 +51,6 @@ func wingetPath() (string, bool) {
 		if _, err := os.Stat(p); err == nil {
 			return p, true
 		}
-	}
-	pf := os.Getenv("ProgramFiles")
-	if pf == "" {
-		pf = `C:\Program Files`
-	}
-	matches, _ := filepath.Glob(filepath.Join(pf, "WindowsApps", "Microsoft.DesktopAppInstaller_*", "winget.exe"))
-	if len(matches) > 0 {
-		sort.Strings(matches)
-		return matches[len(matches)-1], true // newest version folder
 	}
 	return "", false
 }

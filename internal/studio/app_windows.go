@@ -113,7 +113,21 @@ func OpenProject(path string) {
 		w32.MessageBox(0, i18n.T("هذا الملف مو مشروع Smile Booster، أو خربان."), config.AppTitle, w32.MB_OK|w32.MB_ICONWARNING)
 		return
 	}
+	if !askNet(f) {
+		return
+	}
 	runStudio(f.Project.Source, false, path)
+}
+
+// askNet asks before a project that uses files on another computer is opened.
+func askNet(f *ProjectFile) bool {
+	hosts := f.Project.NetHosts()
+	if len(hosts) == 0 {
+		return true
+	}
+	return w32.MessageBox(0, i18n.T("هذا المشروع يستخدم ملفات من جهاز ثاني على الشبكة:")+"\n\n"+strings.Join(hosts, "\n")+"\n\n"+
+		i18n.T("إذا الجهاز مو لك أو المشروع من شخص ما تعرفه، لا تفتحه. تبي تكمل؟"),
+		config.AppTitle, w32.MB_YESNO|w32.MB_ICONWARNING) == w32.IDYES
 }
 
 func runStudio(file string, trim bool, projectPath string) {
@@ -302,7 +316,7 @@ func (a *app) page() []byte {
 		dict := strings.ReplaceAll(string(i18n.DictJSON()), "</", `<\/`)
 		js = "window.I18N = " + dict + ";\n" + js
 	}
-	return []byte(strings.Replace(html, "/*JS*/", js, 1))
+	return []byte(strings.Replace(lockPage(html, js), "/*JS*/", js, 1))
 }
 
 func (a *app) emit(name string, data any) {
