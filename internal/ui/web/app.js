@@ -3409,7 +3409,25 @@ function renderLauncher() {
     </div>` : ''}
     <div class="lch-meta"><b title="${esc(g.name)}">${esc(g.name)}</b><small><bdi>${esc(lchFrom(g) === 'other' ? (g.from || lchFromName('other')) : lchFromName(lchFrom(g)))}</bdi> · ${esc(g.total ? timeWords(g.total) : lchPlayed(g))}</small></div>
   </article>`).join('');
+  lchMenuFit();
 }
+// an open menu stays whole on the screen, wherever its game is
+function lchMenuFit() {
+  const m = document.querySelector('.lch-menu'); if (!m) return;
+  m.style.transform = '';
+  let box = { left: 0, right: innerWidth, top: 0, bottom: innerHeight };
+  for (let p = m.parentElement; p; p = p.parentElement) if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(p).overflow + getComputedStyle(p).overflowX)) { const b = p.getBoundingClientRect(); box = { left: Math.max(box.left, b.left), right: Math.min(box.right, b.left + p.clientLeft + p.clientWidth), top: Math.max(box.top, b.top), bottom: Math.min(box.bottom, b.bottom) }; }
+  const tabs = $('subTabs').getBoundingClientRect(); // the tabs stay on top while the page moves
+  if (tabs.height) box.top = Math.max(box.top, tabs.bottom);
+  const r = m.getBoundingClientRect(), pad = 8;
+  let x = 0, y = 0;
+  if (r.right > box.right - pad) x = box.right - pad - r.right;
+  if (r.left + x < box.left + pad) x = box.left + pad - r.left;
+  if (r.top < box.top + pad) y = box.top + pad - r.top;
+  else if (r.bottom > box.bottom - pad) y = Math.max(box.bottom - pad - r.bottom, box.top + pad - r.top);
+  if (x || y) m.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+}
+addEventListener('resize', () => lchMenuFit());
 function lchPlay(id, btn) {
   const g = (S.lch.list || []).find((x) => x.id === id);
   if (btn) { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 4000); }

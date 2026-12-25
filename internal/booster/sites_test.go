@@ -36,7 +36,10 @@ func TestCriticsPage(t *testing.T) {
 			t.Errorf("%s: %s", name, got)
 		}
 	}
-	if CriticsPage("لعبة") != "" {
+	if p := CriticsPages("DayZ"); len(p) != 2 || p[0] != "https://www.metacritic.com/game/dayz/critic-reviews/?platform=pc" || p[1] != "https://www.metacritic.com/game/dayz/" {
+		t.Error(p)
+	}
+	if CriticsPages("لعبة") != nil || CriticsPage("لعبة") != "" {
 		t.Error("no letters it can use")
 	}
 }

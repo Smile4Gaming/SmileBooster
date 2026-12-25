@@ -351,10 +351,13 @@ func (a *App) bindLauncher(b func(string, any)) {
 		}
 		name := booster.SiteName(g, a.store.Get().LibNames[id])
 		u := booster.SiteFor(g, site, name)
-		if page := booster.CriticsPage(name); site == "metacritic" && page != "" {
+		if pages := booster.CriticsPages(name); site == "metacritic" && pages != nil {
 			go func() { // its own page; the search only when the site says there is none
-				if !booster.PageMissing(&http.Client{Timeout: 4 * time.Second}, page) {
-					u = page
+				for _, page := range pages {
+					if !booster.PageMissing(&http.Client{Timeout: 4 * time.Second}, page) {
+						u = page
+						break
+					}
 				}
 				winsys.OpenURL(u)
 			}()

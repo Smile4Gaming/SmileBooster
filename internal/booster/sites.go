@@ -54,6 +54,17 @@ func CriticsPage(name string) string {
 	return "https://www.metacritic.com/game/" + s + "/"
 }
 
+// CriticsPages are the places to try for a game's critics, best first: the
+// scores of its PC version (the page itself opens on whichever console has the
+// most reviews), then the page.
+func CriticsPages(name string) []string {
+	p := CriticsPage(name)
+	if p == "" {
+		return nil
+	}
+	return []string{p + "critic-reviews/?platform=pc", p}
+}
+
 // PageMissing asks a site whether a page is not there. Only a clear answer
 // counts: no answer, or a refusal, says nothing about the page.
 func PageMissing(c *http.Client, page string) bool {
