@@ -1,0 +1,33 @@
+# Writes every new version in the Discord updates channel when its release is
+# published. Run by hand (Actions > Discord updates > Run workflow) it writes
+# every version from the first up to the latest published one; do that only once.
+name: Discord updates
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: discord-updates
+
+jobs:
+  post:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Post
+        env:
+          DISCORD_UPDATES_WEBHOOK: ${{ secrets.DISCORD_UPDATES_WEBHOOK }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
+            python3 .github/scripts/discord_post.py release "$TAG"
+          else
+            python3 .github/scripts/discord_post.py history "$(gh release view --json tagName -q .tagName)"
+          fi
