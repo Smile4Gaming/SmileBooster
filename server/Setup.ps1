@@ -235,6 +235,10 @@ try {
     Ok 'Nightly job added (3:30 AM)' 'انضافت مهمة كل ليلة الساعة 3:30 الفجر: تحدّث الموقع من GitHub، وتحفظ نسخة من كل إصدار للبرنامج، وتسوي نسخة احتياطية في D:\Backup\S4G-APP'
     Write-Host '     Running it once now (downloads the latest installer, about 64 MB)...'
     $null = Run 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$Tools\update.ps1")
+    # and a small check every 10 minutes, so a change shows on the site right away
+    $act2 = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$Tools\update.ps1`" -Check"
+    $trg2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(10) -RepetitionInterval (New-TimeSpan -Minutes 10)
+    Register-ScheduledTask -TaskName 'S4G-APP check' -Action $act2 -Trigger $trg2 -Settings $settings -Principal $princ -Force | Out-Null
     $last = Get-Content (Join-Path $Logs 'update.log') -Tail 6 -ErrorAction SilentlyContinue
     if (Test-Path "$Downloads\latest\SmileBoosterSetup.exe") {
         Ok 'Latest installer saved' "انحفظت آخر نسخة من البرنامج في C:\S4G-APP\downloads (نسخة $((Get-Content "$Downloads\latest\version.txt" -ErrorAction SilentlyContinue)))"

@@ -74,6 +74,33 @@ jobs:
           if (-not (Test-Path server/Server-Report.txt)) { throw 'no report' }
           Get-Content server/Server-Report.txt -Tail 45
 
+      # the site's server: a change on GitHub arrives by itself, and only then is work done
+      - name: Site updates by itself
+        shell: powershell
+        env:
+          S4G_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force C:\S4G-APP\site, C:\S4G-APP\logs | Out-Null
+          [Environment]::SetEnvironmentVariable('S4G_GITHUB_TOKEN', $env:S4G_GITHUB_TOKEN, 'Machine') # for the job; this PC is thrown away
+          'old' | Set-Content C:\S4G-APP\tools\update.ps1; 'gone' | Set-Content C:\S4G-APP\site\left-over.txt
+          powershell -NoProfile -ExecutionPolicy Bypass -File server/auto-update.ps1
+          if ($LASTEXITCODE) { throw 'not set up' }
+          if (Test-Path C:\S4G-APP\site\left-over.txt) { throw 'a file that is not on GitHub stayed' }
+          if (-not (Test-Path C:\S4G-APP\site\versions.html) -or -not (Test-Path C:\S4G-APP\downloads\latest\SmileBoosterSetup.exe)) { throw 'files missing' }
+          $u = { param($x) powershell -NoProfile -ExecutionPolicy Bypass -File C:\S4G-APP\tools\update.ps1 @x | Out-Null; @(Get-Content C:\S4G-APP\logs\update.log).Count }
+          $n = @(Get-Content C:\S4G-APP\logs\update.log).Count
+          if ((& $u @('-Check')) -ne $n) { throw 'it worked although nothing was new' }
+          # a change: one file is older here than on GitHub
+          Set-Content C:\S4G-APP\site\index.html 'old page'
+          $s = Get-Content C:\S4G-APP\tools\site-state.json -Raw | ConvertFrom-Json; $s.'site/index.html' = 'x'; $s | ConvertTo-Json | Set-Content C:\S4G-APP\tools\site-state.json
+          '{"seen":"older","error":""}' | Set-Content C:\S4G-APP\tools\check-state.json
+          $null = & $u @('-Check')
+          if ((Get-Content C:\S4G-APP\site\index.html -Raw) -notmatch '<html') { throw 'the change did not arrive' }
+          $i = Get-ScheduledTask 'S4G-APP check'; "every $($i.Triggers[0].Repetition.Interval), for '$($i.Triggers[0].Repetition.Duration)'"
+          if ($i.Triggers[0].Repetition.Interval -ne 'PT10M') { throw 'wrong time' }
+          Get-Content C:\S4G-APP\logs\update.log
+
       # Windows Defender looks at everything that is shipped
       - name: Virus scan (Windows Defender)
         shell: powershell
