@@ -153,6 +153,7 @@ function go(page) {
   if (page === 'network') { loadNet(); call('gbTTState').then(renderTT).catch(() => {}); }
   if (page === 'record') loadRec();
   if (page === 'library') loadLib();
+  if (page === 'montage') loadMon();
   if (page === 'studio') loadProjects();
   if (page === 'settings') scaleShow();
   if ((page === 'record') !== !!S.metersOn) { S.metersOn = page === 'record'; call('gbRecMeters', S.metersOn).catch(() => {}); call('gbRecPreview', S.metersOn).catch(() => {}); prevStream(S.metersOn); }
@@ -1080,6 +1081,7 @@ function recClockJS(s) {
 function renderClips(list) {
   list = list || [];
   if (S.rec) S.rec.clips = list;
+  list = list.filter((c) => !c.edited);
   $('recClipCount').textContent = list.length ? T(`${list.length} مقطع`, `${list.length} clips`) : '';
   $('recClips').innerHTML = list.length ? list.slice(0, 5).map((c) => T(`
     <div class="clip">
@@ -2361,13 +2363,14 @@ function loadLib() {
     renderLib();
   }).catch(() => {});
 }
+const rawClips = () => (S.lib.clips || []).filter((c) => !c.edited); // what the studio made is on the Montage page
 function libVisible() {
-  const all = S.lib.clips || [];
+  const all = rawClips();
   const q = $('libSearch').value.trim().toLowerCase(), f = segGet('libFilter') || 'all', g = $('libGame').value, today = todayStamp();
   const list = all.filter((c) => (!q || (c.title || '').toLowerCase().includes(q) || (c.game || '').toLowerCase().includes(q))
     && (!g || c.game === g)
     && (f === 'all' || (f === 'today' && (c.date || '').startsWith(today)) || (f === 'replay' && c.replay) || (f === 'auto' && c.auto) || (f === 'shots' && c.shot)
-      || (f === 'marks' && (c.markers || []).length) || (f === 'edited' && c.edited)));
+      || (f === 'marks' && (c.markers || []).length)));
   const by = {
     new: (a, b) => (b.date || '').localeCompare(a.date || ''),
     old: (a, b) => (a.date || '').localeCompare(b.date || ''),
@@ -2378,7 +2381,7 @@ function libVisible() {
 }
 function renderLib() {
   if (!$('libGrid')) return;
-  const all = S.lib.clips || [];
+  const all = rawClips();
   const games = [...new Set(all.map((c) => c.game).filter(Boolean))].sort();
   const gsel = $('libGame'), gv = gsel.value;
   gsel.innerHTML = `<option value="">${T('كل الألعاب', 'All games')}</option>` + games.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
@@ -2403,7 +2406,7 @@ function renderLib() {
     const src = S.lib.thumbs[c.file];
     const meta2 = [c.shot ? `${c.width}×${c.height}` : c.height ? c.height + 'p' : '', codecName(c.codec), humanSize(c.size || 0)].filter(Boolean).map((x) => L(x));
     if ((c.markers || []).length) meta2.push(T(`${c.markers.length} علامة`, `${c.markers.length} markers`));
-    const tag = c.auto ? (c.kept ? T('لقطة محفوظة', 'Kept moment') : T('لقطة', 'Moment')) : c.shot ? T('صورة', 'Picture') : c.replay ? T('إعادة', 'Replay') : c.edited ? T('من الاستوديو', 'Studio') : '';
+    const tag = c.auto ? (c.kept ? T('لقطة محفوظة', 'Kept moment') : T('لقطة', 'Moment')) : c.shot ? T('صورة', 'Picture') : c.replay ? T('إعادة', 'Replay') : '';
     return `<article class="lib-card" data-file="${esc(c.file)}">
       <button class="lib-thumb" data-act="play" title="${T('تشغيل', 'Play')}">
         ${src ? `<img alt="" src="${src}">` : `<span class="lib-ph${src === '' ? ' fail' : ''}"><svg><use href="#i-film"/></svg></span>`}
@@ -2475,17 +2478,82 @@ function libStudio(file, mode) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.lib-card [data-act]');
   if (!b) return;
-  const file = b.closest('.lib-card').dataset.file;
+  const file = b.closest('.lib-card').dataset.file, mon = !!b.closest('#monGrid');
   switch (b.dataset.act) {
-    case 'play': call('gbRecOpen', file); break;
+    case 'play': call(mon ? 'gbMonOpen' : 'gbRecOpen', file); break;
     case 'studio': libStudio(file, ''); break;
     case 'trim': libStudio(file, 'trim'); break;
     case 'rename': libRename(file); break;
-    case 'reveal': call('gbRecReveal', file); break;
+    case 'reveal': call(mon ? 'gbMonReveal' : 'gbRecReveal', file); break;
     case 'delete': recDelete(file); break;
     case 'phone': phoneSend(file); break;
     case 'keep': call('gbLibKeep', file, b.getAttribute('aria-pressed') !== 'true').catch(() => {}); break;
   }
+});
+
+/* ------------------------------------------------------------ montage: finished videos, and files for the phone */
+S.mon = { items: null, folders: [], thumbs: {}, asked: {}, show: 60 };
+function loadMon() { if (!S.mon.items) $('monGrid').innerHTML = `<div class="empty lib-empty">${T('نقرا الملفات...', 'Reading the files...')}</div>`; call('gbMonLoad').catch(() => {}); }
+function onMon(d) {
+  const key = JSON.stringify(d); if (key === S.mon.key) return; // nothing new: the page stays as it is
+  Object.assign(S.mon, { key, items: d.items || [], folders: d.folders || [], raw: d.raw || 0, more: !!d.more }); monDraw();
+}
+function monList() {
+  const q = $('monSearch').value.trim().toLowerCase(), f = segGet('monFilter') || 'all';
+  const by = { new: (a, b) => (b.date || '').localeCompare(a.date || ''), old: (a, b) => (a.date || '').localeCompare(b.date || ''), big: (a, b) => (b.size || 0) - (a.size || 0), name: (a, b) => a.title.localeCompare(b.title) }[$('monSort').value];
+  return (S.mon.items || []).filter((c) => (!q || c.file.split(/[\\/]/).pop().toLowerCase().includes(q)) && (f === 'all' || (f === 'studio' ? c.studio : c.kind === f))).sort(by);
+}
+function monDraw(top) {
+  if (top) S.mon.show = 60;
+  const all = S.mon.items || [], list = monList(), size = all.reduce((n, c) => n + (c.size || 0), 0);
+  $('monFolders').innerHTML = S.mon.folders.map((f) => `<span class="mon-folder${f.ok ? '' : ' off'}"><button class="mon-open" data-monopen="${esc(f.path)}" title="${T('افتح المجلد', 'Open the folder')}"><svg><use href="#i-folder"/></svg><bdi>${esc(f.path)}</bdi>${f.ok ? '' : `<small>${T('مو موجود الحين', 'not there now')}</small>`}</button><button class="mon-x" data-mondel="${esc(f.path)}" title="${T('شيله من هني، والملفات تبقى بمكانها', 'Take it off this page; the files stay')}" aria-label="${T('شيل المجلد من هني', 'Take the folder off this page')}"><svg><use href="#i-x"/></svg></button></span>`).join('');
+  const notes = [all.length ? (list.length === all.length ? T(`${all.length} ملف · ${humanSize(size)}`, `${all.length} files · ${humanSize(size)}`) : T(`يطلع ${list.length} من ${all.length} ملف`, `Showing ${list.length} of ${all.length} files`)) : ''];
+  if (S.mon.raw) notes.push(T(`فيه ${S.mon.raw} من تصويرك الخام بنفس المجلد، تلقاهم بالمكتبة`, `${S.mon.raw} of your raw recordings are in the same folder; find them in the Library`));
+  if (S.mon.more) notes.push(T('المجلد فيه ملفات وايد، فما طلعت كلها', 'The folder has too many files to show them all'));
+  $('monStats').textContent = notes.filter(Boolean).join(' · ');
+  const shown = list.slice(0, S.mon.show); $('monMore').hidden = shown.length === list.length;
+  if (!list.length) {
+    $('monGrid').innerHTML = `<div class="empty lib-empty">${all.length ? T('ما فيه ملفات تطابق البحث.', 'No files match.') : S.mon.folders.length ? T('المجلد فاضي. حط فيه أي ملف ويطلع هني.', 'The folder is empty. Put any file in it and it shows up here.') : T('ما فيه شي للحين. أي فيديو تحفظه من الاستوديو يطلع هني بروحه، أو اختار مجلد فيه ملفاتك.', 'Nothing yet. Any video you save from the studio shows up here by itself, or choose a folder with your files.') + `<div style="margin-top:12px"><button class="btn primary" onclick="call('gbMonFolderAdd')"><svg><use href="#i-folder"/></svg>${T('اختار مجلد', 'Choose a folder')}</button></div>`}</div>`;
+    return;
+  }
+  const word = { video: T('فيديو', 'Video'), image: T('صورة', 'Picture'), audio: T('صوت', 'Sound'), other: T('ملف', 'File') };
+  $('monGrid').innerHTML = shown.map((c) => {
+    const t = S.mon.thumbs[c.file] || {}, i = t.info || {}, dur = c.duration || i.duration, w = c.width || i.width, h = c.height || i.height;
+    const wait = !(c.file in S.mon.thumbs) && c.kind !== 'other' && c.kind !== 'audio' && !c.cloud;
+    const pic = t.src ? `<img alt="" src="${t.src}">` : c.kind === 'video' || c.kind === 'image' ? `<span class="lib-ph${wait ? '' : ' fail'}"><svg><use href="#i-film"/></svg></span>` : `<span class="mon-ext" translate="no">${esc((c.ext || '?').slice(0, 6).toUpperCase())}</span>`;
+    const see = c.kind === 'other' ? T('افتح مكانه', 'Show in folder') : T('افتحه', 'Open it');
+    return `<article class="lib-card" data-file="${esc(c.file)}">
+      <button class="lib-thumb" data-act="play" title="${see}" aria-label="${see}">${pic}
+        ${dur && c.kind !== 'image' ? `<span class="lib-dur" translate="no">${recClockJS(dur)}</span>` : ''}
+        ${c.studio ? `<span class="lib-tag">${T('من الاستوديو', 'Studio')}</span>` : ''}
+        <span class="lib-play"><svg><use href="#${c.kind === 'other' ? 'i-folder' : c.kind === 'image' ? 'i-search' : 'i-play'}"/></svg></span>
+      </button>
+      <div class="lib-body">
+        <div class="lib-title" title="${esc(c.file)}">${esc(c.title)}</div>
+        <div class="lib-meta">${[word[c.kind], L(esc(c.date || ''))].join(' · ')}</div>
+        <div class="lib-meta">${[w && h ? L(`${w}×${h}`) : '', L(esc((c.ext || '').toUpperCase())), L(humanSize(c.size || 0)), c.cloud ? T('محفوظ بالسحابة', 'Kept in the cloud') : ''].filter(Boolean).join(' · ')}</div>
+        <div class="lib-acts">
+          <button class="btn primary small" data-act="phone"><svg><use href="#i-phone"/></svg>${T('لتلفونك', 'To phone')}</button>
+          ${c.kind === 'video' ? `<button class="btn small" data-act="studio"><svg><use href="#i-layers"/></svg>${T('عدّل', 'Edit')}</button>` : ''}
+          <span class="spacer"></span>
+          ${c.studio ? `<button class="btn ghost small icon" data-act="rename" title="${T('غيّر الاسم', 'Rename')}" aria-label="${T('غيّر الاسم', 'Rename')}"><svg><use href="#i-edit"/></svg></button>` : ''}
+          <button class="btn ghost small icon" data-act="reveal" title="${T('افتح مكانه', 'Show in folder')}" aria-label="${T('افتح مكانه', 'Show in folder')}"><svg><use href="#i-folder"/></svg></button>
+          ${c.studio ? `<button class="btn ghost small icon" data-act="delete" title="${T('احذف', 'Delete')}" aria-label="${T('احذف', 'Delete')}"><svg><use href="#i-x"/></svg></button>` : ''}
+        </div>
+      </div>
+    </article>`;
+  }).join('');
+  for (const c of shown) if (c.kind !== 'other' && !c.cloud && !S.mon.asked[c.file]) { S.mon.asked[c.file] = 1; call('gbMonThumb', c.file).catch(() => {}); }
+}
+function onMonThumb(d) {
+  S.mon.thumbs[d.file] = d;
+  clearTimeout(S.mon.t); S.mon.t = setTimeout(() => { if (S.page === 'montage') monDraw(); }, 150); // many arrive together
+}
+document.addEventListener('click', (e) => {
+  const f = e.target.closest('#monFilter button'), o = e.target.closest('[data-monopen]'), x = e.target.closest('[data-mondel]');
+  if (f) { segSet('monFilter', f.dataset.v); monDraw(true); }
+  if (o) call('gbMonFolderOpen', o.dataset.monopen).catch(() => {});
+  if (x) call('gbMonFolderRemove', x.dataset.mondel).then(() => toast(T('انشال المجلد من هني. ملفاته بمكانها.', 'The folder is off this page. Its files are where they were.'), 'ok')).catch(() => {});
 });
 
 /* ------------------------------------------------------------ moments, pictures, the phone, old clips */
@@ -2510,7 +2578,7 @@ function mmSet() {
 document.addEventListener('click', (e) => { if (e.target.closest('#mmLevel button')) { segSet('mmLevel', e.target.closest('button').dataset.v); mmSet(); } });
 async function phoneSend(file) {
   const d = await call('gbPhoneSend', file).catch(() => null);
-  if (!d || d.error) { toast((d && d.error) || T('ما قدرنا نجهّز المقطع للتلفون.', "Couldn't get the clip ready for the phone."), 'err'); return; }
+  if (!d || d.error) { toast((d && d.error) || T('ما قدرنا نجهّز الملف للتلفون.', "Couldn't get the file ready for the phone."), 'err'); return; }
   const html = `<div class="ph-box"><div class="ph-qr">${d.qr}</div><ol><li>${T('خل التلفون على نفس شبكة الواي فاي مال البيت.', 'Put the phone on the same home Wi-Fi.')}</li><li>${T('افتح الكاميرا ووجّهها على الرمز، واضغط الرابط اللي يطلع.', 'Open the camera, point it at the code, and tap the link that appears.')}</li><li>${T('اضغط «نزّله على التلفون».', 'Tap “Download to the phone”.')}</li></ol></div>
     <div class="foot" id="phState" aria-live="polite">${T('الرابط يشتغل داخل شبكة بيتك بس، ويتسكر بروحه لما تسكّر هالنافذة.', 'The link only works inside your home network, and closes when you close this window.')}</div>`;
   await modal(T('أرسله لتلفونك', 'Send it to your phone'), html, T('خلصت', 'Done'), false, true);
@@ -2769,7 +2837,9 @@ window.gbEvent = (name, data) => {
     case 'maint_state': renderMaint(data); break;
     case 'maint_progress': $('mtProg').textContent = data; break;
     case 'rec_done': onRecDone(data || {}); break;
-    case 'rec_clips': renderClips(data); S.lib.clips = data || []; if (S.page === 'library') renderLib(); break;
+    case 'rec_clips': renderClips(data); S.lib.clips = data || []; if (S.page === 'library') renderLib(); if (S.page === 'montage') loadMon(); break;
+    case 'montage': onMon(data || {}); break;
+    case 'mon_thumb': onMonThumb(data || {}); break;
     case 'lib_thumb': onLibThumb(data || {}); break;
     case 'lib_session': onLibSession(data || {}); break;
     case 'phone': onPhone(data || {}); break;
@@ -2990,7 +3060,7 @@ function studioNew() {
   const b = $('studioNew'); b.disabled = true; setTimeout(() => { b.disabled = false; }, 2500);
   call('gbStudioNew').then((ok) => { if (ok) toast(T('ينفتح الاستوديو...', 'Opening the studio...')); else oops(T('ما انفتح الاستوديو.', "The studio didn't open."), '', studioNew); }).catch(() => {});
 }
-window.addEventListener('focus', () => { if (S.page === 'studio') loadProjects(); });
+window.addEventListener('focus', () => { if (S.page === 'studio') loadProjects(); if (S.page === 'montage') loadMon(); });
 function projOpen(path) {
   call('gbProjectOpen', path).then((r) => {
     if (r && r.error) toast(r.error, 'err');
@@ -3046,6 +3116,9 @@ const HELP = {
     ['Press “Open the studio empty” and add your videos.', 'In the studio press “Save the project”; after that every change saves by itself.', 'Double-click the project file in any folder to go on with it.']),
   library: H('كل المقاطع اللي صوّرتها. تفتح أي مقطع بالاستوديو أو تقصّه بسرعة.', 'All the clips you recorded. Open any of them in the studio or trim it quickly.',
     ['اضغط على مقطع عشان تفتحه.', 'تقدر تدوّر باسم اللعبة.'], ['Click a clip to open it.', 'You can search by game name.']),
+  montage: H('فيديوهاتك الجاهزة من الاستوديو، وكل الملفات اللي بالمجلدات اللي تختارها. وترسل أي واحد لتلفونك.', 'Your finished videos from the studio, and every file in the folders you choose. Send any of them to your phone.',
+    ['أي فيديو تحفظه من الاستوديو يطلع هني بروحه.', 'اضغط «اختار مجلد»، وأي ملف تحطه فيه يطلع هني.', 'اضغط زر التلفون على الملف ووجّه كاميرا التلفون على الرمز.'],
+    ['Any video you save from the studio shows up here by itself.', 'Press “Choose a folder”; any file you put in it shows up here.', 'Press the phone button on a file and point the phone’s camera at the code.']),
   network: H('تفحص الإنترنت، وتقيس السرعة، وتعرف إذا المشكلة من الراوتر ولا من شركة الإنترنت.', 'Checks your internet, measures its speed, and tells whether a problem is your router or your provider.',
     ['اضغط «ابدأ الفحص» وانتظر لين يخلص.', 'كل مشكلة يطلع لها حل بزر، وكل تعديل تقدر ترجعه.'],
     ['Press “Start check” and wait until it’s done.', 'Each problem comes with a fix button, and every change can be undone.']),
@@ -3063,7 +3136,7 @@ const HELP = {
   appupdate: H('نسختك من البرنامج، وشنو الجديد في كل تحديث.', 'Your version of the program, and what’s new in each update.',
     ['لو فيه نسخة جديدة، اضغط «حدّث الحين».'], ['If there’s a new version, press “Update now”.']),
   support: H('لو حاب تدعم البرنامج عشان يستمر ويتطور.', 'If you’d like to support the program so it keeps growing.', [], []),
-  about: H('عن البرنامج وعني، وروابط قنواتي.', 'About the program and me, and links to my channels.', [], []),
+  about: H('عن البرنامج وعني، وروابط قنواتي وسيرفر الدسكورد.', 'About the program and me, and links to my channels and Discord server.', [], []),
 };
 function helpOpen(page) {
   const h = HELP[page];
@@ -3177,7 +3250,7 @@ function secGo(g) {
 }
 function homeStudio() {
   call('gbLibList').then((d) => {
-    const c = ((d || {}).clips || [])[0];
+    const c = ((d || {}).clips || []).find((x) => !x.edited && !x.shot);
     if (c) libStudio(c.file, ''); else { go('library'); toast(T('ما عندك مقاطع للحين. صوّر مقطع وافتحه بالاستوديو.', 'No clips yet. Record one and open it in the studio.')); }
   }).catch(() => {});
 }

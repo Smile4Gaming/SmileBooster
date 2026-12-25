@@ -1069,3 +1069,52 @@ html[dir=ltr] .cl-ver[open] summary::before { transform: rotate(90deg); }
 #mmCard > .row { flex-wrap: nowrap; }
 #mmCard .rp-head { flex: 1 1 auto; min-width: 0; }
 #mmCard .switch { flex: none; }
+
+/* montage */
+.mon-folders { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.mon-folders:empty { display: none; }
+.mon-folder { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.mon-folder button { background: transparent; border: 0; color: var(--text); cursor: pointer; padding: 7px 10px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mon-folder svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; flex: none; }
+.mon-folder bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; }
+.mon-folder small { color: var(--warn, #ffb020); white-space: nowrap; }
+.mon-folder.off bdi { opacity: .6; }
+.mon-folder .mon-x { color: var(--muted); flex: none; }
+.mon-folder .mon-x:hover { color: var(--accent-hover); }
+.mon-ext { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-size: 26px; color: var(--muted); letter-spacing: .04em; }
+.mon-more { text-align: center; margin: 16px 0; }
+.mon-more[hidden] { display: none; }
+
+/* sidebar: support and about, and the way to reach the maker */
+.nav-line { height: 1px; margin: 7px 12px; background: var(--border); flex: none; }
+.side-chat { display: flex; align-items: center; gap: 11px; flex: none; margin: auto 0 10px; padding: 9px 12px; border: 1px solid rgba(88, 101, 242, .55); border-radius: 12px; background: linear-gradient(135deg, rgba(88, 101, 242, .22), rgba(88, 101, 242, .06)); color: #fff; cursor: pointer; text-align: start; font: inherit; }
+.side-chat:hover { border-color: #8791ff; background: rgba(88, 101, 242, .3); }
+.side-chat svg { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.side-chat b { display: block; font-size: 13px; font-weight: 650; }
+.side-chat small { color: var(--muted); font-size: 11.5px; }
+.side-chat + .side-foot { margin-top: 0; }
+.ch.dc { border-color: rgba(88, 101, 242, .6); background: linear-gradient(135deg, rgba(88, 101, 242, .22), var(--surface2)); }
+.side > .nav { margin-bottom: 10px; flex: none; }
+/* a lower window: everything in the sidebar stays in sight */
+@media (max-height: 940px) {
+  .side { padding-top: 12px; }
+  .brand-logo { width: 78px; height: 78px; }
+  .brand { padding-bottom: 8px; }
+  #nav > button { padding-block: 6px; }
+}
+@media (max-height: 820px) {
+  .side { padding: 8px 12px; }
+  .brand-logo { width: 46px; height: 46px; }
+  .brand-sub { display: none; }
+  .wordmark { margin-top: 4px; font-size: 16px; }
+  #nav > button { padding-block: 5px; line-height: 1.5; }
+  #nav > button.on::before { top: 5px; bottom: 5px; }
+  .lang-btn { padding-block: 5px; margin-block: 0 6px; }
+  .side-tools { margin-bottom: 6px; }
+  .side-search input { padding-block: 5px; }
+  .side > .nav { padding-top: 4px; margin-bottom: 6px; gap: 1px; }
+  .side-chat b, .side-chat small { line-height: 1.4; display: block; }
+  .nav-line { margin-block: 4px; }
+  .side-chat { padding-block: 5px; margin-bottom: 6px; }
+  .side-foot { padding-top: 6px; }
+}

@@ -176,6 +176,8 @@ type Settings struct {
 	StudioKeys string `json:"studio_keys"`
 	// StudioFolder is where the studio saves videos ("" = the clips' folder)
 	StudioFolder string `json:"studio_folder"`
+	// MontageFolders are folders whose files the Montage page shows
+	MontageFolders []string `json:"montage_folders"`
 	// Theme is the colours of the program and the studio (JSON made by the pages; "" = red)
 	Theme string `json:"theme"`
 }
@@ -613,6 +615,7 @@ func (st *Store) Get() Settings {
 	c.LibHidden = append([]string(nil), st.s.LibHidden...)
 	c.LibExtra = append([]string(nil), st.s.LibExtra...)
 	c.GameFolders = append([]string(nil), st.s.GameFolders...)
+	c.MontageFolders = append([]string(nil), st.s.MontageFolders...)
 	c.PageUse = maps.Clone(st.s.PageUse)
 	c.StudioPanels.Rows = maps.Clone(st.s.StudioPanels.Rows)
 	c.CleanSelected = append([]string(nil), st.s.CleanSelected...)

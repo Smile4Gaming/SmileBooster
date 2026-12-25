@@ -10,8 +10,10 @@ import (
 
 	"gamebooster/internal/config"
 	"gamebooster/internal/i18n"
+	"gamebooster/internal/montage"
 	"gamebooster/internal/phone"
 	"gamebooster/internal/qr"
+	"gamebooster/internal/recorder"
 	"gamebooster/internal/winsys"
 )
 
@@ -48,7 +50,13 @@ func (a *App) bindPhone(b func(string, any)) {
 	b("gbPhoneSend", func(file string) map[string]any {
 		c, ok := a.rec.Library().Get(file)
 		if !ok {
-			return map[string]any{"error": i18n.T("المقطع مو موجود. يمكن انحذف أو انتقل.")}
+			var i montage.Item
+			if i, ok = monFile(file); ok {
+				c = recorder.Clip{File: i.File, Size: i.Size}
+			}
+		}
+		if !ok {
+			return map[string]any{"error": i18n.T("الملف مو موجود. يمكن انحذف أو انتقل.")}
 		}
 		a.phoneStop()
 		ip, err := phone.LocalIP()
@@ -57,12 +65,12 @@ func (a *App) bindPhone(b func(string, any)) {
 		}
 		name := filepath.Base(c.File)
 		s, err := phone.Offer(ip, c.File, i18n.Lang() != "en", func(int64) {
-			config.Logf(i18n.T("وصل المقطع للتلفون: %s"), name)
+			config.Logf(i18n.T("وصل الملف للتلفون: %s"), name)
 			a.emit("phone", map[string]any{"got": true})
 		})
 		if err != nil {
-			config.Logf("%s %v", i18n.T("ما قدرنا نجهّز المقطع للتلفون:"), err)
-			return map[string]any{"error": i18n.T("ما قدرنا نجهّز المقطع للتلفون. التفاصيل بالسجل.")}
+			config.Logf("%s %v", i18n.T("ما قدرنا نجهّز الملف للتلفون:"), err)
+			return map[string]any{"error": i18n.T("ما قدرنا نجهّز الملف للتلفون. التفاصيل بالسجل.")}
 		}
 		svg, err := qr.SVG(s.URL)
 		if err != nil {

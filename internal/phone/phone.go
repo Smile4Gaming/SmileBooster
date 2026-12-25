@@ -114,12 +114,12 @@ func (s *Share) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.idle.Reset(Life)
 	name := filepath.Base(s.file)
-	video := strings.EqualFold(filepath.Ext(name), ".mp4")
+	kind, mime := kindOf(name)
 	switch rest {
 	case "":
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'")
-		_, _ = w.Write([]byte(s.page(name, video)))
+		_, _ = w.Write([]byte(s.page(name, kind)))
 	case "view", "save":
 		f, err := os.Open(s.file)
 		if err != nil {
@@ -132,12 +132,8 @@ func (s *Share) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		if video {
-			h.Set("Content-Type", "video/mp4")
-		} else {
-			h.Set("Content-Type", "image/png")
-		}
-		if rest == "save" {
+		h.Set("Content-Type", mime)
+		if rest == "save" || kind == "" { // a file of another kind is only ever saved, never opened as a page
 			h.Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
 		}
 		c := &counter{ResponseWriter: w, idle: s.idle}
@@ -150,22 +146,65 @@ func (s *Share) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Share) page(name string, video bool) string {
+// kindOf says how a file is shown on the phone (video, image, audio, or "" for
+// one that is only saved) and what it is sent as.
+func kindOf(name string) (kind, mime string) {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".mp4", ".m4v":
+		return "video", "video/mp4"
+	case ".mov":
+		return "video", "video/quicktime"
+	case ".webm":
+		return "video", "video/webm"
+	case ".mkv":
+		return "video", "video/x-matroska"
+	case ".png":
+		return "image", "image/png"
+	case ".jpg", ".jpeg":
+		return "image", "image/jpeg"
+	case ".gif":
+		return "image", "image/gif"
+	case ".webp":
+		return "image", "image/webp"
+	case ".avif":
+		return "image", "image/avif"
+	case ".heic", ".heif":
+		return "image", "image/heic"
+	case ".mp3":
+		return "audio", "audio/mpeg"
+	case ".m4a", ".aac":
+		return "audio", "audio/mp4"
+	case ".wav":
+		return "audio", "audio/wav"
+	case ".ogg", ".opus":
+		return "audio", "audio/ogg"
+	case ".flac":
+		return "audio", "audio/flac"
+	}
+	return "", "application/octet-stream"
+}
+
+func (s *Share) page(name, kind string) string {
 	t := func(ar, en string) string {
 		if s.rtl {
 			return ar
 		}
 		return en
 	}
-	show, tip := `<img src="view" alt="">`, t("على الآيفون: اضغط على الصورة مطوّل واختار «حفظ في الصور».", "On an iPhone: hold the picture and choose Save to Photos.")
-	if video {
+	show, tip := "", t("على الآيفون: الملف ينحفظ بتطبيق «الملفات» داخل مجلد التنزيلات.", "On an iPhone: it is saved in the Files app, in Downloads.")
+	switch kind {
+	case "audio":
+		show = `<audio src="view" controls preload="metadata"></audio>`
+	case "image":
+		show, tip = `<img src="view" alt="">`, t("على الآيفون: اضغط على الصورة مطوّل واختار «حفظ في الصور».", "On an iPhone: hold the picture and choose Save to Photos.")
+	case "video":
 		show = `<video src="view#t=0.5" controls playsinline preload="metadata"></video>`
 		tip = t("على الآيفون: بعد التنزيل افتح الملف واضغط زر المشاركة، بعدها «حفظ الفيديو». إذا ما اشتغل الفيديو هني، نزّله وافتحه من الجهاز.", "On an iPhone: after the download open the file, press Share, then Save Video. If it does not play here, download it and open it from the phone.")
 	}
 	return fmt.Sprintf(`<!doctype html><html lang="%s" dir="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Smile Booster</title>
 <style>body{margin:0;background:#0a0204;color:#fff;font:17px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center}main{max-width:640px;margin:auto;padding:20px 16px 40px}
 video,img{width:100%%;max-height:64vh;object-fit:contain;background:#000;border-radius:14px;border:1px solid #3a141b}h1{font-size:17px;font-weight:600;overflow-wrap:anywhere;unicode-bidi:plaintext;margin:14px 0 18px}
-a{display:block;padding:16px;border-radius:14px;background:#e11226;color:#fff;text-decoration:none;font-weight:700;font-size:19px}p{color:#c9b3b7;font-size:15px}</style></head>
+audio{width:100%%;margin-top:20px}a{display:block;padding:16px;border-radius:14px;background:#e11226;color:#fff;text-decoration:none;font-weight:700;font-size:19px}p{color:#c9b3b7;font-size:15px}</style></head>
 <body><main>%s<h1>%s</h1><a href="save">%s</a><p>%s</p></main></body></html>`,
 		t("ar", "en"), t("rtl", "ltr"), show, html.EscapeString(name), t("نزّله على التلفون", "Download to the phone"), tip)
 }

@@ -79,7 +79,9 @@ func (a *App) clipThumb(file string) {
 // mode is "" (full studio) or "trim" (quick trim).
 func (a *App) openStudio(file, mode string) bool {
 	if c, ok := a.rec.Library().Get(file); !ok || c.Shot {
-		return false
+		if i, ok := monFile(file); !ok || i.Kind != "video" {
+			return false
+		}
 	}
 	args := []string{"--studio", file}
 	if mode == "trim" {

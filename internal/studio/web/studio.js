@@ -3161,13 +3161,13 @@ function onExport(d) {
     saved.push(d.clip || {}); S.exp.results = saved;
     if (S.exp.queue.length) { runExport(S.exp.queue.shift()); return; }
     closeModal(true); savedPing(T(`انحفظت ${copiesAr(saved.length)}`, `${saved.length} versions saved`));
-    modal(T(`انحفظت ${copiesAr(saved.length)} ✓`, `${saved.length} versions saved ✓`), `${savedList(saved)}<div class="foot" style="margin-top:8px">${T('كلها بالمكتبة بعد.', 'They are all in the library too.')}</div>`, T('تمام', 'OK'), { noCancel: true, wide: true });
+    modal(T(`انحفظت ${copiesAr(saved.length)} ✓`, `${saved.length} versions saved ✓`), `${savedList(saved)}<div class="foot" style="margin-top:8px">${T('كلها بخانة «المونتاج» بالبرنامج، وتقدر ترسلها لتلفونك منها.', 'They are all on the Montage page of the program, and you can send them to your phone from there.')}</div>`, T('تمام', 'OK'), { noCancel: true, wide: true });
     return;
   }
   if (d.done) {
     const c = d.clip || {};
     closeModal(true); savedPing((c.file || '').split(/[\\/]/).pop());
-    modal(T('انحفظ الفيديو ✓', 'Video saved ✓'), `<div><b translate="no" dir="auto">${esc((c.file || '').split(/[\\/]/).pop())}</b></div><div class="foot" style="margin-top:6px">${T('ياخذته', 'Took')} ${fmt(d.secs || 0, false)} · ${T('ينحفظ بالمكتبة بعد', 'It is in the library too')}</div>
+    modal(T('انحفظ الفيديو ✓', 'Video saved ✓'), `<div><b translate="no" dir="auto">${esc((c.file || '').split(/[\\/]/).pop())}</b></div><div class="foot" style="margin-top:6px">${T('ياخذته', 'Took')} ${fmt(d.secs || 0, false)} · ${T('تلقاه بخانة «المونتاج»، وتقدر ترسله لتلفونك منها', 'It is on the Montage page, and you can send it to your phone from there')}</div>
       <div class="row" style="margin-top:14px"><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stOpen', this.dataset.f)"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stReveal', this.dataset.f)"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button></div>`,
     T('تمام', 'OK'), { noCancel: true });
   }

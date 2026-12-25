@@ -3,6 +3,10 @@
   "version": "3.1.0",
   "items": [
    {
+    "ar": "خانة المونتاج: فيديوهاتك الجاهزة من الاستوديو، وأي ملف تحطه بالمجلد اللي تختاره، وترسله لتلفونك بالرمز.",
+    "en": "The Montage page: your finished videos from the studio, and any file you put in the folder you choose, sent to your phone with a code."
+   },
+   {
     "ar": "تلعب وتلقى مقاطعك جاهزة: البرنامج يسمع صوتك وانت تلعب ويحفظ أقوى اللقطات بروحه، ولما تخلص يقولك كم لقطة عندك.",
     "en": "Play and find your clips ready: the program hears you while you play, saves the strongest moments by itself, and tells you how many when you finish."
    },
@@ -97,6 +101,10 @@
    {
     "ar": "زر تقييم النقاد يفتح صفحة اللعبة نفسها بدل قائمة البحث، وتقدر تصحح اسم أي لعبة إذا فتحت غلط.",
     "en": "The critics' button opens the game's own page instead of a search list, and you can correct a game's name if the wrong one opens."
+   },
+   {
+    "ar": "زر الدسكورد بالقائمة الجانبية للمساعدة والتواصل، و«الدعم» و«عني» صاروا بالقائمة تحت الإعدادات.",
+    "en": "A Discord button in the sidebar for help and contact, and Support and About me are now in the sidebar under Settings."
    }
   ]
  },
