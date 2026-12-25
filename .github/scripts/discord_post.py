@@ -51,6 +51,7 @@ def split(msg):
 
 
 def send(hook, msg):
+    msg = {**msg, "username": "Smile Booster", "avatar_url": SITE + "/assets/icon.png"}
     body = json.dumps(msg, ensure_ascii=False).encode()
     for _ in range(5):
         req = urllib.request.Request(hook + "?wait=true", data=body, headers={
