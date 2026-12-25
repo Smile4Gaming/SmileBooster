@@ -16,18 +16,22 @@ import (
 
 // Sample is one sensor reading taken while a game runs (nil = unknown).
 type Sample struct {
-	CPU, Core, GPU, FPS *float64
+	CPU, Core, GPU, FPS, RAM *float64
+	CPUTemp, GPUTemp         *float64
 }
 
 // Verdict is what held a play session back.
 type Verdict struct {
-	Label string         `json:"label"` // gpu | cpu | cap | mixed ("" = not enough readings)
-	GPU   float64        `json:"gpu"`   // average graphics card load %
-	CPU   float64        `json:"cpu"`   // average processor load %
-	Core  float64        `json:"core"`  // average load of the busiest processor thread %
-	FPS   float64        `json:"fps"`   // average frames a second (0 = unknown)
-	Share map[string]int `json:"share"` // % of readings per label
-	At    int64          `json:"at"`    // when it was judged (unix seconds)
+	Label  string         `json:"label"`             // gpu | cpu | cap | mixed ("" = not enough readings)
+	GPU    float64        `json:"gpu"`               // average graphics card load %
+	CPU    float64        `json:"cpu"`               // average processor load %
+	Core   float64        `json:"core"`              // average load of the busiest processor thread %
+	FPS    float64        `json:"fps"`               // average frames a second (0 = unknown)
+	Share  map[string]int `json:"share"`             // % of readings per label
+	At     int64          `json:"at"`                // when it was judged (unix seconds)
+	RAM    float64        `json:"ram,omitempty"`     // the most memory in use %
+	CPUMax float64        `json:"cpu_max,omitempty"` // the hottest the processor and the card got
+	GPUMax float64        `json:"gpu_max,omitempty"`
 }
 
 // classify judges one reading:
@@ -63,7 +67,15 @@ func Judge(samples []Sample, now time.Time) Verdict {
 	n := 0
 	var sg, sc, sk, sf float64
 	var nc, nk, nf int
+	top := func(to *float64, v *float64) {
+		if v != nil && *v > *to {
+			*to = math.Round(*v*10) / 10
+		}
+	}
 	for _, s := range samples {
+		top(&v.RAM, s.RAM)
+		top(&v.CPUMax, s.CPUTemp)
+		top(&v.GPUMax, s.GPUTemp)
 		l := classify(s)
 		if l == "" {
 			continue

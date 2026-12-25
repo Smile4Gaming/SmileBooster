@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"gamebooster/internal/booster"
+	"gamebooster/internal/config"
+	"gamebooster/internal/i18n"
 	"gamebooster/internal/play"
 	"gamebooster/internal/sensors"
 )
@@ -16,7 +18,21 @@ import (
 func (a *App) initPlay() {
 	a.play = play.Open(filepath.Join(a.dataDir, "play.json"))
 	a.play.OnEnd = func(g play.Game, played time.Duration) {
-		a.emit("play_end", map[string]any{"game": g, "minutes": int(played.Minutes())})
+		name := strings.TrimSuffix(g.Exe, ".exe")
+		a.lib.mu.Lock()
+		for _, f := range a.lib.found {
+			if f.Exe == g.Exe && f.Name != "" {
+				name = f.Name
+				break
+			}
+		}
+		a.lib.mu.Unlock()
+		line := playLine(name, g, played)
+		config.Logf("%s", line)
+		a.emit("play_end", map[string]any{"game": g, "minutes": int(played.Minutes()), "line": line})
+		if a.store.Get().Notify {
+			a.wv.Dispatch(func() { a.tray.Notify(i18n.T("تقرير اللعب 🎮"), line) })
+		}
 	}
 }
 
@@ -32,7 +48,7 @@ func (a *App) playSample(r sensors.Reading) {
 	}
 	var s *play.Sample
 	if len(running) > 0 {
-		s = &play.Sample{CPU: r.CPULoad, Core: r.CPUCoreMax, GPU: r.GPULoad, FPS: r.FPS}
+		s = &play.Sample{CPU: r.CPULoad, Core: r.CPUCoreMax, GPU: r.GPULoad, FPS: r.FPS, RAM: r.RAMPercent, CPUTemp: r.CPUTemp, GPUTemp: r.GPUTemp}
 	}
 	a.play.Update(time.Now(), running, s)
 }

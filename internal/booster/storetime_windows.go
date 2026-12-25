@@ -49,6 +49,15 @@ func steamUserFile() string {
 	return filepath.Join(root, "userdata", id, "config", "localconfig.vdf")
 }
 
+// SteamUserDir is that account's own folder, where Steam Cloud keeps saves.
+func SteamUserDir() string {
+	f := steamUserFile()
+	if f == "" {
+		return ""
+	}
+	return filepath.Dir(filepath.Dir(f))
+}
+
 var storeCache struct {
 	sync.Mutex
 	file       string

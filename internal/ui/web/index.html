@@ -97,6 +97,7 @@
         <button data-page="launcher"><svg><use href="#i-lib"/></svg>مكتبة ألعابي</button>
         <button data-page="ready"><svg><use href="#i-gauge"/></svg>جاهزية اللعب</button>
         <button data-page="games"><svg><use href="#i-game"/></svg>الألعاب</button>
+        <button data-page="gtools"><svg><use href="#i-wrench"/></svg>أدوات الألعاب</button>
       </div>
       <div class="nav-items" data-g="perf" hidden>
         <button data-page="procs"><svg><use href="#i-apps"/></svg>البرامج بالخلفية</button>
@@ -249,6 +250,33 @@
         <h2>شنو ماسك الفريمات؟</h2>
         <div class="sub">وأنت تلعب، البرنامج يشوف إذا كرت الشاشة هو اللي يحدد الفريمات، ولا المعالج، ولا حد للفريمات. النتيجة تطلع هني بعد كل جلسة لعب.</div>
         <div id="playLast"></div>
+      </div>
+      <div class="card">
+        <h2>شنو أرقّي بجهازي؟</h2>
+        <div class="sub">من ألعابك اللي لعبتها، نقولك أي قطعة تفرق معاك فعلاً، والأشياء المجانية أول.</div>
+        <div id="advList"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-gtools">
+      <h1>أدوات الألعاب</h1>
+      <p class="lead">مساحة ألعابك، ونسخ من تخزيناتها، وتحويل الحساسية من لعبة للثانية.</p>
+      <div class="seg" id="gtTabs" role="tablist"><button data-v="size" class="on">المساحة</button><button data-v="save">التخزينات</button><button data-v="sens">الحساسية</button></div>
+      <div id="gtSize" style="margin-top:14px">
+        <div class="gt-drives" id="gtDrives"></div>
+        <div class="card"><div class="row"><h2 style="margin:0">كم تاخذ كل لعبة</h2><span class="spacer"></span><div class="seg" id="gtSort"><button data-v="big" class="on">الأكبر</button><button data-v="old">المنسية</button></div></div>
+          <div class="sub" id="gtSum" style="margin:8px 0"></div><div id="gtList"></div></div>
+      </div>
+      <div id="gtSave" style="margin-top:14px" hidden>
+        <div class="card"><div class="row"><div style="flex:1 1 300px"><h2 style="margin:0">نسخ من تخزينات ألعابك</h2><div class="sub" style="margin:4px 0 0">خذ نسخة من تقدمك باللعبة، وإذا خرب أو انحذف ترجعه. نحتفظ بآخر 5 نسخ لكل لعبة.</div></div><button class="btn" onclick="call('gbSavesOpen')"><svg><use href="#i-folder"/></svg>افتح مجلد النسخ</button></div>
+          <div id="gtSaves" style="margin-top:10px"></div></div>
+      </div>
+      <div id="gtSens" style="margin-top:14px" hidden>
+        <div class="card"><h2>محوّل الحساسية</h2><div class="sub">اكتب حساسيتك بلعبة، ويعطيك الرقم اللي يخلي نفس حركة الماوس تلف نفس اللفة باللعبة الثانية.</div>
+          <div class="sn-grid">
+            <label>من لعبة<select id="snFrom"></select></label><label><span id="snValT">حساسيتك فيها</span><input type="number" id="snVal" min="0" step="any" value="10"></label><label>سرعة الماوس (DPI)<input type="number" id="snDpi" min="50" max="64000" step="50" value="800"></label>
+            <label>إلى لعبة<select id="snTo"></select></label><div class="sn-out"><small id="snOutT">الحساسية الجديدة</small><b id="snOut" dir="ltr">–</b></div><div class="sn-out"><small>اللفة الكاملة</small><b id="snCm" dir="ltr">–</b></div>
+          </div><div class="foot" id="snNote"></div></div>
       </div>
     </section>
 

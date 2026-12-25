@@ -159,7 +159,8 @@ function go(page) {
   if ((page === 'record') !== !!S.metersOn) { S.metersOn = page === 'record'; call('gbRecMeters', S.metersOn).catch(() => {}); call('gbRecPreview', S.metersOn).catch(() => {}); prevStream(S.metersOn); }
   if (page === 'record') call('gbRecCameras').catch(() => {});
   if (page === 'optimizer') loadOpt();
-  if (page === 'ready') { readyLoad(); loadPlay(); }
+  if (page === 'ready') { readyLoad(); loadPlay(); call('gbAdvice').catch(() => {}); }
+  if (page === 'gtools') gtOpen();
   if (page === 'games') loadPlay();
   if (page === 'launcher') { renderLauncher(); loadLauncher(); }
   if (page === 'guard') loadGuard();
@@ -2807,6 +2808,10 @@ window.gbEvent = (name, data) => {
     case 'tt_state': renderTT(data); break;
     case 'ready_done': onReadyDone(data || {}); break;
     case 'play_end': onPlayEnd(data || {}); break;
+    case 'gt_sizes': S.gt.sizes = data || {}; if (S.page === 'gtools') gtSizes(); break;
+    case 'gt_saves': S.gt.saves = data || {}; if (S.page === 'gtools') gtSaves(); break;
+    case 'gt_save_done': gtSaveDone(data || {}); break;
+    case 'advice': renderAdvice(data || []); break;
     case 'log': appendLog(data); break;
     case 'clean_scan': onCleanScan(data); break;
     case 'clean_progress': $('cleanStatus').textContent = data; break;
@@ -3025,9 +3030,93 @@ function renderPlay(d) {
 function loadPlay() { call('gbPlayList').then(renderPlay).catch(() => {}); }
 function onPlayEnd(d) {
   const g = d.game || {}, v = g.check && g.check.label ? VERDICT[g.check.label] : null;
-  toast(T(`${gameTitle(g.exe)}: لعبت ${d.minutes} دقيقة.`, `${gameTitle(g.exe)}: played ${d.minutes} min.`) + (v ? ' ' + v.t() + '.' : ''));
+  toast((d.line || T(`${gameTitle(g.exe)}: لعبت ${d.minutes} دقيقة`, `${gameTitle(g.exe)}: played ${d.minutes} min`)) + '.' + (v ? ' ' + v.t() + '.' : ''));
   if (S.page === 'games' || S.page === 'ready') loadPlay();
 }
+
+/* ------------------------------------------------------------ game tools: space, saves, sensitivity, upgrades */
+S.gt = { tab: 'size', sizes: null, saves: null };
+function gtOpen() {
+  for (const [k, id] of [['size', 'gtSize'], ['save', 'gtSave'], ['sens', 'gtSens']]) $(id).hidden = S.gt.tab !== k;
+  segSet('gtTabs', S.gt.tab);
+  if (S.gt.tab === 'size') { if (!S.gt.sizes) $('gtList').innerHTML = `<div class="empty">${T('نحسب المساحة...', 'Adding up the space...')}</div>`; call('gbGtSizes').catch(() => {}); }
+  if (S.gt.tab === 'save') { if (!S.gt.saves) $('gtSaves').innerHTML = `<div class="empty">${T('ندوّر على تخزينات ألعابك...', 'Looking for your saves...')}</div>`; call('gbSaves').catch(() => {}); }
+  if (S.gt.tab === 'sens') snInit();
+}
+const gtIcon = (g) => g.icon ? `<img class="gt-ic" alt="" src="${esc(g.icon)}">` : '<span class="gt-ic"></span>';
+const gtDays = (g) => g.last ? Math.floor((Date.now() / 1000 - g.last) / 86400) : g.sure ? 1e6 : -1; // -1: nobody knows
+function gtSizes() {
+  const d = S.gt.sizes || {}, all = d.games || [], old = segGet('gtSort') === 'old';
+  $('gtDrives').innerHTML = (d.drives || []).map((x) => { const used = x.total ? (x.total - x.free) / x.total * 100 : 0; return `<div class="card gt-drive"><b>${L(esc(x.drive))}</b><span>${T(`فاضي ${humanSize(x.free)} من ${humanSize(x.total)}`, `${humanSize(x.free)} free of ${humanSize(x.total)}`)}</span><i class="gt-bar"><i style="width:${used.toFixed(1)}%" class="${used > 90 ? 'hot' : ''}"></i></i></div>`; }).join('');
+  const list = (old ? all.filter((g) => gtDays(g) >= 60) : all.slice()).sort((a, b) => b.size - a.size), sum = list.reduce((n, g) => n + Math.max(0, g.size), 0);
+  $('gtSum').textContent = old ? (list.length ? T(`${list.length} لعبة ما لعبتها من شهرين أو أكثر، وتاخذ ${humanSize(sum)}.`, `${list.length} games not played for two months or more take ${humanSize(sum)}.`) : '') : T(`${list.length} لعبة تاخذ ${humanSize(sum)}.`, `${list.length} games take ${humanSize(sum)}.`);
+  const top = Math.max(1, ...list.map((g) => g.size));
+  $('gtList').innerHTML = list.length ? list.map((g) => { const n = gtDays(g); return `<div class="gt-row">${gtIcon(g)}<div class="gt-txt"><b><bdi>${esc(g.name)}</bdi></b><small>${L(esc(g.drive))} · ${n < 0 ? T('ما نعرف متى لعبتها', 'we don’t know when you played it') : n >= 1e6 ? T('ما لعبتها أبداً', 'never played') : T('آخر مرة ', 'last played ') + fmtDay(g.last)}</small><i class="gt-bar"><i style="width:${(Math.max(0, g.size) / top * 100).toFixed(1)}%"></i></i></div><span class="gt-n">${g.size < 0 ? '...' : g.size ? humanSize(g.size) : '–'}</span><button class="btn small ghost" data-gtdel="${esc(g.id)}">${T('إلغاء التثبيت', 'Uninstall')}</button></div>`; }).join('')
+    : `<div class="empty">${old ? T('ما عندك ألعاب منسية ✓', 'No forgotten games ✓') : T('ما لقينا ألعاب.', 'No games found.')}</div>`;
+}
+const saveWhy = (w) => w === 'before' ? T('قبل الترجيع', 'before putting back') : T('نسختك', 'yours');
+function gtSaves() {
+  const list = (S.gt.saves || {}).games || [];
+  $('gtSaves').innerHTML = list.length ? list.map((g) => { const size = (g.places || []).reduce((n, p) => n + p.size, 0), guess = (g.places || []).some((p) => p.guess); return `<div class="gt-save"><div class="gt-row">${gtIcon(g)}<div class="gt-txt"><b><bdi>${esc(g.name)}</bdi></b><small>${(g.places || []).length ? humanSize(size) + (guess ? ' · ' + T('لقيناها من الاسم، تأكد من المكان', 'found by name; check the place') : '') : T('ما لقينا تخزيناتها الحين، بس عندك نسخ', 'Its saves aren’t there now, but you have copies')}</small></div>
+      ${(g.places || []).length ? `<button class="btn small primary" data-gtcopy="${esc(g.id)}">${T('خذ نسخة', 'Make a copy')}</button>` : ''}</div>
+      ${(g.places || []).map((p) => `<div class="gt-path" title="${esc(p.path)}"><bdi dir="ltr">${esc(p.path)}</bdi></div>`).join('')}
+      ${(g.copies || []).map((c) => `<div class="gt-copy"><span>${L(new Date(c.at * 1000).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}</span><small>${humanSize(c.size)} · ${saveWhy(c.why)}</small><button class="btn small ghost" data-gtback="${esc(g.id)}" data-f="${esc(c.file)}"><svg><use href="#i-undo"/></svg>${T('رجّعها', 'Put it back')}</button></div>`).join('')}</div>`; }).join('')
+    : `<div class="empty">${T('ما لقينا تخزينات على جهازك. الألعاب الأونلاين تحفظ تقدمك بسيرفراتها.', 'No saves found on this PC. Online games keep your progress on their servers.')}</div>`;
+}
+function gtSaveDone(d) {
+  if (d.running) { toast(T('سكّر اللعبة أول، وبعدها رجّع النسخة.', 'Close the game first, then put the copy back.'), 'warn'); gtSaves(); return; }
+  if (d.ok) toast(d.act === 'copy' ? T('انحفظت النسخة ✓', 'Copy saved ✓') : T('رجعت التخزينات ✓ واللي كان موجود قبلها انحفظ بنسخة.', 'The saves are back ✓ What was there before is kept in a copy.'), 'ok');
+  else toast(d.none ? T('ما فيه ملفات ننسخها.', 'There are no files to copy.') : T('ما ضبطت. يمكن اللعبة مفتوحة أو القرص مليان. التفاصيل بالسجل.', 'It didn’t work. The game may be open or the drive full. Details are in the log.'), 'err');
+}
+// degrees the view turns for one step of the mouse at sensitivity 1 (normal aim, the games' own settings)
+const SENS = [['cs2', 'Counter-Strike 2', 0.022], ['apex', 'Apex Legends', 0.022], ['cod', 'Call of Duty / Warzone', 0.0066], ['eft', 'Escape from Tarkov', 0.125], ['fn', 'Fortnite (%)', 0.005555], ['mc', 'Minecraft (%)', 0], ['ow', 'Overwatch 2', 0.0066], ['r6', 'Rainbow Six Siege', 0.00572957795], ['val', 'VALORANT', 0.07]];
+const snDeg = (k, v) => k === 'mc' ? Math.pow(v / 200 * 0.6 + 0.2, 3) * 1.2 : v * SENS.find((x) => x[0] === k)[2];
+const snInv = (k, deg) => k === 'mc' ? (Math.cbrt(deg / 1.2) - 0.2) / 0.6 * 200 : deg / SENS.find((x) => x[0] === k)[2];
+function snInit() {
+  if (!$('snFrom').options.length) {
+    const o = SENS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('') + `<option value="cm">${T('لعبة ثانية (بالسنتيمتر)', 'Another game (in cm)')}</option>`;
+    $('snFrom').innerHTML = o; $('snTo').innerHTML = o; $('snFrom').value = 'r6'; $('snTo').value = 'eft';
+    for (const id of ['snFrom', 'snTo', 'snVal', 'snDpi']) $(id).addEventListener('input', snDraw);
+  }
+  snDraw();
+}
+function snDraw() {
+  const f = $('snFrom').value, t = $('snTo').value, v = Number($('snVal').value), dpi = Number($('snDpi').value);
+  $('snValT').textContent = f === 'cm' ? T('كم سنتيمتر تلف لفة كاملة', 'Centimetres for a full turn') : T('حساسيتك فيها', 'Your sensitivity in it');
+  let deg = 0; if (v > 0 && dpi >= 50) deg = f === 'cm' ? 360 * 2.54 / (v * dpi) : snDeg(f, v);
+  const cm = deg > 0 ? 360 * 2.54 / (deg * dpi) : 0, out = deg > 0 && t !== 'cm' ? snInv(t, deg) : 0;
+  $('snCm').textContent = cm ? cm.toFixed(1) + ' cm' : '–';
+  $('snOut').textContent = !deg ? '–' : t === 'cm' ? cm.toFixed(1) + ' cm' : out > 0 ? String(Number(out.toFixed(out < 1 ? 3 : 2))) : '–';
+  const whole = ['r6', 'mc'].includes(t);
+  $('snNote').textContent = t === 'mc' && deg && out <= 0 ? T('ماين كرافت ما تنزل لهالبطء. نزّل سرعة الماوس.', 'Minecraft can’t go that slow. Lower the mouse’s DPI.')
+    : T('للتصويب العادي بدون منظار، وبإعدادات اللعبة الأصلية.', 'For normal aim without a scope, with the game’s own settings.') + (whole ? ' ' + T('هاللعبة تقبل أرقام صحيحة، فاختار الأقرب.', 'This game takes whole numbers; pick the nearest.') : '') + ' ' + T('لعبتك مو بالقائمة؟ اختار «لعبة ثانية» وقيس اللفة الكاملة بالمسطرة.', 'Game not listed? Choose “Another game” and measure a full turn with a ruler.');
+}
+const ADVICE = {
+  xmp: () => [T('شغّل سرعة الرام الكاملة أول (مجاني)', 'First, run your RAM at full speed (free)'), T('رامك تشتغل بسرعة أقل من سرعتها. تتفعّل من البيوس باسم XMP أو EXPO.', 'Your RAM runs below its rated speed. Turn on XMP or EXPO in the BIOS.')],
+  disk: (i) => [T('فضّي قرص الويندوز (مجاني)', 'Free up the Windows drive (free)'), T(`باقي ${L(i.free + '%')} بس، والقرص المليان يبطّئ الجهاز.`, `Only ${i.free}% is left, and a full drive slows the PC.`)],
+  ram: (i, l) => l === 'buy' ? [T('زيد الرام', 'Add RAM'), T(`عندك ${L(i.gb + ' GB')}` + (i.peak ? `، ووصل استخدامها ${L(i.peak + '%')} وانت تلعب.` : '، وأغلب الألعاب الجديدة تبي 16 أو أكثر.'), `You have ${i.gb} GB` + (i.peak ? `, and it reached ${i.peak}% while you played.` : ', and most new games want 16 or more.'))]
+    : [T('الرام كافية', 'Your RAM is enough'), T(`عندك ${L(i.gb + ' GB')}، ما تحتاج تزيدها.`, `You have ${i.gb} GB; no need for more.`)],
+  cpu: (i) => [T('المعالج هو اللي يفرق معاك', 'The processor is what would help'), T(`بألعابك كرت الشاشة ينتظر المعالج ${L(i.cpu + '%')} من الوقت. كرت أقوى ما راح يزيد فريماتك وايد قبل المعالج.`, `In your games the graphics card waits for the processor ${i.cpu}% of the time. A stronger card won’t add much before the processor.`)],
+  gpu: (i) => [T('كرت الشاشة هو اللي يفرق معاك', 'The graphics card is what would help'), T(`بألعابك الكرت شغّال بكامل طاقته ${L(i.gpu + '%')} من الوقت. وقبل لا تشتري، جرّب تنزّل الدقة أو الإعدادات وشوف إذا الفريمات تكفيك.`, `In your games the card works flat out ${i.gpu}% of the time. Before buying, try a lower resolution or settings and see if the frames are enough.`)],
+  none: (i) => [T('ما تحتاج ترقّي شي الحين', 'You don’t need to upgrade anything now'), T(`الفريمات واقفة عند حد ${L(i.cap + '%')} من الوقت، وقطعك فيها قوة زايدة.`, `The frames sit at a limit ${i.cap}% of the time, and your parts have power to spare.`)],
+  even: () => [T('جهازك متوازن', 'Your PC is balanced'), T('ما فيه قطعة وحدة ماسكة الفريمات، فترقية قطعة وحدة ما تفرق وايد.', 'No single part holds the frames back, so changing just one won’t do much.')],
+  play: () => [T('العب شوي أول', 'Play a while first'), T('نحتاج نشوف جهازك وانت تلعب عشان نقولك أي قطعة تفرق.', 'We need to see your PC while you play to say which part would help.')],
+};
+function renderAdvice(list) {
+  $('advList').innerHTML = list.map((a) => { const w = (ADVICE[a.id] || (() => null))(a.info || {}, a.level); return w ? `<div class="ready-row ${a.level === 'ok' ? 'ok' : a.level === 'info' ? 'wait' : 'fix'}"><span class="ready-ico ${a.level === 'ok' ? 'ok' : a.level === 'info' ? 'wait' : 'fix'}">${a.level === 'ok' ? '✓' : a.level === 'info' ? '…' : '!'}</span><div class="ready-txt"><b>${w[0]}</b><span>${w[1]}</span></div></div>` : ''; }).join('');
+}
+document.addEventListener('click', async (e) => {
+  const q = (s) => e.target.closest(s); let b;
+  if ((b = q('#gtTabs button'))) { S.gt.tab = b.dataset.v; gtOpen(); }
+  else if ((b = q('#gtSort button'))) { segSet('gtSort', b.dataset.v); gtSizes(); }
+  else if ((b = q('[data-gtdel]'))) {
+    const g = ((S.gt.sizes || {}).games || []).find((x) => x.id === b.dataset.gtdel) || {};
+    if (await modal(T('إلغاء تثبيت اللعبة', 'Uninstall the game'), g.steam ? T(`بيفتح لك Steam ويسألك قبل لا يحذف <b>${esc(g.name)}</b>.`, `Steam will open and ask you before it removes <b>${esc(g.name)}</b>.`) : T(`بتفتح لك صفحة البرامج بالويندوز. دوّر على <b>${esc(g.name)}</b> واحذفها منها.`, `Windows’ apps page will open. Find <b>${esc(g.name)}</b> there and remove it.`), T('افتح', 'Open'))) call('gbGtUninstall', g.id).catch(() => {});
+  } else if ((b = q('[data-gtcopy]'))) { b.disabled = true; call('gbSavesCopy', b.dataset.gtcopy).catch(() => {}); }
+  else if ((b = q('[data-gtback]'))) {
+    if (await modal(T('ترجيع النسخة', 'Put the copy back'), T('التخزينات الحالية تنحفظ بنسخة أول، وبعدها ترجع هالنسخة مكانها. إذا اللعبة تستخدم حفظ Steam السحابي، ممكن يسألك Steam أي نسخة تبي: اختار اللي على جهازك.', 'The current saves are copied first, then this copy takes their place. If the game uses Steam Cloud, Steam may ask which one you want: choose the one on this PC.'), T('رجّعها', 'Put it back'))) { b.disabled = true; call('gbSavesBack', b.dataset.gtback, b.dataset.f).catch(() => {}); }
+  }
+});
 
 /* TwitchTest: fetched from its official page, kept up to date, started on request */
 function ttOpen() { $('ttBtn').disabled = true; call('gbTTOpen').catch(() => {}); }
@@ -3111,6 +3200,9 @@ const HELP = {
   record: H('تصوّر اللعب بكرت الشاشة بدون OBS، وكل صوت بتراك. وفيها المعاينة والكاميرا والإعادة الفورية.', 'Record your games on the graphics card without OBS, with each sound on its own track. Preview, camera and instant replay are here too.',
     ['اختار مجلد الحفظ، واضغط «ابدأ التسجيل» أو Ctrl+Alt+R من داخل اللعبة.', 'المعاينة توريك بالضبط اللي بيتصوّر.', 'الإعادة الفورية تحفظ آخر دقائق من اللعب بكلمة أو اختصار.'],
     ['Pick a folder, then press “Start recording” or Ctrl+Alt+R from inside the game.', 'The preview shows exactly what gets recorded.', 'Instant replay saves the last minutes of play with a word or a shortcut.']),
+  gtools: H('مساحة ألعابك، ونسخ من تخزيناتها، وتحويل الحساسية من لعبة للثانية.', 'The space your games take, copies of their saves, and your sensitivity turned from one game to another.',
+    ['«المنسية» توريك الألعاب اللي ما لعبتها من زمان وكم تاخذ.', 'قبل لا ترجّع نسخة تخزين، سكّر اللعبة.', 'محوّل الحساسية للتصويب العادي، مو للمنظار.'],
+    ['“Forgotten” shows games you have not played for long and the space they take.', 'Close the game before you put a copy of its saves back.', 'The sensitivity is for normal aim, not for scopes.']),
   studio: H('تمنتج أي فيديو من جهازك، وتحفظه كمشروع ترجع له متى ما تبي.', 'Edit any video on your PC, and save it as a project to come back to.',
     ['اضغط «افتح الاستوديو فاضي» وأضف فيديوهاتك.', 'بالاستوديو اضغط «احفظ المشروع»، وبعدها كل تعديل ينحفظ بروحه.', 'افتح ملف المشروع بضغطتين من أي مجلد وكمّل عليه.'],
     ['Press “Open the studio empty” and add your videos.', 'In the studio press “Save the project”; after that every change saves by itself.', 'Double-click the project file in any folder to go on with it.']),

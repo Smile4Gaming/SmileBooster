@@ -1059,6 +1059,7 @@ func (a *App) bind() {
 	a.bindMoments(b)
 	a.bindPhone(b)
 	a.bindMontage(b)
+	a.bindGameTools(b)
 	a.bindPreview(b)
 	a.bindEase(b)
 	a.bindLauncher(b)
