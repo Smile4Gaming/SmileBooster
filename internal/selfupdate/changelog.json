@@ -65,6 +65,10 @@
    {
     "ar": "إذا برنامج ثاني ماخذ اختصار التسجيل، نختار لك واحد فاضي ونقولك. ورسائل الخطأ صارت أوضح.",
     "en": "If another program has a recording shortcut, a free one is picked and you are told. Error messages are clearer."
+   },
+   {
+    "ar": "بمكتبة ألعابك: اضغط على أي لعبة وتطلع فوق مع أزرار مواقع التقييم.",
+    "en": "In your games library: press any game and it shows at the top with its rating sites."
    }
   ]
  },

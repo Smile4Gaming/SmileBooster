@@ -3327,6 +3327,25 @@ function lchSites(g) {
     ['hltb', 'HowLongToBeat', T('كم تاخذ لين تختمها', 'How long to finish'), T('يدوّر عليها بموقع يقول كم ساعة القصة، وكم ساعة مع المهام الجانبية', 'Looks it up on a site that says how many hours the story takes, and with the side quests')],
   ].filter(Boolean);
 }
+// the banner: the game chosen in the list, or the one played last
+function lchHero() {
+  const all = S.lch.list || [], hero = $('lchHero'), pick = all.find((g) => g.id === S.lch.pick);
+  const g = pick || (S.lch.q.trim() ? null : all.filter((x) => !x.hidden && x.last).sort((a, b) => b.last - a.last)[0]);
+  hero.hidden = !g;
+  if (!g) return;
+  hero.style.backgroundImage = g.hero || g.cover ? `url('${(g.hero || g.cover).replace(/'/g, '%27')}')` : '';
+  hero.innerHTML = `<div class="in"><div class="lch-last"><small>${pick ? T('اللعبة اللي اخترتها', 'The game you picked') : T('آخر لعبة لعبتها', 'Last played')}</small><h2>${esc(g.name)}</h2><p>${esc(lchPlayed(g))}${g.last ? ' · ' + esc(lchAgo(g.last)) : ''}</p></div>
+    <div class="lch-sites">${lchSites(g).map(([k, n, d, t]) => `<button data-site="${k}" data-gid="${esc(g.id)}" title="${esc(t)}"><b translate="no">${n}</b><small>${esc(d)}</small></button>`).join('')}</div>
+    <button class="btn primary" data-play="${esc(g.id)}"><svg><use href="#i-play"/></svg>${g.last ? T('كمّل اللعب', 'Keep playing') : T('العب', 'Play')}</button></div>`;
+}
+// a press on a game shows it in the banner; a second press goes back to the last one played
+function lchPick(id) {
+  S.lch.pick = S.lch.pick === id ? '' : id;
+  document.querySelectorAll('#lchGrid .lch-card').forEach((c) => { const on = c.dataset.id === S.lch.pick; c.classList.toggle('on', on); c.setAttribute('aria-current', on); });
+  lchHero();
+  const h = $('lchHero');
+  if (S.lch.pick && !h.hidden && h.getBoundingClientRect().top < 60) h.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
 function renderLauncher() {
   const all = S.lch.list;
   const grid = $('lchGrid');
@@ -3343,23 +3362,14 @@ function renderLauncher() {
   let list = all.filter((g) => (S.lch.hidden || !g.hidden) && (S.lch.from === 'all' || lchFrom(g) === S.lch.from) && (!q || g.name.toLowerCase().includes(q)));
   const byName = (a, b) => a.name.localeCompare(b.name);
   list.sort(S.lch.sort === 'name' ? byName : S.lch.sort === 'most' ? (a, b) => b.total - a.total || byName(a, b) : (a, b) => b.last - a.last || byName(a, b));
-  // the game played last, as a banner
-  const lastG = shown.filter((g) => g.last).sort((a, b) => b.last - a.last)[0];
-  const hero = $('lchHero');
-  hero.hidden = !lastG || !!q;
-  if (lastG && !q) {
-    hero.style.backgroundImage = lastG.hero || lastG.cover ? `url('${(lastG.hero || lastG.cover).replace(/'/g, '%27')}')` : '';
-    hero.innerHTML = `<div class="in"><div class="lch-last"><small>${T('آخر لعبة لعبتها', 'Last played')}</small><h2>${esc(lastG.name)}</h2><p>${esc(lchPlayed(lastG))} · ${esc(lchAgo(lastG.last))}</p></div>
-      <div class="lch-sites">${lchSites(lastG).map(([k, n, d, t]) => `<button data-site="${k}" data-gid="${esc(lastG.id)}" title="${esc(t)}"><b translate="no">${n}</b><small>${esc(d)}</small></button>`).join('')}</div>
-      <button class="btn primary" data-play="${esc(lastG.id)}"><svg><use href="#i-play"/></svg>${T('كمّل اللعب', 'Keep playing')}</button></div>`;
-  }
+  lchHero();
   const nHidden = all.filter((g) => g.hidden).length;
   $('lchHiddenRow').hidden = !nHidden; $('lchHiddenN').textContent = nHidden;
   if (!list.length) {
     grid.innerHTML = `<div class="lch-empty">${all.length ? T('ما فيه لعبة بهالاسم.', 'No game by that name.') : T('ما لقينا ألعاب بجهازك. اضغط «أضف مجلد ألعاب» أو «أضف لعبة».', "We didn't find games on your PC. Press “Add a game folder” or “Add a game”.")}</div>`;
     return;
   }
-  grid.innerHTML = list.map((g) => `<article class="lch-card${g.hidden ? ' hidden-game' : ''}" data-id="${esc(g.id)}">
+  grid.innerHTML = list.map((g) => `<article class="lch-card${g.hidden ? ' hidden-game' : ''}${S.lch.pick === g.id ? ' on' : ''}" data-id="${esc(g.id)}" tabindex="0" aria-current="${S.lch.pick === g.id}" aria-label="${esc(g.name)}">
     <div class="lch-art">${lchArt(g)}<button class="lch-play" data-play="${esc(g.id)}" aria-label="${esc(T('العب ', 'Play ') + g.name)}"><svg><use href="#i-play"/></svg>${T('العب', 'Play')}</button></div>
     <button class="lch-more" data-more="${esc(g.id)}" aria-label="${esc(T('خيارات ', 'Options for ') + g.name)}" aria-expanded="${S.lch.menu === g.id}">⋯</button>
     ${S.lch.menu === g.id ? `<div class="lch-menu" role="menu">
@@ -3420,9 +3430,10 @@ function launcherInit() {
     if ((b = e.target.closest('[data-folder]'))) { call('gbLibFolder', b.dataset.folder).catch(() => {}); done(); return; }
     if ((b = e.target.closest('[data-hide]'))) { call('gbLibHide', b.dataset.hide, b.dataset.on === '1').then(done).catch(() => {}); return; }
     if ((b = e.target.closest('[data-remove]'))) { call('gbLibRemove', b.dataset.remove).then(done).catch(() => {}); return; }
-    if (S.lch.menu && !e.target.closest('.lch-menu')) { S.lch.menu = ''; renderLauncher(); }
+    if (S.lch.menu) { if (!e.target.closest('.lch-menu')) { S.lch.menu = ''; renderLauncher(); } return; }
+    if ((b = e.target.closest('.lch-card[data-id]'))) lchPick(b.dataset.id);
   });
-  page.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.lch.menu) { S.lch.menu = ''; renderLauncher(); } });
+  page.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.lch-card')) { e.preventDefault(); lchPick(e.target.dataset.id); } if (e.key === 'Escape' && S.lch.menu) { S.lch.menu = ''; renderLauncher(); } });
 }
 
 /* first-run guide: language, games, apps to pause, recording, start with Windows */
