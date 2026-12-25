@@ -33,7 +33,7 @@ Head 'Scheduled tasks'
 Get-ScheduledTask | Where-Object { $_.TaskName -like 'S4G*' } | ForEach-Object { Say "$($_.TaskName): runs as $($_.Principal.UserId) ($($_.Principal.RunLevel)), state $($_.State), does: $(Hide "$($_.Actions.Execute) $($_.Actions.Arguments)")" }
 foreach ($n in 'caddy', 'cloudflared', 's4g-reviews') {
     Get-CimInstance Win32_Process -Filter "Name='$n.exe'" | ForEach-Object {
-        $o = Invoke-CimMethod $_ GetOwner
+        $o = $_ | Invoke-CimMethod -MethodName GetOwner
         Say "$n runs as $($o.Domain)\$($o.User): $(Hide $_.CommandLine)"
         $v = (Get-Item $_.ExecutablePath).VersionInfo.ProductVersion
         if ($n -eq 'caddy') { $v = & $_.ExecutablePath version }

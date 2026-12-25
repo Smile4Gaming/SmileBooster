@@ -63,13 +63,15 @@ jobs:
           go build -o server/s4g-reviews.exe ./server/reviews
           powershell -NoProfile -ExecutionPolicy Bypass -File server/reviews-setup.ps1 -OnlyService
           if ($LASTEXITCODE) { throw 'setup failed' }
-          $o = Invoke-CimMethod (Get-CimInstance Win32_Process -Filter "Name='s4g-reviews.exe'") GetOwner
+          $o = Get-CimInstance Win32_Process -Filter "Name='s4g-reviews.exe'" | Invoke-CimMethod -MethodName GetOwner
           "runs as $($o.User)"
           if ($o.User -ne 'LOCAL SERVICE') { throw 'too many rights' }
           $r = Invoke-RestMethod http://127.0.0.1:8787/api/reviews -Method Post -ContentType application/json -Body '{"name":"Test","stars":5,"text":"works fine","ms":9000}'
           if (-not $r.id) { throw 'a review could not be saved' }
           icacls C:\S4G-APP\reviews
           icacls C:\S4G-APP\tools
+          powershell -NoProfile -ExecutionPolicy Bypass -File server/check.ps1 | Select-Object -First 60
+          if (-not (Test-Path server/Server-Report.txt)) { throw 'no report' }
 
       # Windows Defender looks at everything that is shipped
       - name: Virus scan (Windows Defender)
