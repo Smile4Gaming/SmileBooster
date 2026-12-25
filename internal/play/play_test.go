@@ -71,3 +71,35 @@ func TestTracker(t *testing.T) {
 		t.Fatalf("saved: %+v", l)
 	}
 }
+
+// Today's play is counted by the clock's own day, also past midnight and
+// while playing; hours typed by the user are added to, not replaced.
+func TestTodayAndOwnHours(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "play.json")
+	tr := Open(path)
+	late := time.Date(2026, 12, 24, 23, 30, 0, 0, time.Local)
+	tr.Update(late, []string{"game.exe"}, nil)
+	tr.Update(late.Add(75*time.Minute), nil, nil) // 30 minutes yesterday, 45 today
+	now := late.Add(2 * time.Hour)
+	if g := tr.List(now)[0]; g.Total != 75*60 || g.Today != 45*60 {
+		t.Fatalf("%+v", g)
+	}
+	tr.Update(now, []string{"game.exe"}, nil)
+	if g := tr.List(now.Add(10 * time.Minute))[0]; g.Today != 55*60 || g.Total != 85*60 {
+		t.Fatalf("playing now: %+v", g)
+	}
+	tr.Update(now.Add(10*time.Minute), nil, nil)
+	tr.SetTotal("Game.exe", 500*3600)
+	tr.SetTotal("other.exe", 3600)
+	tr = Open(path)
+	tr.Update(now.Add(24*time.Hour), []string{"game.exe"}, nil)
+	tr.Update(now.Add(25*time.Hour), nil, nil)
+	for _, g := range tr.List(now.Add(26 * time.Hour)) {
+		if g.Exe == "game.exe" && (g.Total != 501*3600 || g.Today != 3600) {
+			t.Fatalf("after own hours: %+v", g)
+		}
+		if g.Exe == "other.exe" && (g.Total != 3600 || g.Today != 0 || g.Last != 0) {
+			t.Fatalf("never seen running: %+v", g)
+		}
+	}
+}

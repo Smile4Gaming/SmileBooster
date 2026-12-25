@@ -3296,10 +3296,29 @@ function renderLchDirs() {
     ? `<span>${T('مجلدات ألعابي:', 'My game folders:')}</span>` + d.map((p) => `<span class="lch-dir" title="${esc(p)}"><svg><use href="#i-folder"/></svg><bdi dir="ltr">${esc(p)}</bdi><button data-dirdel="${esc(p)}" aria-label="${esc(T('شيل المجلد ', 'Remove the folder ') + p)}" title="${T('شيل المجلد', 'Remove the folder')}"><svg><use href="#i-x"/></svg></button></span>`).join('')
     : `<span class="lch-dirs-tip">${T('في ألعاب ما طلعت؟ اضغط «أضف مجلد ألعاب» واختار المجلد اللي تحط فيه ألعابك، وكل لعبة داخله تطلع هنا.', 'Some games missing? Press “Add a game folder” and pick the folder you keep your games in. Every game inside it will show up here.')}</span>`;
 }
+// a time in words: "ساعة و15 دقيقة", "416 ساعة" (from ten hours on, whole hours)
+function timeWords(sec) {
+  let m = Math.max(1, Math.round(sec / 60)), h = Math.floor(m / 60); m -= h * 60;
+  if (h >= 10) m = 0;
+  if (EN) return [h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ');
+  const n = (v, one, two, few, many) => (v === 1 ? one : v === 2 ? two : (v % 100 >= 3 && v % 100 <= 10) ? `${v} ${few}` : `${v} ${many}`);
+  const H = h ? n(h, 'ساعة', 'ساعتين', 'ساعات', 'ساعة') : '', M = m ? n(m, 'دقيقة', 'دقيقتين', 'دقايق', 'دقيقة') : '';
+  return H && M ? `${H} و${M}` : H || M;
+}
+// today's play and the whole of it; a game not played today says when it was
 function lchPlayed(g) {
-  if (!g.total) return T('ما لعبتها للحين', 'Not played yet');
-  const h = Math.floor(g.total / 3600), m = Math.round(g.total / 60);
-  return h >= 1 ? T(`لعبت ${h} ساعة`, `${h} h played`) : T(`لعبت ${Math.max(1, m)} دقيقة`, `${Math.max(1, m)} min played`);
+  if (!g.total && !g.last) return T('ما لعبتها للحين', 'Not played yet');
+  const all = g.total ? T(`المجموع: ${timeWords(g.total)}`, `Total: ${timeWords(g.total)}`) : '';
+  const day = g.today >= 60 ? T(`اليوم: ${timeWords(g.today)}`, `Today: ${timeWords(g.today)}`) : g.last ? T(`آخر مرة: ${lchAgo(g.last)}`, `Last played: ${lchAgo(g.last)}`) : '';
+  return [day, all].filter(Boolean).join(' · ');
+}
+async function lchHours(id) {
+  const g = (S.lch.list || []).find((x) => x.id === id); if (!g) return;
+  const ok = await modal(T('ساعات اللعبة', 'The game’s hours'), `<p>${T(`كم ساعة لعبت «${esc(g.name)}» لين الحين؟ البرنامج يكمل عليها بروحه.`, `How many hours have you played “${esc(g.name)}” so far? The program goes on counting from there.`)}</p>
+    <label class="lch-hours"><input type="number" id="lchHoursIn" min="0" max="100000" step="0.5" value="${Math.round(g.total / 360) / 10}" dir="ltr"> ${T('ساعة', 'hours')}</label>`, T('احفظ', 'Save'));
+  const v = parseFloat(($('lchHoursIn') || {}).value);
+  if (!ok || !(v >= 0)) return;
+  call('gbLibHours', id, Math.min(v, 100000)).then((l) => { if (Array.isArray(l)) { S.lch.list = l; renderLauncher(); toast(T('انحفظت الساعات.', 'The hours were saved.'), 'ok'); } }).catch(() => {});
 }
 function lchAgo(t) {
   if (!t) return '';
@@ -3334,7 +3353,7 @@ function lchHero() {
   hero.hidden = !g;
   if (!g) return;
   hero.style.backgroundImage = g.hero || g.cover ? `url('${(g.hero || g.cover).replace(/'/g, '%27')}')` : '';
-  hero.innerHTML = `<div class="in"><div class="lch-last"><small>${pick ? T('اللعبة اللي اخترتها', 'The game you picked') : T('آخر لعبة لعبتها', 'Last played')}</small><h2>${esc(g.name)}</h2><p>${esc(lchPlayed(g))}${g.last ? ' · ' + esc(lchAgo(g.last)) : ''}</p></div>
+  hero.innerHTML = `<div class="in"><div class="lch-last"><small>${pick ? T('اللعبة اللي اخترتها', 'The game you picked') : T('آخر لعبة لعبتها', 'Last played')}</small><h2>${esc(g.name)}</h2><p${g.time_by ? ` title="${esc(T(`المجموع من ${g.time_by}، واليوم يحسبه البرنامج.`, `The total is from ${g.time_by}; today is counted by the program.`))}"` : ''}>${esc(lchPlayed(g))}</p></div>
     <div class="lch-sites">${lchSites(g).map(([k, n, d, t]) => `<button data-site="${k}" data-gid="${esc(g.id)}" title="${esc(t)}"><b translate="no">${n}</b><small>${esc(d)}</small></button>`).join('')}</div>
     <button class="btn primary" data-play="${esc(g.id)}"><svg><use href="#i-play"/></svg>${g.last ? T('كمّل اللعب', 'Keep playing') : T('العب', 'Play')}</button></div>`;
 }
@@ -3376,9 +3395,10 @@ function renderLauncher() {
       ${lchSites(g).map(([k, n, d, t]) => `<button role="menuitem" class="site" data-site="${k}" data-gid="${esc(g.id)}" title="${esc(t)}"><b translate="no">${n}</b><small>${esc(d)}</small></button>`).join('')}<hr>
       <button role="menuitem" data-folder="${esc(g.id)}">${T('افتح مكان اللعبة', 'Show the game’s folder')}</button>
       <button role="menuitem" data-hide="${esc(g.id)}" data-on="${g.hidden ? 0 : 1}">${g.hidden ? T('رجّعها للمكتبة', 'Show it again') : T('اخفها من المكتبة', 'Hide it from the library')}</button>
+      ${g.time_by || !g.exe ? '' : `<button role="menuitem" data-hours="${esc(g.id)}">${T('عدّل الساعات', 'Set the hours')}</button>`}
       ${g.mine ? `<button role="menuitem" data-remove="${esc(g.id)}">${T('شيلها من المكتبة', 'Remove it from the library')}</button>` : ''}
     </div>` : ''}
-    <div class="lch-meta"><b title="${esc(g.name)}">${esc(g.name)}</b><small>${esc(lchFrom(g) === 'other' ? (g.from || lchFromName('other')) : lchFromName(lchFrom(g)))} · ${esc(lchPlayed(g))}${g.last ? ' · ' + esc(lchAgo(g.last)) : ''}</small></div>
+    <div class="lch-meta"><b title="${esc(g.name)}">${esc(g.name)}</b><small>${esc(lchFrom(g) === 'other' ? (g.from || lchFromName('other')) : lchFromName(lchFrom(g)))} · ${esc(g.total ? timeWords(g.total) : lchPlayed(g))}</small></div>
   </article>`).join('');
 }
 function lchPlay(id, btn) {
@@ -3428,6 +3448,7 @@ function launcherInit() {
     if ((b = e.target.closest('[data-more]'))) { S.lch.menu = S.lch.menu === b.dataset.more ? '' : b.dataset.more; renderLauncher(); const m = page.querySelector('.lch-menu button'); if (m) m.focus(); return; }
     const done = (l) => { S.lch.menu = ''; if (Array.isArray(l)) S.lch.list = l; renderLauncher(); };
     if ((b = e.target.closest('[data-folder]'))) { call('gbLibFolder', b.dataset.folder).catch(() => {}); done(); return; }
+    if ((b = e.target.closest('[data-hours]'))) { const id = b.dataset.hours; done(); lchHours(id); return; }
     if ((b = e.target.closest('[data-hide]'))) { call('gbLibHide', b.dataset.hide, b.dataset.on === '1').then(done).catch(() => {}); return; }
     if ((b = e.target.closest('[data-remove]'))) { call('gbLibRemove', b.dataset.remove).then(done).catch(() => {}); return; }
     if (S.lch.menu) { if (!e.target.closest('.lch-menu')) { S.lch.menu = ''; renderLauncher(); } return; }

@@ -115,6 +115,26 @@ type Game struct {
 	Sessions int      `json:"sessions"` // times played (a minute or more)
 	Last     int64    `json:"last"`     // when last played (unix seconds)
 	Check    *Verdict `json:"check,omitempty"`
+	// Days is the seconds played on each of the last days ("2026-12-25"); Today
+	// is today's, worked out when the list is asked for
+	Days  map[string]int64 `json:"days,omitempty"`
+	Today int64            `json:"today,omitempty"`
+}
+
+// keepDays is how many days of play are kept day by day.
+const keepDays = 14
+
+// addDays puts a stretch of play on the days it was on (it can pass midnight).
+func addDays(days map[string]int64, from, to time.Time) {
+	for from.Before(to) {
+		y, m, d := from.Date()
+		end := time.Date(y, m, d+1, 0, 0, 0, 0, from.Location())
+		if end.After(to) {
+			end = to
+		}
+		days[from.Format(time.DateOnly)] += int64(end.Sub(from).Seconds())
+		from = end
+	}
 }
 
 type session struct {
@@ -208,6 +228,16 @@ func (t *Tracker) endLocked(exe string, ss *session, now time.Time) func() {
 	g.Total += int64(played.Seconds())
 	g.Sessions++
 	g.Last = now.Unix()
+	if g.Days == nil {
+		g.Days = map[string]int64{}
+	}
+	addDays(g.Days, ss.start, now)
+	old := now.AddDate(0, 0, -keepDays).Format(time.DateOnly)
+	for d := range g.Days {
+		if d < old {
+			delete(g.Days, d)
+		}
+	}
 	if v := Judge(ss.samples, now); v.Label != "" {
 		g.Check = &v
 	}
@@ -241,9 +271,17 @@ func (t *Tracker) List(now time.Time) []Game {
 	defer t.mu.Unlock()
 	out := make([]Game, 0, len(t.games)+len(t.cur))
 	seen := map[string]bool{}
+	day := now.Format(time.DateOnly)
+	live := func(ss *session) int64 {
+		d := map[string]int64{}
+		addDays(d, ss.start, now)
+		return d[day]
+	}
 	for e, g := range t.games {
 		c := *g
+		c.Days, c.Today = nil, g.Days[day]
 		if ss := t.cur[e]; ss != nil {
+			c.Today += live(ss)
 			c.Total += int64(now.Sub(ss.start).Seconds())
 			c.Last = now.Unix()
 		}
@@ -252,11 +290,29 @@ func (t *Tracker) List(now time.Time) []Game {
 	}
 	for e, ss := range t.cur {
 		if !seen[e] {
-			out = append(out, Game{Exe: e, Total: int64(now.Sub(ss.start).Seconds()), Last: now.Unix()})
+			out = append(out, Game{Exe: e, Total: int64(now.Sub(ss.start).Seconds()), Last: now.Unix(), Today: live(ss)})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Last > out[j].Last })
 	return out
+}
+
+// SetTotal is the user's own word on how long a game was played (before the
+// program, or on another PC); what is played from now on is added to it.
+func (t *Tracker) SetTotal(exe string, seconds int64) {
+	exe = strings.ToLower(strings.TrimSpace(exe))
+	if exe == "" || seconds < 0 {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	g := t.games[exe]
+	if g == nil {
+		g = &Game{Exe: exe}
+		t.games[exe] = g
+	}
+	g.Total = seconds
+	t.saveLocked()
 }
 
 func (t *Tracker) saveLocked() {

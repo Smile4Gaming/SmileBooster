@@ -884,7 +884,7 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 	for id, fl := range m.Overlays {
 		list := filepath.Join(dir, "ov_"+safeFile(id)+".txt")
 		if err := ConcatList(list, joinAll(dir, fl.Files), fl.Durs); err == nil && len(fl.Files) > 0 {
-			o.Overlays = append(o.Overlays, OverlayMedia{ID: id, List: list})
+			o.Overlays = append(o.Overlays, OverlayMedia{ID: id, List: list, Files: joinAll(dir, fl.Files), Durs: fl.Durs})
 		}
 	}
 	for _, ov := range p.Overlays { // pictures the owner added as moving GIFs
@@ -917,6 +917,7 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 		list := filepath.Join(dir, "captions.txt")
 		if ConcatList(list, joinAll(dir, m.Captions.Files), m.Captions.Durs) == nil {
 			o.CaptionList, o.CaptionY = list, m.CapY
+			o.CapFiles, o.CapDurs = joinAll(dir, m.Captions.Files), m.Captions.Durs
 		}
 	}
 	for i := range p.Audio { // only the studio's own sound files
@@ -928,14 +929,10 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 	out := recorder.UniquePath(filepath.Join(folder, saveName(base, m, pr.suffix)+"."+ext))
 	o.Out = out + ".saving." + ext
 	zoom := ZoomPath(a.trail, p.Zoom.Regions, p.Zoom.Level, p.Width, p.Height, p.Duration)
-	args, err := BuildExport(p, o, zoom)
-	if err != nil {
-		a.emit("st_export", map[string]any{"error": err.Error()})
-		return
-	}
 	dur := p.OutDuration()
 	start := time.Now()
-	_, err = a.ffmpeg(ctx, args, dur, func(f float64) {
+	o.Starts = a.streamStarts(ctx, p)
+	err = a.fastSave(ctx, p, o, zoom, dir, folder, func(f float64) {
 		eta := 0.0
 		if f > 0.02 {
 			eta = time.Since(start).Seconds() * (1 - f) / f

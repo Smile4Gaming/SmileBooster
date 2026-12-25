@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -30,7 +31,10 @@ func init() {
 type OverlayMedia struct {
 	ID   string
 	List string // concat list of drawn frames (PNG), times from the overlay's start
-	GIF  string // or an animated picture the owner added
+	// the same frames and how long each shows, to make the list for a part of the video
+	Files []string
+	Durs  []float64
+	GIF   string // or an animated picture the owner added
 	// a video over the video: its shape (white shows) and its border, both WxH
 	Mask, Frame string
 	W, H        int // size of the frames in pixels
@@ -49,8 +53,13 @@ type ExportOpts struct {
 	Luts        map[string]string // colour table file of a piece or a video overlay, by its id
 	CaptionList string            // concat list of caption pictures (OW x CaptionH), from 0
 	CaptionY    int
-	GraphFile   string // the filter graph is written here (too long for a command line)
-	GraphFlag   string // "-/filter_complex" (FFmpeg 7+) or "-filter_complex_script"
+	CapFiles    []string // the caption pictures and how long each shows (to make the list for a part)
+	CapDurs     []float64
+	Only        string             // "v" = only the picture, "a" = only the sound ("" = both)
+	Card        bool               // the picture never leaves an NVIDIA card (only when CardFits)
+	Starts      map[string]float64 // when known, reading starts right at what is used: see StreamStarts
+	GraphFile   string             // the filter graph is written here (too long for a command line)
+	GraphFlag   string             // "-/filter_complex" (FFmpeg 7+) or "-filter_complex_script"
 	Out         string
 	Format      *Format // the file's type and settings; nil = MP4 with the options above
 	VideoArgs   func(enc, q string, fps, h int, noB bool) []string
@@ -97,54 +106,59 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 	}
 	var g []string
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"}
-	if o.HWDecode {
-		args = append(args, "-hwaccel", "auto")
-	}
-	args = append(args, "-i", p.Source)
-	// the other videos the pieces come from: an input each, in the order they first appear
-	srcIn, srcOrder, count := map[string]int{"": 0}, []string{}, map[string]int{}
-	for _, s := range p.Segments {
-		k := strings.ToLower(s.Src)
-		count[k]++
-		if _, ok := srcIn[k]; !ok {
-			srcIn[k] = len(srcIn)
-			srcOrder = append(srcOrder, s.Src)
-			if o.HWDecode {
-				args = append(args, "-hwaccel", "auto")
-			}
-			args = append(args, "-i", s.Src)
+	// the videos the pieces come from: an input each, in the order they first appear
+	reads := p.reads(o.Starts)
+	readOf := make([]*read, n)
+	for _, r := range reads {
+		if o.Card {
+			args = append(args, "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
+		} else if o.HWDecode && o.Only != "a" {
+			args = append(args, "-hwaccel", "auto")
+		}
+		if r.off > 0 {
+			args = append(args, "-ss", f3(r.off))
+		}
+		if r.long > 0 {
+			args = append(args, "-t", f3(r.long))
+		}
+		args = append(args, "-i", cmp.Or(r.src, p.Source))
+		for _, i := range r.segs {
+			readOf[i] = r
 		}
 	}
-	nextIn := len(srcIn)
+	nextIn := len(reads)
 
 	// ---- video: zoom (the opened clip), then the pieces
 	vIn := make([]string, n) // each piece's label, split off its video
-	splitOff := func(head, key string, c int) {
-		var outs []string
-		for i, sg := range p.Segments {
-			if strings.EqualFold(sg.Src, key) {
-				outs = append(outs, fmt.Sprintf("[sv%d]", i))
-				vIn[i] = fmt.Sprintf("[sv%d]", i)
+	for ri, r := range reads {
+		if len(r.segs) == 0 {
+			continue
+		}
+		head := fmt.Sprintf("[%d:v]setpts=PTS-STARTPTS", ri)
+		if r.off > 0 { // counted from where reading starts, so every frame keeps its own time
+			head = fmt.Sprintf("[%d:v]setpts=PTS-%s/TB", ri, strconv.FormatFloat(o.Starts[startKey(cmp.Or(r.src, p.Source), "v")], 'f', 6, 64))
+		}
+		if o.Card { // a copy of each frame, so the decoder's own few places are free again
+			head += fmt.Sprintf(",fps=%d,scale_cuda=format=yuv420p:passthrough=0", p.FPS)
+		} else if r.src == "" {
+			head += fmt.Sprintf(",fps=%d", p.FPS)
+			if z := ZoomFilter(shiftZoom(zoom, r.off), p.Width, p.Height); z != "" {
+				head += "," + strings.ReplaceAll(z, "[zm", fmt.Sprintf("[zm%d_", ri))
 			}
 		}
-		if c > 1 {
-			head += fmt.Sprintf(",split=%d", c)
+		var outs []string
+		for _, i := range r.segs {
+			vIn[i] = fmt.Sprintf("[sv%d]", i)
+			outs = append(outs, vIn[i])
+		}
+		if len(outs) > 1 {
+			head += fmt.Sprintf(",split=%d", len(outs))
 		}
 		g = append(g, head+strings.Join(outs, ""))
 	}
-	if c := count[""]; c > 0 {
-		src := fmt.Sprintf("[0:v]setpts=PTS-STARTPTS,fps=%d", p.FPS)
-		if z := ZoomFilter(zoom, p.Width, p.Height); z != "" {
-			src += "," + z
-		}
-		splitOff(src, "", c)
-	}
-	for _, f := range srcOrder {
-		splitOff(fmt.Sprintf("[%d:v]setpts=PTS-STARTPTS", srcIn[strings.ToLower(f)]), f, count[strings.ToLower(f)])
-	}
 	pcs := p.pieces()
 	sar := ""
-	if len(pcs) > n || len(srcOrder) > 0 { // gaps and other videos: every piece gets the same pixel shape so they join
+	if len(pcs) > n || p.mixed() { // gaps and other videos: every piece gets the same pixel shape so they join
 		sar = ",setsar=1"
 	}
 	for k, pc := range pcs {
@@ -153,7 +167,11 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			continue
 		}
 		s := p.Segments[pc.seg]
-		cut := fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d", vIn[pc.seg], f3(s.In), f3(s.Out), f3(s.Speed), fps) + lutStep(o.Luts[s.ID])
+		cut := fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d", vIn[pc.seg], f3(s.In-readOf[pc.seg].off), f3(s.Out-readOf[pc.seg].off), f3(s.Speed), fps) + lutStep(o.Luts[s.ID])
+		if o.Card {
+			g = append(g, fmt.Sprintf("%s[v%d]", cut, k))
+			continue
+		}
 		sw, sh := p.Width, p.Height
 		if s.Src != "" {
 			if m, ok := p.video(s.Src); ok && m.W > 0 && m.H > 0 {
@@ -230,6 +248,9 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			chain = fmt.Sprintf("[%d:v]format=rgba,setpts=PTS-STARTPTS+%s/TB", in, f3(ov.Start))
 		}
 		d := animDur(ov)
+		if m.GIF == "" && (ov.In == "fade" || ov.Out == "fade") { // one drawn picture lasts seconds: the fade needs a picture for every frame, or it stays as clear as its first moment
+			chain += fmt.Sprintf(",fps=%d", fps)
+		}
 		if ov.In == "fade" || (m.GIF != "" && ov.In == "pop") {
 			chain += fmt.Sprintf(",fade=t=in:st=%s:d=%s:alpha=1", f3(ov.Start), f3(d))
 		}
@@ -268,7 +289,18 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 	if o.Format != nil {
 		pix = o.Format.PixFmt()
 	}
-	g = append(g, cur+p.edgeFade(false)+"format="+pix+"[vout]")
+	if o.Card {
+		g = append(g, cur+"null[vout]")
+	} else {
+		g = append(g, cur+p.edgeFade(false)+"format="+pix+"[vout]")
+	}
+	if o.Only == "v" {
+		if err := os.WriteFile(o.GraphFile, []byte(strings.Join(keepFor(g, []string{"[vout]"}), ";\n")), 0o644); err != nil {
+			return nil, err
+		}
+		args = append(args, cmp.Or(o.GraphFlag, "-/filter_complex"), o.GraphFile, "-map", "[vout]", "-an")
+		return append(append(args, encodeArgs(o, p.OutDuration())...), o.Out), nil
+	}
 
 	// ---- sound: every source through the pieces
 	// audio tracks with music go down while the mic talks
@@ -306,28 +338,31 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 		// from another video the stream that matches (an OBS recording with the
 		// same tracks), or its only sound on the first track
 		aIn := map[int]string{}
-		splitA := func(head, key string) {
-			var outs []string
-			for i, sg := range p.Segments {
-				if strings.EqualFold(sg.Src, key) {
-					outs = append(outs, fmt.Sprintf("[t%dr%d]", k, i))
-					aIn[i] = fmt.Sprintf("[t%dr%d]", k, i)
+		for ri, r := range reads {
+			if len(r.segs) == 0 {
+				continue
+			}
+			ms := t.Stream
+			if r.src != "" {
+				m, _ := p.video(r.src)
+				if ms = mediaStream(m, t, k == firstTrack); ms < 0 {
+					continue
 				}
+			}
+			at := "PTS-STARTPTS"
+			if r.off > 0 {
+				at = "PTS-" + strconv.FormatFloat(o.Starts[startKey(cmp.Or(r.src, p.Source), "a"+strconv.Itoa(ms))], 'f', 6, 64) + "/TB"
+			}
+			head := fmt.Sprintf("[%d:a:%d]asetpts=%s,aformat=sample_rates=48000:channel_layouts=stereo", ri, ms, at)
+			var outs []string
+			for _, i := range r.segs {
+				aIn[i] = fmt.Sprintf("[t%dr%d]", k, i)
+				outs = append(outs, aIn[i])
 			}
 			if len(outs) > 1 {
 				head += fmt.Sprintf(",asplit=%d", len(outs))
 			}
 			g = append(g, head+strings.Join(outs, ""))
-		}
-		const af = "asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo"
-		if count[""] > 0 {
-			splitA(fmt.Sprintf("[0:a:%d]%s", t.Stream, af), "")
-		}
-		for _, f := range srcOrder {
-			m, _ := p.video(f)
-			if ms := mediaStream(m, t, k == firstTrack); ms >= 0 {
-				splitA(fmt.Sprintf("[%d:a:%d]%s", srcIn[strings.ToLower(f)], ms, af), f)
-			}
 		}
 		for pk, pc := range pcs {
 			from, ok := aIn[pc.seg]
@@ -342,7 +377,7 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 					vol = 0
 				}
 			}
-			chain := fmt.Sprintf("%satrim=start=%s:end=%s,asetpts=PTS-STARTPTS", from, f3(s.In), f3(s.Out))
+			chain := fmt.Sprintf("%satrim=start=%s:end=%s,asetpts=PTS-STARTPTS", from, f3(s.In-readOf[pc.seg].off), f3(s.Out-readOf[pc.seg].off))
 			if a := atempo(s.Speed); a != "" {
 				chain += "," + a
 			}
@@ -435,6 +470,9 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 	if o.Format != nil {
 		g, tail = o.Format.OutArgs(g, o.Encoder, o.FPS, o.OH, o.NoB, dur)
 	}
+	if o.Only == "a" {
+		g = keepFor(g, []string{"[aout]"})
+	}
 	graph := strings.Join(g, ";\n")
 	if err := os.WriteFile(o.GraphFile, []byte(graph), 0o644); err != nil {
 		return nil, err
@@ -445,6 +483,9 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 	}
 	if o.Format != nil {
 		return append(append(append(args, flag, o.GraphFile), tail...), o.Out), nil
+	}
+	if o.Only == "a" {
+		return append(args, flag, o.GraphFile, "-map", "[aout]", "-vn", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", o.Out), nil
 	}
 	args = append(args, flag, o.GraphFile, "-map", "[vout]", "-map", "[aout]")
 	args = append(args, encodeArgs(o, dur)...)

@@ -23,6 +23,10 @@
     "en": "Pictures and sound waves appear on the timeline within seconds even for long videos, each picture at its own time. The timeline and the mixer keep their place when you change the language."
    },
    {
+    "ar": "حفظ الفيديو أسرع بنفس الجودة: البرنامج يحفظه على أجزاء بنفس الوقت ويجمعها، ويتعلم أسرع طريقة على جهازك.",
+    "en": "Saving a video is faster at the same quality: it is made in several parts at once and joined, and the program learns the fastest way on your PC."
+   },
+   {
     "ar": "اسحب قطعة فيديو على اللي جنبها ويصير بينهم فيد بنفس طول التداخل. وحذف الفراغات يقبل أقل من ثانية، وتكتب المدة بنفسك.",
     "en": "Drag a video piece onto the one beside it and they fade into each other for as long as they overlap. Removing dead time takes gaps shorter than a second, and you can type the length."
    },
@@ -69,6 +73,14 @@
    {
     "ar": "بمكتبة ألعابك: اضغط على أي لعبة وتطلع فوق مع أزرار مواقع التقييم.",
     "en": "In your games library: press any game and it shows at the top with its rating sites."
+   },
+   {
+    "ar": "ساعات ألعابك الحقيقية من ستيم وجالكسي، ومعها كم لعبت اليوم. وباقي الألعاب تقدر تكتب ساعاتها بنفسك.",
+    "en": "Your real hours from Steam and GOG Galaxy, with how long you played today. For other games you can type the hours yourself."
+   },
+   {
+    "ar": "انصلح: النص أو الملصق اللي يظهر بالتدريج كان ما يطلع بالفيديو المحفوظ.",
+    "en": "Fixed: a text or sticker that fades in was missing from the saved video."
    }
   ]
  },

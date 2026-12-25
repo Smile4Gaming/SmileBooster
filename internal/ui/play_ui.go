@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"gamebooster/internal/booster"
 	"gamebooster/internal/play"
 	"gamebooster/internal/sensors"
 )
@@ -46,6 +47,20 @@ func (a *App) bindPlay(b func(string, any)) {
 		for exe, v := range a.play.Live(now) {
 			live[strings.ToLower(exe)] = v
 		}
-		return map[string]any{"games": a.play.List(now), "live": live}
+		list, store := a.play.List(now), booster.StoreTimes()
+		a.lib.mu.Lock()
+		found := append([]booster.FoundGame(nil), a.lib.found...)
+		a.lib.mu.Unlock()
+		for i := range list { // the same total as in the library
+			for _, g := range found {
+				if g.Exe == list[i].Exe && g.Exe != "" {
+					if t, ok := store(g); ok {
+						list[i].Total = t.Seconds
+					}
+					break
+				}
+			}
+		}
+		return map[string]any{"games": list, "live": live}
 	})
 }

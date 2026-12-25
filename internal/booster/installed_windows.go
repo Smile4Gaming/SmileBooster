@@ -59,10 +59,7 @@ func regString(root registry.Key, path, name string) string {
 }
 
 func steamGames() []FoundGame {
-	root := filepath.FromSlash(regString(registry.CURRENT_USER, `Software\Valve\Steam`, "SteamPath"))
-	if root == "" {
-		root = regString(registry.LOCAL_MACHINE, `SOFTWARE\WOW6432Node\Valve\Steam`, "InstallPath")
-	}
+	root := steamRoot()
 	if root == "" {
 		return nil
 	}
@@ -135,7 +132,7 @@ func gogGames() []FoundGame {
 		p := `SOFTWARE\WOW6432Node\GOG.com\Games\` + id
 		exe := regString(registry.LOCAL_MACHINE, p, "exe")
 		if _, err := os.Stat(exe); exe != "" && err == nil {
-			out = append(out, FoundGame{Name: regString(registry.LOCAL_MACHINE, p, "gameName"), Path: exe, From: "GOG"})
+			out = append(out, FoundGame{Name: regString(registry.LOCAL_MACHINE, p, "gameName"), Path: exe, From: "GOG", Store: id})
 		}
 	}
 	return out

@@ -27,6 +27,7 @@ type libGame struct {
 	Name     string `json:"name"`
 	From     string `json:"from"`
 	Path     string `json:"path"`
+	Exe      string `json:"exe,omitempty"`
 	Cover    string `json:"cover,omitempty"` // addresses of its pictures on the page's server
 	Hero     string `json:"hero,omitempty"`
 	Logo     string `json:"logo,omitempty"`
@@ -36,7 +37,9 @@ type libGame struct {
 	Total    int64  `json:"total"`          // seconds played
 	Last     int64  `json:"last"`           // last played (unix seconds)
 	Sessions int    `json:"sessions"`
-	Steam    bool   `json:"steam,omitempty"` // it has a page on Steam
+	Today    int64  `json:"today"`             // seconds played today, counted by this program
+	TimeBy   string `json:"time_by,omitempty"` // the store the total comes from ("" = counted here)
+	Steam    bool   `json:"steam,omitempty"`   // it has a page on Steam
 }
 
 type launcher struct {
@@ -121,9 +124,10 @@ func (a *App) libList() []libGame {
 	played := map[string]libGame{}
 	if a.play != nil {
 		for _, g := range a.play.List(time.Now()) {
-			played[g.Exe] = libGame{Total: g.Total, Last: g.Last, Sessions: g.Sessions}
+			played[g.Exe] = libGame{Total: g.Total, Last: g.Last, Sessions: g.Sessions, Today: g.Today}
 		}
 	}
+	store := booster.StoreTimes()
 	base := ""
 	if a.page != nil {
 		base = a.page.Base()
@@ -132,9 +136,12 @@ func (a *App) libList() []libGame {
 	out := make([]libGame, 0, len(found))
 	for _, g := range found {
 		id := libID(g)
-		lg := libGame{ID: id, Name: g.Name, From: g.From, Path: g.Path, Hidden: hidden[id], Mine: g.From == "mine" && mine[g.Exe], Steam: booster.SteamID(g.Launch) != ""}
+		lg := libGame{ID: id, Exe: g.Exe, Name: g.Name, From: g.From, Path: g.Path, Hidden: hidden[id], Mine: g.From == "mine" && mine[g.Exe], Steam: booster.SteamID(g.Launch) != ""}
 		if p, ok := played[g.Exe]; ok && g.Exe != "" {
-			lg.Total, lg.Last, lg.Sessions = p.Total, p.Last, p.Sessions
+			lg.Total, lg.Last, lg.Sessions, lg.Today = p.Total, p.Last, p.Sessions, p.Today
+		}
+		if t, ok := store(g); ok { // the store's count is the whole one: never added to ours
+			lg.Total, lg.Last, lg.TimeBy = t.Seconds, max(lg.Last, t.Last), g.From
 		}
 		if base != "" {
 			addr := func(kind, file string) string {
@@ -358,6 +365,15 @@ func (a *App) bindLauncher(b func(string, any)) {
 			return
 		}
 		a.store.Update(func(s *config.Settings) { s.PageUse = use })
+	})
+	// the hours of a game whose store keeps no count here, as the user knows them
+	b("gbLibHours", func(id string, hours float64) []libGame {
+		g, ok := a.libFind(id)
+		if !ok || a.play == nil || g.Exe == "" || !(hours >= 0 && hours <= 100000) {
+			return nil
+		}
+		a.play.SetTotal(g.Exe, int64(hours*3600))
+		return a.libList()
 	})
 	b("gbLibFolder", func(id string) {
 		if g, ok := a.libFind(id); ok {

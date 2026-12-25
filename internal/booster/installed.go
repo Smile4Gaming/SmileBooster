@@ -27,6 +27,7 @@ type FoundGame struct {
 	// Launch starts the game the way its store does: a link such as
 	// steam://rungameid/730, or a program with its arguments ("" = Path).
 	Launch string `json:"launch,omitempty"`
+	Store  string `json:"store,omitempty"` // the store's own number for it (GOG)
 	// pictures the store keeps on this PC ("" when there are none)
 	Cover string `json:"cover,omitempty"` // tall box art (2:3)
 	Hero  string `json:"hero,omitempty"`  // wide picture for a banner
