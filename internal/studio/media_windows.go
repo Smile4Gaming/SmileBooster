@@ -468,32 +468,40 @@ func (a *app) bindMedia(b func(string, any)) {
 		return a.detachAudio(file, stream, in, out, speed)
 	})
 	b("stMediaAdd", func() []map[string]any {
-		files, ok := winsys.PickOpenFiles(i18n.T("أضف ملفات للمشروع"), i18n.T("فيديوهات وصور وأصوات"),
-			"*.mp4;*.mkv;*.mov;*.webm;*.avi;*.m4v;*.png;*.gif;*.jpg;*.jpeg;*.webp;*.mp3;*.wav;*.m4a;*.ogg;*.flac;*.aac;*.opus", winsys.DesktopDir())
+		files, ok := winsys.PickOpenFiles(i18n.T("أضف ملفات للمشروع"), i18n.T("فيديوهات وصور وأصوات"), mediaPattern, winsys.DesktopDir())
 		if !ok {
 			return nil
 		}
-		var out []map[string]any
-		for _, src := range files {
-			k := MediaKind(src)
-			if k == "video" { // big: used from where it is, not copied
-				if e := a.mediaEntry(src, filepath.Base(src)); e != nil {
-					out = append(out, e)
-				}
-				continue
-			}
-			if k != "image" && k != "audio" {
-				continue
-			}
-			h := sha1.Sum([]byte(strings.ToLower(src)))
-			dst := filepath.Join(a.assetsDir(), hex.EncodeToString(h[:6])+"-"+safeFile(filepath.Base(src)))
-			if err := copyFile(src, dst); err != nil {
-				continue
-			}
-			out = append(out, a.mediaEntry(dst, filepath.Base(src)))
-		}
-		return out
+		return a.takeFiles(files)
 	})
+}
+
+// mediaPattern are the files that can go in a project.
+const mediaPattern = "*.mp4;*.mkv;*.mov;*.webm;*.avi;*.m4v;*.png;*.gif;*.jpg;*.jpeg;*.webp;*.mp3;*.wav;*.m4a;*.ogg;*.flac;*.aac;*.opus"
+
+// takeFiles brings files into the project: videos are used from where they
+// are, pictures and sounds are copied into the studio's folder.
+func (a *app) takeFiles(files []string) []map[string]any {
+	var out []map[string]any
+	for _, src := range files {
+		k := MediaKind(src)
+		if k == "video" { // big: used from where it is, not copied
+			if e := a.mediaEntry(src, filepath.Base(src)); e != nil {
+				out = append(out, e)
+			}
+			continue
+		}
+		if k != "image" && k != "audio" {
+			continue
+		}
+		h := sha1.Sum([]byte(strings.ToLower(src)))
+		dst := filepath.Join(a.assetsDir(), hex.EncodeToString(h[:6])+"-"+safeFile(filepath.Base(src)))
+		if err := copyFile(src, dst); err != nil {
+			continue
+		}
+		out = append(out, a.mediaEntry(dst, filepath.Base(src)))
+	}
+	return out
 }
 
 func minePrefix(kind string) string {

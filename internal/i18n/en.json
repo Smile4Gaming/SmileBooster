@@ -1383,5 +1383,14 @@
  "احفظ إعدادات الاستوديو": "Save the studio settings",
  "إعدادات الاستوديو": "Studio settings",
  "إعداداتي بالاستوديو": "My studio settings",
- "افتح إعدادات من صديق": "Open settings from a friend"
+ "افتح إعدادات من صديق": "Open settings from a friend",
+ "مشروع جديد": "New project",
+ "ما انحفظ": "Unsaved",
+ "اختار الفيديوهات اللي تبي تمنتجها": "Pick the videos to edit",
+ "محرّك الفيديو ناقص. ثبّت البرنامج من جديد عشان ينزل معاه.": "The video engine is missing. Install the program again to get it.",
+ "ينحفظ ملف تفتحه بعدين من أي مكان وتكمل عليه": "Saves a file you can open later from anywhere and go on with",
+ "امنتج أي فيديو بجهازك، مو بس اللي صوّرته بالبرنامج.": "Edit any video on your PC, not only what you recorded here.",
+ "يفتح الاستوديو فاضي، وتضيف له الفيديوهات اللي تبيها.": "Opens the studio with nothing in it; add the videos you want.",
+ "افتح الاستوديو فاضي": "Open the studio empty",
+ "المشاريع اللي حفظتها. افتح أي واحد وتكمل من وين وقفت. وتقدر تفتح ملف المشروع بضغطتين من أي مجلد بجهازك.": "The projects you saved. Open one and go on where you stopped. You can also double-click a project file in any folder."
 }

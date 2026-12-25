@@ -769,3 +769,17 @@ html[dir=ltr] .app:not(.slim) { --nav-w: 176px; }
 .brand-logo10 > svg { padding: 12px; border-radius: 10px; background: var(--accent-soft); stroke: var(--accent); fill: none; stroke-width: 1.8; }
 .brand-logo10 b { display: block; font-size: 13.5px; }
 .brand-logo10 small { color: var(--muted); font-size: 12px; }
+
+/* the empty studio */
+.empty10 [inert] { opacity: .45; }
+.empty10 #view { visibility: hidden; }
+.start10 { position: absolute; inset: 0; margin: auto; width: min(440px, 92%); height: fit-content; max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 9px; text-align: center; z-index: 5; }
+.start10 h2 { margin: 0; font-size: 21px; }
+.start10 p { margin: 0 0 6px; color: var(--muted); font-size: 13.5px; }
+.start10 > .btn { justify-content: center; padding-block: 11px; }
+.start10 h4 { margin: 10px 0 4px; color: var(--muted); font-size: 12.5px; font-weight: 600; text-align: start; }
+#stRec button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; margin-bottom: 4px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface2); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+#stRec button:hover, #stRec button:focus-visible { border-color: var(--accent); }
+#stRec svg { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: var(--accent); }
+#stRec span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+#stRec small { color: var(--muted); font-size: 11.5px; }

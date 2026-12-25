@@ -216,7 +216,7 @@ function cutOut(cuts, later) {
 /* undo / autosave */
 const saveSoon = debounce(() => {
   if (S.exp && S.exp.temp) { saveSoon(); return; } // a short clip is being drawn: the project is put away for a moment
-  call('stSave', S.P).then((ok) => { $('saveState').textContent = ok ? T('انحفظت التعديلات تلقائياً ✓', 'Changes saved automatically ✓') : T('ما قدرنا نحفظ التعديلات', "Couldn't save the changes"); }).catch(() => {});
+  call('stSave', S.P).then((ok) => { $('saveState').textContent = ok ? (S.projPath ? projLabel() + ' · ' + T('انحفظ تلقائياً ✓', 'saved automatically ✓') : S.fresh ? T('ما انحفظ كمشروع للحين. اضغط «احفظ المشروع»', 'Not saved as a project yet. Press “Save the project”') : T('انحفظت التعديلات تلقائياً ✓', 'Changes saved automatically ✓')) : T('ما قدرنا نحفظ التعديلات', "Couldn't save the changes"); }).catch(() => {});
 }, 700);
 function commit(fn, label) {
   const before = JSON.stringify(S.P);
@@ -1759,6 +1759,7 @@ function insertVideo(m, t) {
   const st = starts(), segs = S.P.segments;
   const others = segs.map((s, k) => ({ s, a: st[k], d: segDur(s), prev: k > 0 ? segs[k - 1].id : '' }));
   const seg = { id: uid('s'), in: 0, out: m.len, speed: 1, src: m.file };
+  if (S.clip.file && m.file.toLowerCase() === S.clip.file.toLowerCase()) { delete seg.src; seg.out = Math.min(m.len, S.clip.duration); } // the opened clip itself: every tool works on it
   // inside a piece: it goes at that piece's nearer end, not through it
   const on = others.find((o) => t > o.a + 0.01 && t < o.a + o.d - 0.01);
   if (on) t = t - on.a < on.d / 2 ? on.a : on.a + on.d;
@@ -3787,6 +3788,7 @@ async function projOpen(path) {
   const r = await call('stProjectOpen', path || '').catch((e) => ({ error: String(e) }));
   if (!r || r.cancelled) return;
   if (r.error) { toast(r.error, 'err'); return; }
+  if (r.elsewhere && S.empty) { toast(T(`ينفتح «${r.title}»...`, `Opening “${r.title}”...`)); return; }
   if (r.elsewhere) { toast(T(`المشروع «${r.title}» لمقطع ثاني، فانفتح بنافذة لحاله.`, `“${r.title}” is for another clip, so it opened in its own window.`)); return; }
   pushUndo(JSON.stringify(S.P), T('فتحت مشروع', 'Opened a project')); S.P = r.project; S.projPath = r.path;
   afterHistory();
@@ -5230,6 +5232,7 @@ function keyOf(e) {
 }
 document.addEventListener('keydown', (e) => {
   if (S.rec) { if (e.key === ' ' || e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); recStop(true); } return; }
+  if (S.empty) { if (e.ctrlKey && ['o', 'i'].includes(keyOf(e))) { e.preventDefault(); if (keyOf(e) === 'o') projOpen(''); else emptyStart(); } return; }
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range';
   if (!$('popMenu').hidden && menuKey(e)) return;
   if (e.key === 'Escape') { if (S.histOpen) { toggleHistory(false); return; } if ($('modal').classList.contains('on') && !S.exp.running) closeModal(false); else if (!typing) select(null); return; }
@@ -5318,6 +5321,8 @@ async function init() {
   projDefaults();
   S.projPath = d.projectPath || '';
   $('clipName').textContent = S.clip.title;
+  S.empty = !!d.empty; S.fresh = !!d.fresh;
+  if (S.empty) { emptyInit(); return; }
   if (canPlay(S.clip.codec)) setVideoSource(S.clip.src);
   else { S.mustLight = true; stageMsg(T('نجهّز نسخة معاينة خفيفة على كرت الشاشة...', 'Making a light preview copy on the graphics card...')); lightAsk(); }
   viewBtn();
@@ -5327,7 +5332,7 @@ async function init() {
   else {
     mixInit(); menuInit(); dropInit();
     layoutStage(); renderRail(); renderAll(); refreshZoom();
-    $('saveState').textContent = S.projPath ? projLabel() : T('التعديلات تنحفظ تلقائياً، والمقطع الأصلي ما يتغيّر', 'Edits save automatically; the original clip never changes');
+    $('saveState').textContent = S.projPath ? projLabel() : S.fresh ? T('ما انحفظ كمشروع للحين. اضغط «احفظ المشروع»', 'Not saved as a project yet. Press “Save the project”') : T('التعديلات تنحفظ تلقائياً، والمقطع الأصلي ما يتغيّر', 'Edits save automatically; the original clip never changes');
   }
   rangeHint();
   textFontsReady(); mineLoad();

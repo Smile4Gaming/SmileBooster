@@ -24,6 +24,9 @@ func (a *app) bindProjects(b func(string, any)) {
 	// stProjectSave writes the project file (asking where the first time, or
 	// always with "save as"); each save is also kept as a version.
 	b("stProjectSave", func(p Project, as bool) map[string]any {
+		if a.empty {
+			return map[string]any{"cancelled": true}
+		}
 		p.Source, p.Duration = a.info.File, a.info.Duration
 		p.Normalize()
 		a.mu.Lock()
@@ -53,6 +56,12 @@ func (a *app) bindProjects(b func(string, any)) {
 		if err := WriteProjectFile(path, title, &p, now); err != nil {
 			return map[string]any{"error": err.Error()}
 		}
+		if a.fresh { // from now on its draft goes with the project file
+			old := a.draft
+			a.draft = DraftPath(a.dataDir, path)
+			_ = os.Rename(strings.TrimSuffix(old, ".json")+".view", a.viewFile())
+			_ = os.Remove(old)
+		}
 		_ = p.Save(a.draft)
 		_ = AddVersion(a.dataDir, &p, "save", now)
 		projlist.Add(a.dataDir, projlist.Recent{Path: path, Title: title, Source: a.info.File, At: now.Unix()})
@@ -75,12 +84,15 @@ func (a *app) bindProjects(b func(string, any)) {
 		if err != nil {
 			return map[string]any{"error": i18n.T("هذا الملف مو مشروع Smile Booster، أو خربان.")}
 		}
-		if !strings.EqualFold(filepath.Clean(f.Project.Source), filepath.Clean(a.info.File)) {
+		if a.empty || !strings.EqualFold(filepath.Clean(f.Project.Source), filepath.Clean(a.info.File)) {
 			if _, err := os.Stat(f.Project.Source); projlist.NetHost(f.Project.Source) == "" && err != nil {
 				return map[string]any{"error": i18n.T("المقطع الأصلي لهالمشروع مو موجود. يمكن انحذف أو انتقل.")}
 			}
 			if err := projlist.Launch(path); err != nil {
 				return map[string]any{"error": err.Error()}
+			}
+			if a.empty { // the empty window gives its place to the project's
+				time.AfterFunc(1500*time.Millisecond, func() { a.wv.Dispatch(a.wv.Terminate) })
 			}
 			return map[string]any{"elsewhere": true, "title": f.Title}
 		}

@@ -82,6 +82,11 @@ func main() {
 		studio.Run(v, has(args, "--trim"))
 		return
 	}
+	if has(args, "--studio-new") {
+		leaveFolder("")
+		studio.RunEmpty()
+		return
+	}
 	// a saved studio project (also what a double click on a .sbproj file runs)
 	if v, ok := flagValue(args, "--project"); ok {
 		v = leaveFolder(v)

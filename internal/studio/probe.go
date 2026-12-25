@@ -2,6 +2,7 @@ package studio
 
 import (
 	"bufio"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -23,6 +24,7 @@ var (
 	reFPS    = regexp.MustCompile(`, ([\d.]+) fps`)
 	reAudio  = regexp.MustCompile(`Stream #\d+:\d+.*?: Audio: `)
 	reStream = regexp.MustCompile(`^\s*Stream #`)
+	reTurn   = regexp.MustCompile(`displaymatrix: rotation of (-?[\d.]+) degrees`)
 	reTitle  = regexp.MustCompile(`^\s+(title|handler_name)\s*: (.*)$`)
 )
 
@@ -36,14 +38,14 @@ func ParseProbe(log string) Probe {
 		p.Duration = float64(h*3600+mi*60) + s
 	}
 	sc := bufio.NewScanner(strings.NewReader(log))
-	inAudio := -1
+	inAudio, inVideo := -1, false
 	titleKind := map[int]string{}
 	for sc.Scan() {
 		line := sc.Text()
 		if reStream.MatchString(line) {
-			inAudio = -1
+			inAudio, inVideo = -1, false
 			if m := reVideo.FindStringSubmatch(line); m != nil && p.Width == 0 && !strings.Contains(line, "attached pic") {
-				p.VCodec = m[1]
+				p.VCodec, inVideo = m[1], true
 				p.Width, _ = strconv.Atoi(m[2])
 				p.Height, _ = strconv.Atoi(m[3])
 				if f := reFPS.FindStringSubmatch(line); f != nil {
@@ -56,6 +58,11 @@ func ParseProbe(log string) Probe {
 				inAudio = len(p.Audio) - 1
 			}
 			continue
+		}
+		if m := reTurn.FindStringSubmatch(line); m != nil && inVideo { // held upright: a phone's video is stored on its side
+			if v, _ := strconv.ParseFloat(m[1], 64); int(math.Abs(v)+0.5)%180 == 90 {
+				p.Width, p.Height = p.Height, p.Width
+			}
 		}
 		if inAudio >= 0 {
 			if m := reTitle.FindStringSubmatch(line); m != nil {

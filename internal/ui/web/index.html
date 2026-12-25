@@ -103,6 +103,7 @@
       </div>
       <div class="nav-items" data-g="rec" hidden>
         <button data-page="record"><svg><use href="#i-rec"/></svg>التصوير<span class="dot rec-dot"></span></button>
+        <button data-page="studio"><svg><use href="#i-layers"/></svg>الاستوديو</button>
         <button data-page="library"><svg><use href="#i-film"/></svg>المكتبة</button>
       </div>
       <div class="nav-items" data-g="net" hidden>
@@ -677,6 +678,20 @@
     </section>
 
     <!-- ======================================================= LIBRARY -->
+    <section class="page" id="page-studio">
+      <h1>الاستوديو</h1>
+      <p class="lead">امنتج أي فيديو بجهازك، مو بس اللي صوّرته بالبرنامج.</p>
+      <div class="card new-proj">
+        <div><h2 style="margin:0">مشروع جديد</h2><div class="sub" style="margin:0">يفتح الاستوديو فاضي، وتضيف له الفيديوهات اللي تبيها.</div></div>
+        <button class="btn primary" id="studioNew" onclick="studioNew()"><svg><use href="#i-plus"/></svg>افتح الاستوديو فاضي</button>
+      </div>
+      <div class="card proj-card" id="projCard">
+        <div class="row"><div><h2 style="margin:0">مشاريعي</h2><div class="sub" style="margin:0">المشاريع اللي حفظتها. افتح أي واحد وتكمل من وين وقفت. وتقدر تفتح ملف المشروع بضغطتين من أي مجلد بجهازك.</div></div>
+          <span class="spacer"></span><button class="btn" onclick="projOpen('')"><svg><use href="#i-folder"/></svg>افتح مشروع</button></div>
+        <div id="projList" style="margin-top:10px"></div>
+      </div>
+    </section>
+
     <section class="page" id="page-library">
       <div class="row">
         <div><h1>المكتبة</h1><p class="lead" style="margin:0">كل المقاطع اللي صوّرتها بالبرنامج. افتح أي مقطع بالاستوديو، أو قصّه بسرعة.</p></div>
@@ -693,11 +708,6 @@
           <option value="long">الأطول</option>
           <option value="big">الأكبر حجماً</option>
         </select>
-      </div>
-      <div class="card proj-card" id="projCard">
-        <div class="row"><div><h2 style="margin:0">مشاريعي</h2><div class="sub" style="margin:0">التعديلات اللي حفظتها بالاستوديو كمشروع (Ctrl+S). افتح أي وحدة وتكمل من وين وقفت.</div></div>
-          <span class="spacer"></span><button class="btn" onclick="projOpen('')"><svg><use href="#i-folder"/></svg>افتح مشروع</button></div>
-        <div id="projList" style="margin-top:10px"></div>
       </div>
       <div class="foot" id="libStats"></div>
       <div class="lib-grid" id="libGrid"></div>

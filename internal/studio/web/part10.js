@@ -214,3 +214,32 @@ async function shareIn() {
   toast(T(`انضافت ${n} طريقة حفظ ✓`, `${n} ways of saving added ✓`));
 }
 document.addEventListener('change', (e) => { if (e.target.id === 'shKeys') S10.shKeys = e.target.checked; });
+
+/* ------------------------------------------------------------ the empty studio: nothing in it until the first videos are added */
+function emptyInit() {
+  mixInit(); menuInit(); dropInit(); layoutStage(); renderRail(); renderTimeline(); renderInspector(); renderMixer();
+  document.querySelector('.app').classList.add('empty10');
+  for (const q of ['#menubar', '#railTabs', '#rail', '#insp', '#tlWrap', '.transport', '#exportBtn', '#projBtn', '#aspectSeg', '#undoBtn', '#redoBtn', '#histBtn']) document.querySelectorAll(q).forEach((x) => { x.inert = true; });
+  $('saveState').textContent = T('فاضي. أضف فيديوهاتك وابدأ', 'Empty. Add your videos to begin');
+  const box = document.createElement('div'); box.className = 'start10'; box.id = 'start10';
+  box.innerHTML = `<h2>${T('مشروع جديد', 'New project')}</h2><p>${T('اختار فيديوهات من أي مكان بجهازك. تقدر تختار أكثر من واحد، وتنحط ورا بعض.', 'Pick videos from anywhere on your PC. You can pick several; they go one after another.')}</p>
+    <button class="btn primary" id="stGo"><svg><use href="#i-plus"/></svg>${T('أضف فيديوهات من جهازك', 'Add videos from your PC')}</button>
+    <button class="btn" id="stProj"><svg><use href="#i-folder"/></svg>${T('افتح مشروع محفوظ', 'Open a saved project')}</button><div id="stRec"></div>`;
+  $('stage').appendChild(box);
+  $('stGo').onclick = emptyStart; $('stProj').onclick = () => projOpen('');
+  call('stRecent').then((l) => {
+    l = (l || []).filter((x) => !x.missing).slice(0, 4); if (!l.length) return;
+    $('stRec').innerHTML = `<h4>${T('مشاريعك الأخيرة', 'Your recent projects')}</h4>` + l.map((x) => `<button data-p="${esc(x.path)}" title="${esc(x.path)}"><svg><use href="#i-film"/></svg><span dir="auto">${esc(x.title)}</span><small>${fmtWhen(x.at)}</small></button>`).join('');
+    $('stRec').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) projOpen(b.dataset.p); };
+  }).catch(() => {});
+  window.addEventListener('resize', () => { layoutStage(); renderTimeline(); });
+  $('stGo').focus();
+}
+function emptyStart() {
+  const b = $('stGo'); if (!b || b.disabled) return; b.disabled = true;
+  call('stStart').then((r) => {
+    if (r && r.ok) { stageMsg(T('نجهّز مشروعك...', 'Getting your project ready...')); return; }
+    b.disabled = false;
+    if (r && r.error) toast(r.error === 'novideo' ? T('اختار فيديو واحد على الأقل، وبعدها ضيف الصور والأصوات.', 'Pick at least one video first; pictures and sounds come after.') : T('ما قدرنا نفتح هالفيديو. جرّب غيره.', "That video couldn't be opened. Try another."), 'err');
+  }).catch(() => { b.disabled = false; });
+}

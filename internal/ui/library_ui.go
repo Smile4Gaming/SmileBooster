@@ -176,6 +176,13 @@ func (a *App) bindLibrary(b func(string, any)) {
 		return map[string]any{"ok": true, "clip": c}
 	})
 	b("gbStudioOpen", func(file, mode string) bool { return a.openStudio(file, mode) })
+	b("gbStudioNew", func() bool {
+		if err := projlist.StartStudio("--studio-new"); err != nil {
+			config.Logf("%s %v", i18n.T("ما قدرنا نفتح الاستوديو:"), err)
+			return false
+		}
+		return true
+	})
 	b("gbEmptyScan", func() {
 		go func() { a.emit("empty_dirs", booster.FindEmptyDirs(booster.EmptyDirRoots(), 30*24*time.Hour, 4)) }()
 	})

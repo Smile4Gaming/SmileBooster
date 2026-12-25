@@ -3,6 +3,10 @@
   "version": "3.1.0",
   "items": [
    {
+    "ar": "صفحة جديدة للأستديو: افتحه فاضي وامنتج أي فيديو بجهازك، واحفظ شغلك كمشروع تفتحه بضغطتين من أي مجلد وتكمل عليه.",
+    "en": "A new Studio page: open it empty, edit any video on your PC, and save your work as a project you can double-click in any folder to go on."
+   },
+   {
     "ar": "المعاينة بالأستديو أسرع بوايد: تسحب المؤشر والصورة تلحقك، بدون ما تتجمد. المقاطع الثقيلة ياخذ لها البرنامج نسخة خفيفة بروحه، والحفظ دايماً من المقطع الأصلي.",
     "en": "A much faster studio preview: drag the playhead and the picture follows without freezing. Heavy clips get a light copy by themselves, and saving always uses the original."
    },

@@ -104,10 +104,17 @@ type app struct {
 	voiceF   *os.File // the voiceover being recorded (pieces from the page)
 	quit     atomic.Bool
 	lightMu  sync.Mutex // one light copy at a time
+	empty    bool       // opened with nothing in it; the first videos added start the project
+	fresh    bool       // started empty: its draft is its own, not a clip's
+	edits    int        // how many times the page saved changes
 }
 
 // Run opens the studio for a clip and returns when its window is closed.
 func Run(file string, trim bool) { runStudio(file, trim, "") }
+
+// RunEmpty opens the studio with nothing in it, every time: the user adds
+// videos from anywhere on the PC, or opens a saved project.
+func RunEmpty() { runStudio("", false, "") }
 
 // OpenProject opens a saved project file in the studio (SmileBooster.exe --project <file>).
 func OpenProject(path string) {
@@ -142,65 +149,15 @@ func runStudio(file string, trim bool, projectPath string) {
 	}
 	i18n.SetLang(studioLang(a.store.Get()))
 	a.lib = recorder.NewLibrary(a.dataDir)
-	if c, ok := a.lib.Get(file); ok {
-		a.clip = c
-	} else {
-		a.clip = recorder.Clip{File: file, Title: strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))}
-	}
-	if _, err := os.Stat(file); err != nil || !recorder.EngineReady() {
-		w32.MessageBox(0, i18n.T("ما قدرنا نفتح المقطع. يمكن انحذف أو انتقل، أو محرّك الفيديو ناقص."), config.AppTitle, w32.MB_OK|w32.MB_ICONWARNING)
+	if file == "" {
+		if !recorder.EngineReady() {
+			w32.MessageBox(0, i18n.T("محرّك الفيديو ناقص. ثبّت البرنامج من جديد عشان ينزل معاه."), config.AppTitle, w32.MB_OK|w32.MB_ICONWARNING)
+			return
+		}
+		a.startEmpty()
+	} else if !a.loadClip(file, projectPath) {
 		return
 	}
-	log, _ := recorder.RunFFmpeg(context.Background(), []string{"-hide_banner", "-i", file}, nil)
-	a.probe = ParseProbe(log)
-	a.info = Info{File: file, Duration: a.probe.Duration, Width: a.probe.Width, Height: a.probe.Height, FPS: a.probe.FPS}
-	if a.info.Duration <= 0 {
-		a.info.Duration = a.clip.Duration
-	}
-	if a.clip.FPS > 0 {
-		a.info.FPS = a.clip.FPS
-	}
-	for i, t := range a.probe.Audio {
-		switch {
-		case i < len(a.clip.Tracks) && len(a.clip.Tracks) == len(a.probe.Audio):
-			t = a.clip.Tracks[i]
-		case t == "":
-			t = fmt.Sprintf(i18n.T("تراك %d"), i+1)
-		}
-		a.info.Tracks = append(a.info.Tracks, t)
-	}
-	if len(a.clip.Kinds) == len(a.info.Tracks) {
-		a.info.Kinds = a.clip.Kinds
-	}
-	if c := a.clip.Cam; c != nil {
-		a.info.Cam = &Rect{X: c.X, Y: c.Y, W: c.W, H: c.H}
-	}
-	a.loadTrail()
-	a.cache = cacheDir(a.dataDir, file)
-	_ = os.MkdirAll(a.cache, 0o755)
-	go cleanCaches(filepath.Dir(a.cache), a.cache)
-	a.draft = DraftPath(a.dataDir, file)
-	if p, err := Load(a.draft, a.info); err == nil {
-		a.proj = p
-	} else {
-		a.proj = New(a.info)
-	}
-	if projectPath != "" {
-		f, err := ReadProjectFile(projectPath)
-		var p *Project
-		if err == nil {
-			p, err = f.ForClip(a.info)
-		}
-		if err != nil {
-			w32.MessageBox(0, i18n.T("المشروع ما يناسب هالمقطع (يمكن المقطع تغيّر بعد ما انحفظ المشروع). بيفتح المقطع بدون المشروع."), config.AppTitle, w32.MB_OK|w32.MB_ICONWARNING)
-		} else {
-			_ = AddVersion(a.dataDir, a.proj, "restore", time.Now()) // the draft that was there is kept
-			a.proj, a.projPath = p, projectPath
-			_ = p.Save(a.draft)
-			projlist.Add(a.dataDir, projlist.Recent{Path: projectPath, Title: f.Title, Source: file, At: time.Now().Unix()})
-		}
-	}
-
 	srv, err := NewServer()
 	if err != nil {
 		w32.MessageBox(0, i18n.T("ما قدرنا نشغّل الاستوديو."), config.AppTitle, w32.MB_OK|w32.MB_ICONERROR)
@@ -213,7 +170,9 @@ func runStudio(file string, trim bool, projectPath string) {
 	srv.UpDir = func(job string) string { a.mu.Lock(); defer a.mu.Unlock(); return a.jobs[job] }
 	srv.Frame = a.frame
 	srv.Media = a.keepDropped
-	srv.Add("src", file)
+	if file != "" {
+		srv.Add("src", file)
+	}
 
 	scale := 1.0
 	if p := w32.User32.NewProc("GetDpiForSystem"); p.Find() == nil {
@@ -253,6 +212,75 @@ func runStudio(file string, trim bool, projectPath string) {
 		a.cancel()
 	}
 	a.mu.Unlock()
+	a.keepUnsaved()
+}
+
+// loadClip reads the clip the studio works on, and its editing. It says
+// false (after telling the user) when the clip can't be opened.
+func (a *app) loadClip(file, projectPath string) bool {
+	if c, ok := a.lib.Get(file); ok {
+		a.clip = c
+	} else {
+		a.clip = recorder.Clip{File: file, Title: strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))}
+	}
+	if _, err := os.Stat(file); err != nil || !recorder.EngineReady() {
+		w32.MessageBox(0, i18n.T("ما قدرنا نفتح المقطع. يمكن انحذف أو انتقل، أو محرّك الفيديو ناقص."), config.AppTitle, w32.MB_OK|w32.MB_ICONWARNING)
+		return false
+	}
+	log, _ := recorder.RunFFmpeg(context.Background(), []string{"-hide_banner", "-i", file}, nil)
+	a.probe = ParseProbe(log)
+	a.info = Info{File: file, Duration: a.probe.Duration, Width: a.probe.Width, Height: a.probe.Height, FPS: a.probe.FPS}
+	if a.info.Duration <= 0 {
+		a.info.Duration = a.clip.Duration
+	}
+	if a.clip.FPS > 0 {
+		a.info.FPS = a.clip.FPS
+	}
+	for i, t := range a.probe.Audio {
+		switch {
+		case i < len(a.clip.Tracks) && len(a.clip.Tracks) == len(a.probe.Audio):
+			t = a.clip.Tracks[i]
+		case t == "":
+			t = fmt.Sprintf(i18n.T("تراك %d"), i+1)
+		}
+		a.info.Tracks = append(a.info.Tracks, t)
+	}
+	if len(a.clip.Kinds) == len(a.info.Tracks) {
+		a.info.Kinds = a.clip.Kinds
+	}
+	if c := a.clip.Cam; c != nil {
+		a.info.Cam = &Rect{X: c.X, Y: c.Y, W: c.W, H: c.H}
+	}
+	a.loadTrail()
+	a.cache = cacheDir(a.dataDir, file)
+	_ = os.MkdirAll(a.cache, 0o755)
+	go cleanCaches(filepath.Dir(a.cache), a.cache)
+	if a.fresh { // it starts from nothing: what was done before with this video is left alone
+		a.draft = filepath.Join(a.dataDir, "studio", "drafts", "new-"+strconv.FormatInt(time.Now().UnixNano(), 36)+".json")
+		a.proj = New(a.info)
+		return true
+	}
+	if projectPath != "" { // a project has its own draft, apart from its clip's
+		f, err := ReadProjectFile(projectPath)
+		var p *Project
+		if err == nil {
+			p, err = f.ForClip(a.info)
+		}
+		if err == nil {
+			a.proj, a.projPath, a.draft = p, projectPath, DraftPath(a.dataDir, projectPath)
+			_ = p.Save(a.draft)
+			projlist.Add(a.dataDir, projlist.Recent{Path: projectPath, Title: f.Title, Source: file, At: time.Now().Unix()})
+			return true
+		}
+		w32.MessageBox(0, i18n.T("المشروع ما يناسب هالمقطع (يمكن المقطع تغيّر بعد ما انحفظ المشروع). بيفتح المقطع بدون المشروع."), config.AppTitle, w32.MB_OK|w32.MB_ICONWARNING)
+	}
+	a.draft = DraftPath(a.dataDir, file)
+	if p, err := Load(a.draft, a.info); err == nil {
+		a.proj = p
+	} else {
+		a.proj = New(a.info)
+	}
+	return true
 }
 
 func localAppData() string {
@@ -1232,10 +1260,12 @@ func (a *app) bind() {
 		for _, m := range p.Media {
 			urls[m.File] = a.urlFor(m.File)
 		}
-		go a.prepare()
+		if !a.empty {
+			go a.prepare()
+		}
 		cam := a.info.Cam
 		return map[string]any{
-			"project": p, "trim": a.trimMode, "urls": urls,
+			"project": p, "trim": a.trimMode, "urls": urls, "empty": a.empty, "fresh": a.fresh,
 			"clip": map[string]any{"file": a.info.File, "title": a.clip.Title, "game": a.clip.Game, "duration": a.info.Duration,
 				"w": a.info.Width, "h": a.info.Height, "fps": a.info.FPS, "codec": a.probe.VCodec, "tracks": a.info.Tracks,
 				"cam": cam, "markers": a.clip.Markers, "src": a.srv.Base() + "f/src"},
@@ -1247,10 +1277,15 @@ func (a *app) bind() {
 		}
 	})
 	b("stSave", func(p Project) bool {
+		if a.empty {
+			return true
+		}
 		p.Source = a.info.File
 		p.Duration = a.info.Duration
 		p.Normalize()
 		a.mu.Lock()
+		a.edits++
+		path := a.projPath
 		a.proj = &p
 		keep := time.Since(a.lastVer) >= 10*time.Minute // an automatic version every ten minutes of editing
 		if keep {
@@ -1259,6 +1294,11 @@ func (a *app) bind() {
 		a.mu.Unlock()
 		if keep {
 			_ = AddVersion(a.dataDir, &p, "auto", time.Now())
+		}
+		if path != "" { // a saved project keeps itself up to date
+			if err := WriteProjectFile(path, projTitle(path), &p, time.Now()); err != nil {
+				config.Logf("studio: project file: %v", err)
+			}
 		}
 		return p.Save(a.draft) == nil
 	})
@@ -1278,6 +1318,7 @@ func (a *app) bind() {
 	a.bindMedia(b)
 	a.bindWatch(b)
 	a.bindSaving(b)
+	a.bindEmpty(b)
 	b("stZoomPath", func(regions []Range, level float64) []ZoomPart {
 		return ZoomPath(a.trail, regions, level, a.info.Width, a.info.Height, a.info.Duration)
 	})

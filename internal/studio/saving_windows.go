@@ -87,7 +87,7 @@ func (a *app) bindSaving(b func(string, any)) {
 		}
 	})
 	b("stViewSave", func(t, px, x float64) {
-		if j, err := json.Marshal(studioView{t, px, x}); err == nil {
+		if j, err := json.Marshal(studioView{t, px, x}); err == nil && !a.empty {
 			_ = os.WriteFile(a.viewFile(), j, 0o644)
 		}
 	})

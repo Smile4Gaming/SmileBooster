@@ -152,7 +152,8 @@ function go(page) {
   if (page === 'clean' && !S.scanned) scanClean();
   if (page === 'network') { loadNet(); call('gbTTState').then(renderTT).catch(() => {}); }
   if (page === 'record') loadRec();
-  if (page === 'library') { loadLib(); loadProjects(); }
+  if (page === 'library') loadLib();
+  if (page === 'studio') loadProjects();
   if (page === 'settings') scaleShow();
   if ((page === 'record') !== !!S.metersOn) { S.metersOn = page === 'record'; call('gbRecMeters', S.metersOn).catch(() => {}); call('gbRecPreview', S.metersOn).catch(() => {}); prevStream(S.metersOn); }
   if (page === 'record') call('gbRecCameras').catch(() => {});
@@ -2905,9 +2906,14 @@ function loadProjects() {
     list = list || [];
     $('projList').innerHTML = list.length ? list.slice(0, 6).map((r) => `<div class="play-row">${avatar(r.title)}<div class="app-name">${esc(r.title)}<small dir="${EN ? 'ltr' : 'rtl'}">${r.missing ? T('الملف انحذف أو انتقل', 'The file was deleted or moved') : T('آخر مرة', 'Last opened') + ' ' + fmtDay(r.at)}</small></div>` +
       `<button class="btn small" data-proj="${esc(r.path)}" ${r.missing ? 'disabled' : ''}>${T('افتح', 'Open')}</button></div>`).join('')
-      : `<div class="empty">${T('ما حفظت مشاريع للحين. بالاستوديو اضغط Ctrl+S عشان تحفظ تعديلك كمشروع.', 'No saved projects yet. In the studio, press Ctrl+S to save your editing as a project.')}</div>`;
+      : `<div class="empty">${T('ما حفظت مشاريع للحين. بالاستوديو اضغط «احفظ المشروع» فوق.', 'No saved projects yet. In the studio, press “Save the project” at the top.')}</div>`;
   }).catch(() => {});
 }
+function studioNew() {
+  const b = $('studioNew'); b.disabled = true; setTimeout(() => { b.disabled = false; }, 2500);
+  call('gbStudioNew').then((ok) => { if (ok) toast(T('ينفتح الاستوديو...', 'Opening the studio...')); else oops(T('ما انفتح الاستوديو.', "The studio didn't open."), '', studioNew); }).catch(() => {});
+}
+window.addEventListener('focus', () => { if (S.page === 'studio') loadProjects(); });
 function projOpen(path) {
   call('gbProjectOpen', path).then((r) => {
     if (r && r.error) toast(r.error, 'err');
@@ -2958,6 +2964,9 @@ const HELP = {
   record: H('تصوّر اللعب بكرت الشاشة بدون OBS، وكل صوت بتراك. وفيها المعاينة والكاميرا والإعادة الفورية.', 'Record your games on the graphics card without OBS, with each sound on its own track. Preview, camera and instant replay are here too.',
     ['اختار مجلد الحفظ، واضغط «ابدأ التسجيل» أو Ctrl+Alt+R من داخل اللعبة.', 'المعاينة توريك بالضبط اللي بيتصوّر.', 'الإعادة الفورية تحفظ آخر دقائق من اللعب بكلمة أو اختصار.'],
     ['Pick a folder, then press “Start recording” or Ctrl+Alt+R from inside the game.', 'The preview shows exactly what gets recorded.', 'Instant replay saves the last minutes of play with a word or a shortcut.']),
+  studio: H('تمنتج أي فيديو من جهازك، وتحفظه كمشروع ترجع له متى ما تبي.', 'Edit any video on your PC, and save it as a project to come back to.',
+    ['اضغط «افتح الاستوديو فاضي» وأضف فيديوهاتك.', 'بالاستوديو اضغط «احفظ المشروع»، وبعدها كل تعديل ينحفظ بروحه.', 'افتح ملف المشروع بضغطتين من أي مجلد وكمّل عليه.'],
+    ['Press “Open the studio empty” and add your videos.', 'In the studio press “Save the project”; after that every change saves by itself.', 'Double-click the project file in any folder to go on with it.']),
   library: H('كل المقاطع اللي صوّرتها. تفتح أي مقطع بالاستوديو أو تقصّه بسرعة.', 'All the clips you recorded. Open any of them in the studio or trim it quickly.',
     ['اضغط على مقطع عشان تفتحه.', 'تقدر تدوّر باسم اللعبة.'], ['Click a clip to open it.', 'You can search by game name.']),
   network: H('تفحص الإنترنت، وتقيس السرعة، وتعرف إذا المشكلة من الراوتر ولا من شركة الإنترنت.', 'Checks your internet, measures its speed, and tells whether a problem is your router or your provider.',
