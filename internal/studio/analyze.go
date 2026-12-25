@@ -65,8 +65,8 @@ func intersect(a, b []Range) []Range {
 }
 
 // DeadTime picks what the silence remover cuts: quiet stretches (no talking)
-// that are long enough, and with still set also without movement. A little
-// is kept on both sides so words are not clipped.
+// at least minLen long, and with still set also without movement. A little is
+// kept on both sides so words are not clipped (less of it for short gaps).
 func DeadTime(quiet, still []Range, needStill bool, minLen, keep, duration float64) []Range {
 	sort.Slice(quiet, func(i, j int) bool { return quiet[i].From < quiet[j].From })
 	sort.Slice(still, func(i, j int) bool { return still[i].From < still[j].From })
@@ -75,14 +75,18 @@ func DeadTime(quiet, still []Range, needStill bool, minLen, keep, duration float
 		base = intersect(quiet, still)
 	}
 	var out []Range
+	keep = math.Min(keep, minLen/5)
 	for _, r := range base {
+		if r.To-r.From < minLen-0.001 {
+			continue
+		}
 		if r.From > 0.05 { // the very start and end need no room
 			r.From += keep
 		}
 		if r.To < duration-0.05 {
 			r.To -= keep
 		}
-		if r.To-r.From >= minLen {
+		if r.To-r.From >= 0.04 {
 			out = append(out, r)
 		}
 	}

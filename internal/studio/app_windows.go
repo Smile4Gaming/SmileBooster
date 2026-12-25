@@ -8,7 +8,6 @@ import (
 	"crypto/sha1"
 	"embed"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -104,6 +103,7 @@ type app struct {
 	voiceF   *os.File // the voiceover being recorded (pieces from the page)
 	quit     atomic.Bool
 	lightMu  sync.Mutex // one light copy at a time
+	sheetMu  sync.Mutex // one sheet of timeline pictures at a time
 	empty    bool       // opened with nothing in it; the first videos added start the project
 	fresh    bool       // started empty: its draft is its own, not a clip's
 	edits    int        // how many times the page saved changes
@@ -237,9 +237,12 @@ func (a *app) loadClip(file, projectPath string) bool {
 		a.info.FPS = a.clip.FPS
 	}
 	for i, t := range a.probe.Audio {
+		t = plainTitle(t)
 		switch {
 		case i < len(a.clip.Tracks) && len(a.clip.Tracks) == len(a.probe.Audio):
 			t = a.clip.Tracks[i]
+		case t == "" && len(a.probe.Audio) == 1:
+			t = i18n.T("صوت الفيديو")
 		case t == "":
 			t = fmt.Sprintf(i18n.T("تراك %d"), i+1)
 		}
@@ -390,43 +393,62 @@ func (a *app) prepare() {
 	tracks := append([]Track(nil), a.proj.Tracks...)
 	a.mu.Unlock()
 	ctx := context.Background()
+	go func() { // the pictures, while the sounds are made ready
+		if sheet, count, cols := a.sheet(a.info.File, a.info.Duration); sheet != "" {
+			a.emit("st_media", map[string]any{"kind": "strip", "url": a.srv.Add("sheet-"+cacheKey(a.info.File)+strconv.Itoa(cols), sheet), "count": count, "cols": cols})
+		}
+	}()
 	for k, t := range tracks {
 		out := filepath.Join(a.cache, fmt.Sprintf("a%d.m4a", t.Stream))
 		if !fileOK(out) {
 			tmp := out + ".part.m4a"
-			if _, err := a.ffmpeg(ctx, []string{"-hide_banner", "-loglevel", "error", "-y", "-i", a.info.File, "-map", fmt.Sprintf("0:a:%d", t.Stream), "-vn", "-c", "copy", tmp}, 0, nil); err == nil {
+			args := []string{"-hide_banner", "-loglevel", "error", "-y", "-i", a.info.File, "-map", fmt.Sprintf("0:a:%d", t.Stream), "-vn"}
+			_, err := a.ffmpeg(ctx, append(args[:len(args):len(args)], "-c", "copy", tmp), 0, nil)
+			if err != nil { // a kind of sound this file can't hold as it is (videos from elsewhere)
+				_, err = a.ffmpeg(ctx, append(args[:len(args):len(args)], "-c:a", "aac", "-b:a", "192k", tmp), 0, nil)
+			}
+			if err == nil {
 				_ = os.Rename(tmp, out)
 			}
 		}
 		if fileOK(out) {
 			a.emit("st_media", map[string]any{"kind": "audio", "track": k, "url": a.srv.Add(fmt.Sprintf("a%d", t.Stream), out)})
+			// the wave comes from the small sound file, not from the whole video
+			if w := a.waveOf(out, 0, filepath.Join(a.cache, fmt.Sprintf("w%d.raw", t.Stream))); w != "" {
+				a.emit("st_wave", map[string]any{"track": k, "rate": 50, "data": w})
+			}
 		}
 	}
-	count := int(math.Min(120, math.Max(12, a.info.Duration/2)))
-	strip := filepath.Join(a.cache, fmt.Sprintf("strip%d.jpg", count))
-	if !fileOK(strip) {
-		_, _ = a.ffmpeg(ctx, []string{"-hide_banner", "-loglevel", "error", "-y", "-hwaccel", "auto", "-i", a.info.File, "-map", "0:v:0",
-			"-vf", fmt.Sprintf("fps=%s,scale=160:90:force_original_aspect_ratio=increase,crop=160:90,tile=%dx1", f3(float64(count)/math.Max(a.info.Duration, 1)), count),
-			"-frames:v", "1", "-q:v", "5", strip}, 0, nil)
+}
+
+// sheet is a video's pictures for the timeline ("" when they can't be made).
+func (a *app) sheet(file string, seconds float64) (path string, count, cols int) {
+	a.sheetMu.Lock()
+	defer a.sheetMu.Unlock()
+	count, cols = sheetCount(seconds), sheetCols
+	if a.trimMode { // quick trim shows them all in one row
+		count, cols = min(count, 60), 60
 	}
-	if fileOK(strip) {
-		a.emit("st_media", map[string]any{"kind": "strip", "url": a.srv.Add("strip", strip), "count": count})
-	}
-	for k, t := range tracks {
-		if w := a.wave(t.Stream); w != "" {
-			a.emit("st_wave", map[string]any{"track": k, "rate": 50, "data": w})
+	path = filepath.Join(a.cache, fmt.Sprintf("sheet-%s-%dx%d.jpg", cacheKey(file), count, cols))
+	for _, all := range []bool{false, true} {
+		if fileOK(path) {
+			break
+		}
+		if _, err := a.ffmpeg(context.Background(), sheetArgs(file, path, seconds, count, cols, all), 0, nil); err != nil {
+			_ = os.Remove(path)
+			config.Logf("studio: timeline pictures: %v", err)
 		}
 	}
+	if !fileOK(path) {
+		return "", 0, 0
+	}
+	return path, count, cols
 }
 
 func fileOK(p string) bool { st, err := os.Stat(p); return err == nil && st.Size() > 0 }
 
-// wave is a track's loudness 50 times a second (0..255), as base64.
-func (a *app) wave(stream int) string {
-	return a.waveOf(a.info.File, stream, filepath.Join(a.cache, fmt.Sprintf("w%d.raw", stream)))
-}
-
-// waveOf is the same for any video's sound (raw keeps the decoded sound).
+// waveOf is a sound's loudness 50 times a second (0..255), as base64
+// (raw keeps the decoded sound).
 func (a *app) waveOf(file string, stream int, raw string) string {
 	if !fileOK(raw) {
 		if _, err := a.ffmpeg(context.Background(), []string{"-hide_banner", "-loglevel", "error", "-y", "-i", file,
@@ -434,24 +456,11 @@ func (a *app) waveOf(file string, stream int, raw string) string {
 			return ""
 		}
 	}
-	f, err := os.Open(raw)
+	b, err := os.ReadFile(raw)
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
-	var out []byte
-	buf := make([]int16, 40)
-	for {
-		if err := binary.Read(f, binary.LittleEndian, buf); err != nil {
-			break
-		}
-		peak := 0.0
-		for _, v := range buf {
-			peak = math.Max(peak, math.Abs(float64(v))/32768)
-		}
-		out = append(out, byte(math.Min(255, math.Sqrt(peak)*255)))
-	}
-	return base64.StdEncoding.EncodeToString(out)
+	return base64.StdEncoding.EncodeToString(loudness(b))
 }
 
 // fxPreview makes two 10-second pieces of a sound from the same moment,
@@ -1327,7 +1336,7 @@ func (a *app) bind() {
 	b("stSilence", func(p Project, needStill bool, minLen float64) {
 		p.Source, p.Duration = a.info.File, a.info.Duration
 		p.Normalize()
-		go a.silence(&p, needStill, math.Max(minLen, 0.6))
+		go a.silence(&p, needStill, math.Min(math.Max(minLen, 0.1), 60))
 	})
 	b("stExportPlan", func(name string, vertical bool) map[string]any {
 		if name == "copy" {
@@ -1516,7 +1525,10 @@ func (a *app) bind() {
 		a.store.Update(func(s *config.Settings) { s.CapWords = words })
 	})
 	b("stPanels", func(p config.StudioPanels) {
-		p.Rail, p.Insp = max(0, min(p.Rail, 2000)), max(0, min(p.Insp, 2000))
+		p.Rail, p.Insp, p.TL = max(0, min(p.Rail, 2000)), max(0, min(p.Insp, 2000)), max(0, min(p.TL, 3000))
+		if len(p.Rows) > 100 {
+			p.Rows = nil
+		}
 		a.store.Update(func(s *config.Settings) { s.StudioPanels = p })
 	})
 	// what the owner typed for intros and outros (the page's own JSON)

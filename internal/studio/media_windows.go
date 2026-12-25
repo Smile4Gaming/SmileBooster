@@ -74,16 +74,14 @@ func (a *app) mediaLook(file string, streams int) {
 	if fileOK(thumb) {
 		a.emit("st_mlook", map[string]any{"file": file, "thumb": a.srv.Add("vt-"+key, thumb)})
 	}
-	count := int(math.Min(120, math.Max(12, n/2)))
-	strip := filepath.Join(a.cache, fmt.Sprintf("vstrip-%s-%d.jpg", key, count))
-	if !fileOK(strip) && n > 0 {
-		_, _ = a.ffmpeg(ctx, []string{"-hide_banner", "-loglevel", "error", "-y", "-hwaccel", "auto", "-i", file, "-map", "0:v:0",
-			"-vf", fmt.Sprintf("fps=%s,scale=160:90:force_original_aspect_ratio=increase,crop=160:90,tile=%dx1", f3(float64(count)/math.Max(n, 1)), count),
-			"-frames:v", "1", "-q:v", "5", strip}, 0, nil)
+	if n <= 0 {
+		return
 	}
-	if fileOK(strip) {
-		a.emit("st_mlook", map[string]any{"file": file, "strip": a.srv.Add(fmt.Sprintf("vs-%s-%d", key, count), strip), "count": count, "len": n})
-	}
+	go func() {
+		if sheet, count, cols := a.sheet(file, n); sheet != "" {
+			a.emit("st_mlook", map[string]any{"file": file, "strip": a.srv.Add("sheet-"+cacheKey(file)+strconv.Itoa(cols), sheet), "count": count, "cols": cols, "len": n})
+		}
+	}()
 	for k := 0; k < streams && k < 8; k++ {
 		if w := a.waveOf(file, k, filepath.Join(a.cache, fmt.Sprintf("vw-%s-%d.raw", key, k))); w != "" {
 			a.emit("st_mlook", map[string]any{"file": file, "stream": k, "wave": w})

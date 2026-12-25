@@ -67,7 +67,7 @@ input[type=color] { padding: 0; width: 34px; height: 28px; border-radius: 7px; c
 [dir=rtl] .switch input:checked + .knob::before { transform: translateX(-18px); }
 
 /* ---------------------------------------------------------------- layout */
-.app { display: grid; height: 100vh; grid-template-columns: var(--nav-w, 158px) var(--rail-w, clamp(290px, calc(50vw - 560px), 500px)) 0 minmax(0, 1fr) 0 var(--insp-w, clamp(280px, calc(50vw - 590px), 480px)); grid-template-rows: 50px minmax(0, 1fr) clamp(250px, 34vh, 340px);
+.app { display: grid; height: 100vh; grid-template-columns: var(--nav-w, 158px) var(--rail-w, clamp(290px, calc(50vw - 560px), 500px)) 0 minmax(0, 1fr) 0 var(--insp-w, clamp(280px, calc(50vw - 590px), 480px)); grid-template-rows: 50px minmax(0, 1fr) var(--tl-h, clamp(250px, 34vh, 340px));
   grid-template-areas: "top top top top top top" "bar rail s1 stage s2 insp" "tl tl tl tl tl tl"; }
 .app.slim { --nav-w: 50px; }
 /* the borders between the side panels and the preview: drag to resize */
@@ -214,7 +214,6 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .tl { display: flex; flex: 1; min-height: 0; direction: ltr; }
 .tl-heads { width: 150px; flex: none; border-right: 1px solid var(--border); padding-top: 26px; overflow: hidden; padding-bottom: 20px; }
 .tl-head { height: 34px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 8px; border-bottom: 1px solid #12050a; font-size: 12px; color: var(--muted); direction: rtl; }
-[lang=en] .tl-head { direction: ltr; }
 .tl-head .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-head .ibtn { width: 24px; height: 24px; }
 .tl-head .ibtn svg { width: 15px; height: 15px; }
@@ -262,7 +261,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .cap-times .cap-t { width: 70px; padding: 3px 6px; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
 .blk .edge { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
 .blk .edge.l { left: 0; } .blk .edge.r { right: 0; }
-.trans-pin { position: absolute; top: 15px; width: 22px; height: 22px; margin-left: -11px; border-radius: 6px; transform: rotate(45deg); background: #111; border: 1px solid var(--line); cursor: pointer; z-index: 3; }
+.trans-pin { position: absolute; top: calc(50% - 12px); width: 22px; height: 22px; margin-left: -11px; border-radius: 6px; transform: rotate(45deg); background: #111; border: 1px solid var(--line); cursor: pointer; z-index: 3; }
 .trans-pin.on { background: var(--accent); border-color: #fff; }
 .trans-pin:hover { border-color: var(--accent-hover); }
 .zoomband { position: absolute; bottom: 0; height: 5px; background: var(--ok); opacity: .8; border-radius: 3px; pointer-events: none; }
@@ -783,3 +782,23 @@ html[dir=ltr] .app:not(.slim) { --nav-w: 176px; }
 #stRec svg { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: var(--accent); }
 #stRec span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
 #stRec small { color: var(--muted); font-size: 11.5px; }
+.tl-hint { unicode-bidi: plaintext; }
+.blk canvas.strip { pointer-events: none; }
+
+/* where two pieces fade into each other */
+.xfade { position: absolute; top: 3px; bottom: 3px; z-index: 2; pointer-events: none; background: rgba(0, 0, 0, .38); }
+.xfade svg { width: 100%; height: 100%; display: block; }
+.xfade path { fill: none; stroke: #fff; stroke-width: 1.6; vector-effect: non-scaling-stroke; opacity: .9; }
+
+/* row heights and the timeline's own height: drag the lines (like Sony Vegas) */
+.tl-wrap { position: relative; }
+.tl-grip { position: absolute; top: -4px; left: 0; right: 0; height: 8px; cursor: ns-resize; z-index: 7; }
+.app.locked .tl-grip { display: none; }
+.tl-grip:hover, .tl-grip.drag { background: linear-gradient(transparent 3px, var(--accent) 3px 5px, transparent 5px); }
+.tl-head { position: relative; }
+.rh { position: absolute; left: 0; right: 0; bottom: -1px; height: 7px; cursor: ns-resize; z-index: 4; }
+.rh:hover, .rh.drag { background: linear-gradient(transparent 5px, var(--accent) 5px); }
+body.rowing, body.rowing * { cursor: ns-resize !important; user-select: none; }
+.band { position: absolute; z-index: 6; border: 1px solid #fff; background: rgba(255, 255, 255, .14); pointer-events: none; }
+.blk.msel { border-color: #fff; box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px var(--accent-hover); z-index: 2; }
+.blk.msel::after { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, .13); pointer-events: none; }

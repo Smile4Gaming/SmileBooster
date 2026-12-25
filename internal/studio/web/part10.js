@@ -111,6 +111,8 @@ const KEY_ACTS = () => [
   ['vtrack', 2, T('أضف تراك فيديو', 'Add a video track'), 'Ctrl+Shift+Q', () => addVTrack(), 'Ctrl+Shift+Q'],
   ['zin', 3, T('كبّر الخط الزمني', 'Zoom the timeline in'), '=', () => tlZoom(1), 'ArrowUp'],
   ['zout', 3, T('صغّر الخط الزمني', 'Zoom the timeline out'), '-', () => tlZoom(-1), 'ArrowDown'],
+  ['rowup', 3, T('كبّر التراكات كلها', 'Make all tracks taller'), 'Ctrl+Shift+ArrowUp', () => rowsAll(1.2), 'Ctrl+Shift+ArrowUp'],
+  ['rowdown', 3, T('صغّر التراكات كلها', 'Make all tracks shorter'), 'Ctrl+Shift+ArrowDown', () => rowsAll(1 / 1.2), 'Ctrl+Shift+ArrowDown'],
   ['save', 3, T('احفظ المشروع', 'Save the project'), 'Ctrl+S', () => projSave(false), 'Ctrl+S'],
   ['saveas', 3, T('احفظ باسم', 'Save as'), 'Ctrl+Shift+S', () => projSave(true), 'Ctrl+Shift+S'],
   ['open', 3, T('افتح مشروع', 'Open a project'), 'Ctrl+O', () => projOpen(''), 'Ctrl+O'],
@@ -119,7 +121,7 @@ const KEY_ACTS = () => [
 ];
 const KEY_GROUPS = () => [T('التشغيل والتنقل', 'Playing and moving'), T('القص والتعديل', 'Cutting and editing'), T('الملفات والتراكات', 'Files and tracks'), T('العرض والمشروع', 'View and project')];
 // these always do the same thing: they can't be given to something else
-const KEY_FIXED = ['Escape', 'Delete', 'Backspace', 'F1', 'Ctrl+C', 'Ctrl+V', 'Ctrl+X', 'Enter', 'Tab'];
+const KEY_FIXED = ['Escape', 'Delete', 'Backspace', 'F1', 'Ctrl+A', 'Ctrl+C', 'Ctrl+V', 'Ctrl+X', 'Enter', 'Tab'];
 function keyCfg() { if (!S10.keys) { try { S10.keys = JSON.parse(S.init.keys || '{}') || {}; } catch (e) { S10.keys = {}; } } return S10.keys; }
 function keyMap() { // action -> its keys now
   const c = keyCfg(), own = c.own || {}, m = {};
@@ -242,4 +244,212 @@ function emptyStart() {
     b.disabled = false;
     if (r && r.error) toast(r.error === 'novideo' ? T('اختار فيديو واحد على الأقل، وبعدها ضيف الصور والأصوات.', 'Pick at least one video first; pictures and sounds come after.') : T('ما قدرنا نفتح هالفيديو. جرّب غيره.', "That video couldn't be opened. Try another."), 'err');
   }).catch(() => { b.disabled = false; });
+}
+
+/* ------------------------------------------------------------ row heights: drag the line under a row's name */
+const ROW_MAX = 260;
+const rowBase = (r) => (r.kind === 'v' || r.kind === 'vt' ? 54 : 34), rowMin = (r) => (r.kind === 'v' || r.kind === 'vt' ? 34 : 24);
+function rowH(r) { const v = +(panels().rows || {})[r.id]; return v > 0 ? clamp(v, rowMin(r), ROW_MAX) : rowBase(r); }
+function rowSet(r, h) { const p = panels(); p.rows = p.rows || {}; h = Math.round(clamp(h, rowMin(r), ROW_MAX)); if (h === rowBase(r)) delete p.rows[r.id]; else p.rows[r.id] = h; }
+function rowGrips(list) {
+  const H = $('tlHeads').children, R = $('tlRows').children, tip = T('اسحب عشان تكبّر أو تصغّر التراك. ضغطتين ترجعه للأصلي.', 'Drag to make the track taller or shorter. Double-click resets it.');
+  list.forEach((r, i) => {
+    H[i].style.height = R[i].style.height = r.h + 'px';
+    const g = document.createElement('i'); g.className = 'rh' + (S.rowDrag === r.id ? ' drag' : ''); g.dataset.rh = r.id; g.dataset.n = r.n || 1; g.title = tip; H[i].appendChild(g);
+  });
+  $('tlHeads').scrollTop = $('tlScroll').scrollTop;
+}
+let rowSaveT = 0;
+function rowSaveSoon() { clearTimeout(rowSaveT); rowSaveT = setTimeout(savePanels, 500); }
+function rowsAll(k) { for (const r of ROWS()) rowSet(r, rowH(r) * k); renderTimeline(); rowSaveSoon(); }
+function bindRows() {
+  let tap = { id: '', at: 0 };
+  $('tlHeads').addEventListener('pointerdown', (e) => {
+    const g = e.target.closest('.rh'); if (!g || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = ROWS().find((x) => x.id === g.dataset.rh), n = +g.dataset.n; if (!r) return;
+    const now = performance.now();
+    if (tap.id === r.id && now - tap.at < 400) { tap.id = ''; rowSet(r, rowBase(r)); renderTimeline(); rowSaveSoon(); return; } // the redraw eats the browser's own double-click
+    tap = { id: r.id, at: now };
+    const y0 = e.clientY, h0 = rowH(r); let raf = 0, y = y0;
+    S.rowDrag = r.id; document.body.classList.add('rowing');
+    const mv = (ev) => { y = ev.clientY; if (!raf) raf = requestAnimationFrame(() => { raf = 0; rowSet(r, h0 + (y - y0) / n); renderTimeline(); }); };
+    const up = () => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      if (raf) cancelAnimationFrame(raf);
+      S.rowDrag = ''; document.body.classList.remove('rowing');
+      if (y !== y0) { tap.id = ''; rowSet(r, h0 + (y - y0) / n); renderTimeline(); savePanels(); }
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  });
+  // the mouse wheel over the names moves the rows; with Ctrl it sizes them all
+  $('tlHeads').addEventListener('wheel', (e) => { e.preventDefault(); if (e.ctrlKey) rowsAll(e.deltaY < 0 ? 1.15 : 1 / 1.15); else $('tlScroll').scrollTop += e.deltaY; }, { passive: false });
+  // the line above the timeline gives it more or less of the window
+  const gp = $('tlGrip');
+  gp.title = T('اسحب عشان تكبّر أو تصغّر الخط الزمني كله. ضغطتين ترجعه للأصلي.', 'Drag to make the whole timeline taller or shorter. Double-click resets it.');
+  gp.addEventListener('dblclick', () => { panels().tl = 0; applyPanels(); savePanels(); afterPanels(); });
+  gp.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || panels().locked) return;
+    e.preventDefault(); gp.setPointerCapture(e.pointerId); gp.classList.add('drag'); document.body.classList.add('rowing');
+    let raf = 0, moved = false; const y0 = e.clientY, h0 = $('tlWrap').getBoundingClientRect().height;
+    const mv = (ev) => { if (!moved && Math.abs(ev.clientY - y0) < 3) return; moved = true; panels().tl = Math.round(clamp(h0 + y0 - ev.clientY, 180, Math.max(200, window.innerHeight - 290))); document.documentElement.style.setProperty('--tl-h', panels().tl + 'px'); if (!raf) raf = requestAnimationFrame(() => { raf = 0; layoutStage(); }); };
+    const up = () => { gp.removeEventListener('pointermove', mv); gp.removeEventListener('pointerup', up); gp.removeEventListener('pointercancel', up); gp.classList.remove('drag'); document.body.classList.remove('rowing'); if (moved) { savePanels(); afterPanels(); } };
+    gp.addEventListener('pointermove', mv); gp.addEventListener('pointerup', up); gp.addEventListener('pointercancel', up);
+  });
+}
+
+/* ------------------------------------------------------------ several things selected: Ctrl + click, or a box drawn with the mouse
+   S.multi: "kind:id" → the row it was pressed on (a video piece also shows on the sound rows under it) */
+const multiOn = () => !!(S.multi && S.multi.size > 1);
+const blkKey = (b) => (b.dataset.seg ? 'seg:' + b.dataset.seg : b.dataset.aseg ? 'seg:' + b.dataset.aseg : b.dataset.ov ? 'ov:' + b.dataset.ov : b.dataset.au ? 'au:' + b.dataset.au : b.dataset.cap != null ? 'cap:' + b.dataset.cap : '');
+const rowTag = (b) => (b.dataset.aseg ? 'a' + b.dataset.k : 'x');
+const multiOnly = () => toast(T('النسخ والقص والتكرار لقطعة وحدة. اختار وحدة منهم.', 'Copy, cut and duplicate work on one piece. Select one of them.'));
+function multiShow() {
+  if (!multiOn() && !S.bandSet) return;
+  const set = S.bandSet || S.multi;
+  document.querySelectorAll('#tlRows .blk').forEach((b) => { const k = blkKey(b); b.classList.toggle('msel', !!k && set.has(k)); });
+}
+// setMulti makes this the selection; the panel shows the last one
+function setMulti(m) {
+  const list = [...m.keys()];
+  if (!list.length) { S.multi = null; select(null); return; }
+  const [kind, id] = split2(list[list.length - 1]);
+  S.multi = m; S.keepMulti = true;
+  try { if (kind === 'cap') select('cap', null, +id); else select(kind, id); } finally { S.keepMulti = false; }
+  if (m.size < 2) S.multi = null;
+  else if (!S10.multiTip) { S10.multiTip = true; toast(T('اسحب أي قطعة منهم ويتحركون كلهم مع بعض.', 'Drag any of them and they all move together.')); }
+}
+const split2 = (k) => { const i = k.indexOf(':'); return [k.slice(0, i), k.slice(i + 1)]; };
+function selectAll() {
+  const m = new Map();
+  for (const o of S.P.overlays) m.set('ov:' + o.id, 'x');
+  for (const a of S.P.audio) m.set('au:' + a.id, 'x');
+  ((S.P.captions && S.P.captions.lines) || []).forEach((_, i) => m.set('cap:' + i, 'x'));
+  for (const s of S.P.segments) m.set('seg:' + s.id, 'x');
+  setMulti(m);
+}
+// a press on a piece: with Ctrl it joins or leaves; on one of several it drags them all
+function groupDown(blk, ev, t0, before) {
+  const key = blkKey(blk); if (!key) return false;
+  if (ev.ctrlKey) {
+    const m = new Map(S.multi || []), tag = rowTag(blk);
+    if (!m.size && S.sel && ['seg', 'ov', 'au', 'cap'].includes(S.sel.kind)) m.set(S.sel.kind + ':' + (S.sel.kind === 'cap' ? S.sel.idx : S.sel.id), S.selRow || 'x');
+    const had = m.get(key);
+    // the sound row of a chosen video is not a second press on it: it stays chosen
+    S.selRow = tag;
+    if (had === tag) m.delete(key); else { m.delete(key); m.set(key, tag); }
+    setMulti(m);
+    if (m.has(key) && m.size > 1) groupDrag(t0, before, null);
+    return true;
+  }
+  if (!multiOn()) return false;
+  if (!S.multi.has(key) || ev.target.dataset.edge) { S.multi = null; return false; }
+  groupDrag(t0, before, () => { const [k, id] = split2(key); S.selRow = rowTag(blk); if (k === 'cap') select('cap', null, +id); else select(k, id); seekIfIdle(t0); });
+  return true;
+}
+// a box drawn with the mouse takes what it touches (with Ctrl: added to what is chosen)
+function bandStart(ev, t0) {
+  const inner = $('tlInner'), base = new Map(ev.ctrlKey && S.multi ? S.multi : []), box = inner.getBoundingClientRect(), x0 = ev.clientX - box.left, y0 = ev.clientY - box.top;
+  let el = null, m = null;
+  const mv = (e) => {
+    const b = inner.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+    if (!el) { if (Math.hypot(x - x0, y - y0) < 5) return; el = document.createElement('div'); el.className = 'band'; inner.appendChild(el); }
+    const L = Math.max(0, Math.min(x, x0)), R = Math.max(x, x0), U = Math.max(0, Math.min(y, y0)), D = Math.max(y, y0);
+    Object.assign(el.style, { left: L + 'px', top: U + 'px', width: (R - L) + 'px', height: (D - U) + 'px' });
+    m = new Map(base);
+    document.querySelectorAll('#tlRows .blk').forEach((q) => { const k = blkKey(q); if (!k || m.has(k)) return; const r = q.getBoundingClientRect(); if (r.right > L + b.left && r.left < R + b.left && r.bottom > U + b.top && r.top < D + b.top) m.set(k, rowTag(q)); });
+    S.bandSet = m; multiShow();
+  };
+  const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); S.bandSet = null; if (el) { el.remove(); setMulti(m || new Map()); } };
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+}
+// what is chosen, as the project has it now
+function groupItems(P) {
+  const has = (k) => S.multi.has(k), aus = P.audio.filter((a) => has('au:' + a.id)), ids = new Set(P.segments.filter((s) => has('seg:' + s.id)).map((s) => s.id));
+  for (const a of aus) if (a.link && P.segments.some((s) => s.id === a.link)) ids.add(a.link); // linked: its video goes with it
+  return { segs: ids, ovs: P.overlays.filter((o) => has('ov:' + o.id)), aus: aus.filter((a) => !ids.has(a.link)), caps: ((P.captions && P.captions.lines) || []).filter((_, i) => has('cap:' + i)) };
+}
+// groupShift moves everything chosen by d and returns how far it really went
+function groupShift(d, st0) {
+  const P = S.P, g = groupItems(P);
+  if (g.segs.size) d = segsShift(P, g.segs, st0, d);
+  for (const o of g.ovs) { o.start += d; o.end += d; }
+  for (const a of g.aus) a.start += d;
+  for (const c of g.caps) { c.from = Math.round((c.from + d) * 100) / 100; c.to = Math.round((c.to + d) * 100) / 100; if (c.w) c.w = c.w.map((v) => v + d); }
+  linkSync(false);
+  return d;
+}
+// the chosen video pieces keep their distances; the others keep their places
+// (or close up, with "no gaps" on) and are pushed on where the chosen ones land
+function segsShift(P, ids, st0, d) {
+  const runs = [], rest = []; let gone = 0;
+  P.segments.forEach((s, i) => {
+    const it = { s, a: st0[i], d: segDur(s), prev: i > 0 ? P.segments[i - 1].id : '' };
+    if (!ids.has(s.id)) { it.a -= S.ripple ? gone : 0; rest.push(it); return; }
+    it.a += d; gone += it.d;
+    const r = runs[runs.length - 1]; if (r && r[r.length - 1].s.id === it.prev) r.push(it); else runs.push([it]);
+  });
+  const list = rest.slice();
+  for (const r of runs) { // between the others by where it starts
+    let k = 0; list.forEach((o, i) => { if (o.run || o.a + o.d / 2 <= r[0].a + 1e-6) k = i + 1; });
+    r.forEach((it) => { it.run = r; });
+    list.splice(k, 0, ...r);
+  }
+  let end = 0, prevId = '', real = d, first = true; const out = [];
+  for (const it of list) {
+    const tr = it.s.trans; let at = it.a + (it.run ? it.run.by || 0 : 0);
+    if (tr && it.prev === prevId && out.length && at <= end - tr.dur + 0.02) { delete it.s.gap; at = end - tr.dur; }
+    else {
+      delete it.s.trans;
+      const gap = Math.round(Math.max(0, at - end) * 1000) / 1000;
+      if (gap >= 0.01) it.s.gap = gap; else delete it.s.gap;
+      const was = at; at = end + (it.s.gap || 0);
+      if (it.run && at > was + 0.005) it.run.by = (it.run.by || 0) + at - was;
+    }
+    if (it.run && first) { first = false; real = d + at - it.a; }
+    end = at + it.d; prevId = it.s.id; out.push(it.s);
+  }
+  P.segments = out;
+  return real;
+}
+function groupDrag(t0, before, click) {
+  const st0 = starts(), g = groupItems(S.P), chosen = new Set(S.multi.keys()), spans = [], pts = [S.t, 0, ...(S.P.markers || [])];
+  S.P.segments.forEach((s, i) => { const sp = [st0[i], st0[i] + segDur(s)]; if (g.segs.has(s.id)) spans.push(sp); else pts.push(...sp); });
+  for (const o of S.P.overlays) (g.ovs.includes(o) ? spans : pts).push(...(g.ovs.includes(o) ? [[o.start, o.end]] : [o.start, o.end]));
+  for (const a of S.P.audio) { const sp = [a.start, a.start + a.len]; if (g.aus.includes(a)) spans.push(sp); else if (!g.segs.has(a.link)) pts.push(...sp); }
+  const lines = (S.P.captions && S.P.captions.lines) || [];
+  for (const c of g.caps) spans.push([c.from, c.to]);
+  // how far they can go: not before the start, not over a neighbour that stays (captions, video tracks above)
+  let lo = -Math.min(...spans.map((x) => x[0])), hi = Infinity;
+  const wall = (me, others) => { for (const x of others) { if (x[1] <= me[0] + 1e-4) lo = Math.max(lo, x[1] - me[0]); else if (x[0] >= me[1] - 1e-4) hi = Math.min(hi, x[0] - me[1]); } };
+  for (const o of g.ovs) if (o.vt) wall([o.start, o.end], S.P.overlays.filter((x) => x.vt === o.vt && !g.ovs.includes(x)).map((x) => [x.start, x.end]));
+  for (const c of g.caps) wall([c.from, c.to], lines.filter((x) => !g.caps.includes(x)).map((x) => [x.from, x.to]));
+  if (!g.segs.size) { const od = outDur(); for (const o of g.ovs) if (!o.vt) hi = Math.min(hi, od - o.end); for (const c of g.caps) hi = Math.min(hi, od - c.to); for (const a of g.aus) hi = Math.min(hi, Math.max(0, od - 0.1 - a.start)); }
+  lo = Math.min(0, lo); hi = Math.max(0, hi);
+  const ends = [...new Set(spans.flat().map((x) => Math.round(x * 1000) / 1000))].slice(0, 200);
+  let moved = false;
+  dragLoop((e) => {
+    let d = tlTime(e) - t0;
+    if (!moved && Math.abs(d * S.px) < 4) return;
+    moved = true;
+    if (S.magnet && !e.altKey) { let best = null; for (const x of ends) { const q = snapTo(x + d, pts) - x; if (Math.abs(q - d) > 1e-9 && (best == null || Math.abs(q - d) < Math.abs(best - d))) best = q; } if (best != null) d = best; }
+    S.P = JSON.parse(before); S.multi = new Map([...chosen].map((k) => [k, (S.multi && S.multi.get(k)) || 'x']));
+    groupShift(clamp(d, lo, hi), st0);
+    renderTimeline(); requestDraw();
+  }, () => { if (moved) { finishDrag(before, true); syncMedia(S.playing); seek(Math.min(S.t, outDur())); } else if (click) click(); });
+}
+function groupDelete() {
+  const keys = [...S.multi.keys()], segs = keys.filter((k) => k.startsWith('seg:'));
+  if (segs.length >= S.P.segments.length) { toast(T('لازم تبقى قطعة وحدة على الأقل.', 'At least one piece has to stay.')); return; }
+  const before = JSON.stringify(S.P), caps = keys.filter((k) => k.startsWith('cap:')).sort((a, b) => +split2(b)[1] - +split2(a)[1]);
+  S.batch = true; S.multi = null;
+  try {
+    for (const k of [...caps, ...keys.filter((x) => /^(au|ov):/.test(x)), ...segs]) {
+      const [kind, id] = split2(k); S.sel = kind === 'cap' ? { kind, idx: +id } : { kind, id };
+      if (selItem()) deleteSel();
+    }
+  } finally { S.batch = false; }
+  S.sel = null;
+  if (JSON.stringify(S.P) !== before) { pushUndo(before, T(`حذفت ${keys.length} أشياء مع بعض`, `Deleted ${keys.length} things together`)); saveSoon(); }
+  renderAll(); syncMedia(S.playing);
 }

@@ -219,6 +219,7 @@ const saveSoon = debounce(() => {
   call('stSave', S.P).then((ok) => { $('saveState').textContent = ok ? (S.projPath ? projLabel() + ' · ' + T('انحفظ تلقائياً ✓', 'saved automatically ✓') : S.fresh ? T('ما انحفظ كمشروع للحين. اضغط «احفظ المشروع»', 'Not saved as a project yet. Press “Save the project”') : T('انحفظت التعديلات تلقائياً ✓', 'Changes saved automatically ✓')) : T('ما قدرنا نحفظ التعديلات', "Couldn't save the changes"); }).catch(() => {});
 }, 700);
 function commit(fn, label) {
+  if (S.batch) { fn(); normalize(); return; } // several at once: one step of the history, made by groupDo
   const before = JSON.stringify(S.P);
   fn();
   normalize();
@@ -1358,7 +1359,7 @@ function renderTimeline() {
   const W = Math.max(sc.clientWidth, od * S.px + 120);
   $('tlInner').style.width = W + 'px';
   const st = starts(), segs = S.P.segments;
-  const heads = [], rows = [];
+  const heads = [], rows = [], hs = [];
   for (const r of ROWS()) {
     let html = '', hh = '';
     if (r.kind === 'v') {
@@ -1368,9 +1369,9 @@ function renderTimeline() {
         const sel = S.sel && S.sel.kind === 'seg' && S.sel.id === s.id ? ' sel' : '';
         const lbl = s.speed !== 1 ? `<span class="lbl">${s.speed}×</span>` : '';
         const mname = s.src ? `<span class="mname"><svg><use href="#i-film"/></svg>${esc((mediaOf(s.src) || {}).name || '')}</span>` : '';
-        html += `<div class="blk seg${s.src ? ' media' : ''}${sel}" data-seg="${s.id}" style="left:${x}px;width:${w}px;${stripBg(s, w)}">${mname}${lbl}${fadeMarks(s.fade_in, s.fade_out, true)}${keyMarks(s, 'seg', w)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
+        html += `<div class="blk seg${s.src ? ' media' : ''}${sel}" data-seg="${s.id}" style="left:${x}px;width:${w}px">${stripCv(s)}${mname}${lbl}${fadeMarks(s.fade_in, s.fade_out, true)}${keyMarks(s, 'seg', w)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
         if (s.gap > 0) html += `<div class="blk gapb${S.sel && S.sel.kind === 'gap' && S.sel.id === s.id ? ' sel' : ''}" data-gap="${s.id}" style="left:${(st[i] - s.gap) * S.px}px;width:${s.gap * S.px}px" title="${T('فراغ: أسود بدون صوت. اختاره واضغط Delete تشيله.', 'Gap: black, no sound. Select it and press Delete to remove it.')}">${s.gap * S.px > 60 ? T('فراغ', 'Gap') : ''}</div>`;
-        else if (i > 0) html += `<div class="trans-pin${s.trans ? ' on' : ''}" data-trans="${s.id}" style="left:${(st[i] + (s.trans ? s.trans.dur / 2 : 0)) * S.px}px" title="${T('الانتقال بين القطعتين', 'Transition between the pieces')}"></div>`;
+        else if (i > 0) html += `${s.trans ? `<div class="xfade" style="left:${x}px;width:${s.trans.dur * S.px}px"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100C35 100 65 0 100 0M0 0C35 0 65 100 100 100"/></svg></div>` : ''}<div class="trans-pin${s.trans ? ' on' : ''}" data-trans="${s.id}" style="left:${(st[i] + (s.trans ? s.trans.dur / 2 : 0)) * S.px}px" title="${T('الانتقال بين القطعتين', 'Transition between the pieces')}"></div>`;
       });
       for (const p of S.zoomParts) for (const [a, b] of srcRangeToOut(p.from, p.to)) html += `<div class="zoomband" style="left:${a * S.px}px;width:${(b - a) * S.px}px"></div>`;
       for (const m of S.clip.markers || []) { const o = toOutput(m); if (o >= 0) html += `<div class="marker" style="left:${o * S.px}px"></div>`; }
@@ -1384,7 +1385,7 @@ function renderTimeline() {
         const m = mediaOf(o.src) || {}, w = (o.end - o.start) * S.px, sel = S.sel && S.sel.kind === 'ov' && S.sel.id === o.id ? ' sel' : '';
         askMediaLook(m.file ? m : null);
         const wv = m.audio ? `<span class="vw${vt.mute || !o.vol ? ' muted' : ''}"><canvas data-mwave="${esc(o.src.toLowerCase())}" data-stream="0" data-k="0" data-in="${o.from || 0}" data-out="${(o.from || 0) + (o.end - o.start) * (o.speed || 1)}"></canvas></span>` : '';
-        html += `<div class="blk seg media up${vt.hide ? ' hid' : ''}${sel}" data-ov="${o.id}" style="left:${o.start * S.px}px;width:${w}px;${stripBg({ src: o.src, in: o.from || 0 }, w)}">${wv}<span class="mname"><svg><use href="#i-film"/></svg>${esc(m.name || '')}</span>${(o.speed || 1) !== 1 ? `<span class="lbl">${o.speed}×</span>` : ''}${fadeMarks(o.fade_in, o.fade_out, true)}${keyMarks(o, 'ov', w)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
+        html += `<div class="blk seg media up${vt.hide ? ' hid' : ''}${sel}" data-ov="${o.id}" style="left:${o.start * S.px}px;width:${w}px">${stripCv({ src: o.src, in: o.from || 0, out: (o.from || 0) + (o.end - o.start) * (o.speed || 1) })}${wv}<span class="mname"><svg><use href="#i-film"/></svg>${esc(m.name || '')}</span>${(o.speed || 1) !== 1 ? `<span class="lbl">${o.speed}×</span>` : ''}${fadeMarks(o.fade_in, o.fade_out, true)}${keyMarks(o, 'ov', w)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
       }
     } else if (r.kind === 'a') {
       const t = S.P.tracks[r.k];
@@ -1407,12 +1408,12 @@ function renderTimeline() {
       });
     } else if (r.kind === 'ov') {
       const flat = S.P.overlays.filter((o) => !o.vt), L = lanes(flat, (o) => o.start, (o) => o.end);
-      r.h = Math.max(34, L.n * 26 + 8);
+      const u = rowH(r) - 8; r.n = L.n; r.h = L.n * u + 8;
       hh = `<div class="tl-head" style="height:${r.h}px"><span class="nm">${esc(r.name)}</span></div>`;
       for (const o of flat) {
         const sel = S.sel && S.sel.kind === 'ov' && S.sel.id === o.id ? ' sel' : '';
         const name = o.kind === 'text' ? (o.text || '').split('\n')[0] : o.kind === 'emoji' ? o.src : o.kind === 'sticker' ? ((stickerById(o.src) || {}).name || T('ملصق', 'Sticker')) : o.kind === 'video' ? (mediaOf(o.src) || {}).name || T('فيديو', 'Video') : T('صورة', 'Picture');
-        html += `<div class="blk ovb${o.kind === 'video' ? ' pip' : ''}${sel}" data-ov="${o.id}" style="left:${o.start * S.px}px;width:${(o.end - o.start) * S.px}px;top:${4 + L.lane[o.id] * 26}px;height:24px;bottom:auto">${esc(name)}${keyMarks(o, 'ov', (o.end - o.start) * S.px)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
+        html += `<div class="blk ovb${o.kind === 'video' ? ' pip' : ''}${sel}" data-ov="${o.id}" style="left:${o.start * S.px}px;width:${(o.end - o.start) * S.px}px;top:${4 + L.lane[o.id] * u}px;height:${u - 2}px;bottom:auto">${esc(name)}${keyMarks(o, 'ov', (o.end - o.start) * S.px)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
       }
     } else if (r.kind === 'cap') {
       hh = `<div class="tl-head"><span class="nm">${esc(r.name)}</span></div>`;
@@ -1423,19 +1424,21 @@ function renderTimeline() {
     } else {
       const mine = S.P.audio.filter((a) => (a.track || 0) === r.tk);
       const L = lanes(mine, (a) => a.start, (a) => a.start + a.len);
-      r.h = Math.max(34, L.n * 26 + 8);
+      const u = rowH(r) - 8; r.n = L.n; r.h = L.n * u + 8;
       hh = `<div class="tl-head mu${flashOn(r.tk) ? ' flash' : ''}" data-tk="${r.tk}" style="height:${r.h}px"><svg class="tk"><use href="#i-music"/></svg><span class="nm">${esc(r.name)}</span></div>`;
       if (!mine.length) html += `<span class="tl-empty">${T('اسحب صوت من «ملفات المشروع» لهني', 'Drag a sound here from “Project files”')}</span>`;
       for (const a of mine) {
         const sel = S.sel && S.sel.kind === 'au' && S.sel.id === a.id ? ' sel' : '';
-        html += `<div class="blk mus${a.kind === 'sfx' ? ' sfx' : ''}${sel}" data-au="${a.id}" style="left:${a.start * S.px}px;width:${a.len * S.px}px;top:${4 + L.lane[a.id] * 26}px;height:24px;bottom:auto"${a.link ? ` title="${T('مربوط بقطعة فيديو: يتحركون مع بعض', 'Linked to a video piece: they move together')}"` : ''}>${a.link ? '<svg class="lk"><use href="#i-link"/></svg>' : ''}${esc(a.name)}${fadeMarks(a.fade_in, a.fade_out, true)}${a.beat ? beatMarks(a) : ''}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
+        html += `<div class="blk mus${a.kind === 'sfx' ? ' sfx' : ''}${sel}" data-au="${a.id}" style="left:${a.start * S.px}px;width:${a.len * S.px}px;top:${4 + L.lane[a.id] * u}px;height:${u - 2}px;bottom:auto"${a.link ? ` title="${T('مربوط بقطعة فيديو: يتحركون مع بعض', 'Linked to a video piece: they move together')}"` : ''}>${a.link ? '<svg class="lk"><use href="#i-link"/></svg>' : ''}${esc(a.name)}${fadeMarks(a.fade_in, a.fade_out, true)}${a.beat ? beatMarks(a) : ''}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
       }
     }
-    heads.push(hh);
+    if (!r.h) r.h = rowH(r);
+    hs.push(r); heads.push(hh);
     rows.push(`<div class="tl-row${r.kind === 'v' || r.kind === 'vt' ? ' v' : ''}${r.tk != null && flashOn(r.tk) ? ' flash' : ''}" data-row="${r.kind}"${r.vt ? ` data-vt="${r.vt}"` : ''}${r.tk != null ? ` data-tk="${r.tk}"` : ''} style="${r.h ? 'height:' + r.h + 'px' : ''}">${html}</div>`);
   }
   $('tlHeads').innerHTML = heads.join('');
   $('tlRows').innerHTML = rows.join('');
+  rowGrips(hs); multiShow();
   tlWindow();
   drawRuler(W);
   drawWaves();
@@ -1455,26 +1458,15 @@ function askMediaLook(m) {
 function onMediaLook(d) {
   const L = S.mlook && S.mlook[(d.file || '').toLowerCase()]; if (!L) return;
   if (d.thumb) { L.thumb = d.thumb; if (S.rail === 'media') renderRail(); }
-  if (d.strip) { L.strip = d.strip; L.count = d.count; L.len = d.len; renderTimeline(); }
+  if (d.strip) { L.strip = d.strip; L.count = d.count; L.cols = d.cols || d.count; L.len = d.len; drawStrips(); }
   if (d.wave) {
     const bin = atob(d.wave); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
     L.waves[d.stream] = a; drawWaves();
   }
 }
-function stripBg(s, w) {
+function stripCv(s) {
   if (s.src) askMediaLook(mediaOf(s.src));
-  if (s.src) { // another video: its own strip
-    const L = mlookOf(s.src); if (!L || !L.strip || !L.count || !L.len) return '';
-    const per = L.len / L.count, tileW = 85, full = L.count * tileW, first = Math.floor(s.in / per);
-    return `background-image:url('${L.strip}');background-size:${full}px 100%;background-position:-${first * tileW}px 0;`;
-  }
-  if (!S.media.strip) return '';
-  // the strip has one picture per (duration / count) seconds of the source
-  const n = S.media.stripCount, per = S.clip.duration / n, tileW = 85;
-  const scale = tileW / 160, full = n * tileW;
-  const first = Math.floor(s.in / per);
-  void w; void scale;
-  return `background-image:url('${S.media.strip}');background-size:${full}px 100%;background-position:-${first * tileW}px 0;`;
+  return `<canvas class="strip" data-strip="${esc(s.src || '')}" data-in="${s.in}" data-out="${s.out}"></canvas>`;
 }
 function srcRangeToOut(a, b) {
   const st = starts(), out = [];
@@ -1527,8 +1519,38 @@ function tlScrolled() {
     if ((x < v0 + 40 && v0 > 0) || x + sc.clientWidth > v1 - 40) { tlWindow(); drawRuler(S.tlW); drawWaves(); }
   });
 }
+// the pictures of a video piece: each place shows the frame of its own time
+const sheets = {};
+function sheetOf(url) {
+  let q = sheets[url]; if (q) return q.ok ? q : null;
+  q = sheets[url] = new Image(); q.onload = () => { q.ok = true; drawStrips(); }; q.src = url; return null;
+}
+function drawStrips() {
+  if (S.trim) return;
+  if (!S.tlWin) tlWindow();
+  const [v0, v1] = S.tlWin, dpr = window.devicePixelRatio || 1, todo = [];
+  document.querySelectorAll('canvas[data-strip]').forEach((cv) => {
+    const blk = cv.parentElement, left = parseFloat(blk.style.left) || 0, W = parseFloat(blk.style.width) || 0, a = Math.max(0, v0 - left), b = Math.min(W, v1 - left);
+    if (b <= a) { if (cv.width > 1) cv.width = 1; return; }
+    todo.push([cv, W, a, b, blk.clientHeight]);
+  });
+  for (const [cv, W, a, b, H] of todo) {
+    const f = cv.dataset.strip, L = f ? mlookOf(f) || {} : { strip: S.media.strip, count: S.media.stripCount, cols: S.media.stripCols, len: S.clip.duration };
+    const im = L.strip && L.count && L.len ? sheetOf(L.strip) : null;
+    cv.style.left = a + 'px'; cv.style.right = 'auto'; cv.style.width = (b - a) + 'px';
+    cv.width = im ? Math.max(1, Math.round((b - a) * dpr)) : 1; cv.height = Math.max(1, Math.round(H * dpr));
+    if (!im) continue;
+    const c = cv.getContext('2d'), tw = H * 16 / 9, in0 = +cv.dataset.in, len = +cv.dataset.out - in0, fw = im.width / Math.min(L.cols, L.count), fh = im.height / Math.ceil(L.count / L.cols);
+    c.scale(dpr, dpr); c.translate(-a, 0);
+    for (let k = Math.floor(a / tw); k * tw < b; k++) {
+      const t = in0 + len * Math.min(1, (k * tw + tw / 2) / W), n = clamp(Math.floor(t / L.len * L.count), 0, L.count - 1);
+      c.drawImage(im, (n % L.cols) * fw, Math.floor(n / L.cols) * fh, fw, fh, k * tw, 0, tw + 0.5, H);
+    }
+  }
+}
 function drawWaves() {
   if (!S.tlWin) tlWindow();
+  drawStrips();
   const [v0, v1] = S.tlWin, dpr = window.devicePixelRatio || 1, todo = [];
   // measure everything first, draw after: mixing the two makes the page lay itself out for every piece
   document.querySelectorAll('canvas[data-wave], canvas[data-mwave]').forEach((cv) => {
@@ -1563,9 +1585,11 @@ function tlTime(ev) { const r = $('tlInner').getBoundingClientRect(); return (ev
 $('tlScroll').addEventListener('pointerdown', (ev) => {
   const t0 = tlTime(ev);
   const blk = ev.target.closest('.blk'), pin = ev.target.closest('.trans-pin');
+  if (ev.button === 0 && ev.shiftKey) { bandStart(ev, t0); return; } // a box, also over the pieces
   if (pin) { select('trans', pin.dataset.trans); return; }
   const kd = ev.target.closest('.kd'); // a movement point: go to it
   if (kd && blk) { if (blk.dataset.seg) select('seg', blk.dataset.seg); else if (blk.dataset.ov) select('ov', blk.dataset.ov); if (S.playing) pause(); seek(+kd.dataset.kt); return; }
+  if (!blk && ev.button === 0 && !ev.target.closest('.tl-ruler')) { if (S.playing) pause(); seek(t0); if (!ev.ctrlKey) select(null); bandStart(ev, t0); return; }
   if (!blk) { // empty space or ruler: seek, and keep seeking while dragging
     if (S.playing) pause();
     seek(t0); select(null);
@@ -1576,6 +1600,8 @@ $('tlScroll').addEventListener('pointerdown', (ev) => {
   const edge = ev.target.dataset.edge || '';
   const before = JSON.stringify(S.P);
   let changed = false;
+  if (ev.button === 0 && !(ev.target.dataset.fade && !ev.ctrlKey) && groupDown(blk, ev, t0, before)) return;
+  S.selRow = rowTag(blk);
   if (ev.target.dataset.fade) { fadeDrag(blk, ev.target.dataset.fade, before, t0); return; }
   if (blk.dataset.gap) { select('gap', blk.dataset.gap); seekIfIdle(t0); return; }
   if (blk.dataset.seg || blk.dataset.aseg) {
@@ -1710,6 +1736,8 @@ function segMove(id, t0, before) {
   for (const a of S.P.audio) if (a.link !== id) pts.push(a.start, a.start + a.len);
   let moved = false, up = 0, last = st0[i];
   const place = (a) => {
+    const x = crossPlace(JSON.parse(snap), i, a, st0);
+    if (x) { S.P.segments = x; linkSync(false); return; }
     const copy = JSON.parse(snap), byId = Object.fromEntries(copy.map((s) => [s.id, s]));
     S.P.segments = arrangePieces(others.map((o) => ({ s: byId[o.id], a: o.a, d: o.d, prev: o.prev })), byId[id], len, a);
     linkSync(false);
@@ -1729,7 +1757,24 @@ function segMove(id, t0, before) {
     up = row ? +row.dataset.vt : 0;
     renderTimeline(); requestDraw(); rowGlow(up ? `[data-vt="${up}"]` : '');
   };
-  dragLoop(mv, () => { if (moved && up) { S.P = JSON.parse(before); if (segUp(S.P.segments.find((x) => x.id === id), up, last)) finishDrag(before, true); else renderAll(); } else if (moved) { finishDrag(before, true); seek(S.t); } else seekIfIdle(t0); });
+  const faded = () => { const g = S.P.segments, k = g.findIndex((x) => x.id === id), old = JSON.parse(snap), d = (s) => (s && s.trans ? s.trans.dur : 0), was = (s) => (s ? d(old.find((x) => x.id === s.id)) : 0); for (const s of [g[k], g[k + 1]]) if (d(s) && Math.abs(d(s) - was(s)) > 0.02) toast(T(`صار فيد ${d(s).toFixed(1)} ثانية بين القطعتين ✓ اضغط العلامة اللي بينهم عشان تغيّر شكله.`, `The two pieces now fade into each other for ${d(s).toFixed(1)} s ✓ Click the mark between them to change it.`)); };
+  dragLoop(mv, () => { if (moved && up) { S.P = JSON.parse(before); if (segUp(S.P.segments.find((x) => x.id === id), up, last)) finishDrag(before, true); else renderAll(); } else if (moved) { finishDrag(before, true); faded(); seek(S.t); } else seekIfIdle(t0); });
+}
+// crossPlace: a piece pushed a little into the one beside it fades into it, as
+// long as they overlap (like Sony Vegas). It gives the pieces as they become,
+// or null when nothing overlaps or it is pushed past the middle (then it
+// changes places). st0 is where the pieces were.
+function crossPlace(segs, i, a, st0) {
+  const me = segs[i], L = segs[i - 1], R = segs[i + 1], len = segDur(me), d = a - st0[i];
+  const ovL = L ? st0[i - 1] + segDur(L) - a : 0, ovR = R ? a + len - st0[i + 1] : 0;
+  const fits = (ov, x) => ov >= 0.1 && ov <= Math.min(segDur(x), len) / 2;
+  const left = L && d < 0 && fits(ovL, L), right = R && d > 0 && fits(ovR, R);
+  if (!left && !right) return null;
+  const join = (s, ov) => { s.trans = { type: (s.trans && s.trans.type) || 'fade', dur: Math.round(ov * 1000) / 1000 }; delete s.gap; };
+  const gapTo = (s, g) => { delete s.trans; g = Math.round(Math.max(0, g) * 1000) / 1000; if (g >= 0.01) s.gap = g; else delete s.gap; };
+  if (left) { join(me, ovL); if (R && !S.ripple) { if (ovR >= 0.1) join(R, ovR); else gapTo(R, -ovR); } }
+  else { join(R, ovR); if (!S.ripple) { if (L && ovL >= 0.1) join(me, ovL); else gapTo(me, L ? -ovL : a); } }
+  return segs;
 }
 // arrangePieces puts piece `me` (length len) at time a among the others, which
 // keep their places (each {s, a, d, prev}); one landing on another goes before
@@ -1763,9 +1808,11 @@ function insertVideo(m, t) {
   // inside a piece: it goes at that piece's nearer end, not through it
   const on = others.find((o) => t > o.a + 0.01 && t < o.a + o.d - 0.01);
   if (on) t = t - on.a < on.d / 2 ? on.a : on.a + on.d;
+  const twice = segs.some((s) => (s.src || '') === (seg.src || '') && s.in < 0.05 && Math.abs(s.out - seg.out) < 0.05);
   commit(() => { S.P.segments = arrangePieces(others, seg, m.len, Math.max(0, t)); });
   select('seg', seg.id);
   if (m.codec && !canPlay(m.codec)) askMediaProxy(m.file);
+  if (twice) { toast(T('هالفيديو كان موجود كامل بالخط الزمني، فصار مرتين. إذا ما تبيه اضغط Ctrl+Z.', 'This video was already on the timeline in full, so now it is there twice. Press Ctrl+Z if you don’t want that.')); return; }
   toast(T('انضاف الفيديو بتراك الفيديو ✓ تقدر تقصه وتحركه وتغيّر حجمه من اللوحة.', 'Video added to the video track ✓ You can cut it, move it and change its size from the panel.'));
 }
 // capRoom is where a caption line may sit: between the line before it and the line after it.
@@ -1833,6 +1880,7 @@ $('tlHeads').addEventListener('click', (ev) => {
 });
 
 function select(kind, id, idx) {
+  if (!S.keepMulti) S.multi = null;
   const fresh = kind === 'ov' && !(S.sel && S.sel.kind === 'ov' && S.sel.id === id);
   S.sel = kind ? { kind, id, idx } : null; S.fx = null;
   renderTimeline(); renderInspector(); renderOverlaysAt(S.t);
@@ -1874,6 +1922,7 @@ function splitHere() {
   toast(T('انقصّت القطعة. اختار الجزء اللي ما تبيه واضغط «احذف».', 'Piece split. Select the part you don\'t want and press "Delete".'));
 }
 function deleteSel() {
+  if (!S.batch && multiOn()) { groupDelete(); return; }
   const s = S.sel; if (!s) { toast(T('اختار شي من الخط الزمني أول.', 'Select something on the timeline first.')); return; }
   if (s.kind === 'seg') {
     if (S.P.segments.length < 2) { toast(T('لازم تبقى قطعة وحدة على الأقل.', 'At least one piece has to stay.')); return; }
@@ -2297,7 +2346,7 @@ function applyTransAll() {
 }
 
 /* ------------------------------------------------------------ tools */
-S.silence = { still: true, min: 2, busy: false, msg: '' };
+S.silence = { still: true, min: 1, busy: false, msg: '' };
 S.capJob = { busy: false, msg: '', pct: 0, need: false };
 function renderTools(body) {
   const W = S.whisper || {};
@@ -2308,7 +2357,7 @@ function renderTools(body) {
   <div class="tool"><h5><svg><use href="#i-silence"/></svg>${T('حذف الفراغات', 'Remove dead time')}</h5>
     <p>${T('يدوّر على الأماكن اللي ما فيها كلام، ويشيلها ويجمع اللقطات الحية ورا بعض. تشوف اللي بينحذف قبل لا يتطبق.', 'Finds stretches with no talking, removes them and puts the live moments together. You see what goes before it applies.')}</p>
     <div class="seg wrap" id="silMode"><button data-v="1" class="${S.silence.still ? 'on' : ''}">${T('ما فيه كلام ولا حركة', 'No talking and no movement')}</button><button data-v="0" class="${S.silence.still ? '' : 'on'}">${T('ما فيه كلام بس', 'No talking only')}</button></div>
-    <div class="fld" style="margin-top:8px"><label>${T('أقل مدة للفراغ', 'Shortest gap')}<b translate="no">${S.silence.min}s</b></label><input type="range" id="silMin" data-unit="s" min="1" max="8" step="0.5" value="${S.silence.min}"></div>
+    <div class="fld" style="margin-top:8px"><label>${T('أقل مدة للفراغ', 'Shortest gap')}<b translate="no">${S.silence.min}s</b></label><input type="range" id="silMin" data-unit="s" min="0.1" max="8" step="0.1" value="${S.silence.min}"></div>
     ${S.cuts ? `<div class="foot c-warn" style="margin-bottom:8px">${S.silence.msg}</div><div class="row"><button class="btn small primary" onclick="applyCuts()">${T('احذفها', 'Remove them')}</button><button class="btn small ghost" onclick="S.cuts=null;renderAll()">${T('إلغاء', 'Cancel')}</button></div>`
       : `<button class="btn small" id="silRun" ${S.silence.busy ? 'disabled' : ''} onclick="runSilence()">${S.silence.busy ? T('جاري التحليل...', 'Analysing...') : T('حلّل المقطع', 'Analyse the clip')}</button><div class="foot">${esc(S.silence.msg)}</div>`}
   </div>
@@ -3367,7 +3416,7 @@ window.stEvent = (name, d) => {
     case 'st_voice': recSaved(d); break;
     case 'st_media':
       if (d.kind === 'audio') { S.media.audio[d.track] = d.url; if (S.playing) syncMedia(true); }
-      if (d.kind === 'strip') { S.media.strip = d.url; S.media.stripCount = d.count; if (S.trim) renderTrim(); else renderTimeline(); }
+      if (d.kind === 'strip') { S.media.strip = d.url; S.media.stripCount = d.count; S.media.stripCols = d.cols || d.count; if (S.trim) renderTrim(); else drawStrips(); }
       break;
     case 'st_wave': {
       const bin = atob(d.data || ''); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
@@ -3893,6 +3942,7 @@ function copySel() {
 }
 // cut: copied, then taken away
 function cutSel() {
+  if (multiOn()) { multiOnly(); return; }
   if (!S.sel || !COPYABLE.includes(S.sel.kind)) { toast(T('اختار شي عشان تقصه.', 'Select something to cut it.')); return; }
   if (S.sel.kind === 'seg' && S.P.segments.length < 2) { toast(T('لازم تبقى قطعة وحدة على الأقل.', 'At least one piece has to stay.')); return; }
   if (!copySel()) return;
@@ -3972,6 +4022,7 @@ async function detachAudio(s) {
   toast(T('انفصل الصوت ✓ صار بتراك الصوت تحت. تبيه يتحرك مع الفيديو؟ اختاره واضغط «اربطه».', 'Sound detached ✓ It is on the sound tracks below. Want it to move with the video? Select it and press "Link".'));
 }
 function duplicateSel() {
+  if (multiOn()) { multiOnly(); return; }
   const c = copySel(); if (!c) return;
   if (c.kind === 'seg') { pasteSeg(JSON.parse(JSON.stringify(c.data)), c.media, 0, selItem(), c.linked); return; }
   pasteAt(c.kind === 'ov' ? c.data.end : c.kind === 'cap' ? c.data.to : c.data.start + c.data.len, c);
@@ -5001,7 +5052,8 @@ const MENUS = () => ({
     mi('mixer', T('المكسر', 'Mixer'), '', '', { on: () => !S.mixerOff }),
     '-',
     mi('lockpanels', T('ثبّت عرض اللوحات', 'Lock the panel widths'), '', '', { on: () => !!panels().locked }),
-    mi('resetpanels', T('رجّع عرض اللوحات الأصلي', 'Reset the panel widths'), '', ''),
+    mi('allsel', T('حدد كل شي بالخط الزمني', 'Select everything on the timeline'), 'Ctrl+A'),
+    mi('resetpanels', T('رجّع مقاسات اللوحات والتراكات', 'Reset the panel and track sizes'), '', ''),
     mi('slim', T('صغّر قائمة الأدوات', 'Shrink the tools list'), '', '', { on: () => !!panels().slim }),
     '-',
     mi('theme', T('ألوان الواجهة...', 'Interface colours...'), '', 'color'),
@@ -5041,17 +5093,18 @@ function panels() { if (!S.panels || typeof S.panels !== 'object') S.panels = {}
 function applyPanels() {
   const p = panels(), root = document.documentElement.style;
   ['rail', 'insp'].forEach((k) => { if (p[k] > 0) root.setProperty('--' + k + '-w', p[k] + 'px'); else root.removeProperty('--' + k + '-w'); });
+  if (p.tl > 0) root.setProperty('--tl-h', p.tl + 'px'); else root.removeProperty('--tl-h');
   document.querySelector('.app').classList.toggle('locked', !!p.locked);
   document.querySelectorAll('.split').forEach((s) => { s.title = p.locked ? T('عرض اللوحات مثبّت. تفكه من قائمة «عرض».', 'Panel widths are locked. Unlock them from the View menu.') : T('اسحب عشان تغيّر العرض. ضغطتين ترجعه للأصلي.', 'Drag to change the width. Double-click to reset it.'); });
 }
-function savePanels() { const p = panels(); call('stPanels', { rail: Math.round(p.rail || 0), insp: Math.round(p.insp || 0), locked: !!p.locked, slim: !!p.slim, view: p.view || '' }).catch(() => {}); }
+function savePanels() { const p = panels(); call('stPanels', { rail: Math.round(p.rail || 0), insp: Math.round(p.insp || 0), locked: !!p.locked, slim: !!p.slim, view: p.view || '', tl: Math.round(p.tl || 0), rows: p.rows || {} }).catch(() => {}); }
 function lockPanels() {
   const p = panels();
   p.locked = !p.locked;
   applyPanels(); savePanels(); navRender();
   toast(p.locked ? T('ثبّتنا عرض اللوحات ✓', 'Panel widths locked ✓') : T('تقدر تسحب الحدود الحين.', 'You can drag the borders now.'));
 }
-function resetPanels() { const p = panels(); p.rail = 0; p.insp = 0; applyPanels(); savePanels(); afterPanels(); }
+function resetPanels() { const p = panels(); p.rail = 0; p.insp = 0; p.tl = 0; p.rows = {}; if (S.P) renderTimeline(); applyPanels(); savePanels(); afterPanels(); }
 function afterPanels() { requestAnimationFrame(() => { window.dispatchEvent(new Event('resize')); }); }
 function bindSplit(id, key) {
   const sp = $(id), side = $(key);
@@ -5080,6 +5133,7 @@ function bindSplit(id, key) {
 }
 bindSplit('splitRail', 'rail');
 bindSplit('splitInsp', 'insp');
+bindRows();
 navInit(); softInit();
 window.addEventListener('themechange', () => { if (S.P) renderTimeline(); });
 window.addEventListener('focus', () => { if (window.stThemeGet) call('stThemeGet').then((v) => { if (typeof v === 'string' && v && JSON.stringify(ThemeKit.get()) !== JSON.stringify(JSON.parse(v))) ThemeKit.set(v); }).catch(() => {}); });
@@ -5090,7 +5144,7 @@ const ACTS = {
   undo: () => undo(), redo: () => redo(), history: () => toggleHistory(true), cut: () => cutSel(), detach: () => detachAudio(S.sel && S.sel.kind === 'seg' ? selItem() : null), link: () => linkSel(), unlink: () => unlink(selLinked()), reverse: () => reverseSeg(S.sel && S.sel.kind === 'seg' ? selItem() : null), freeze: () => freezeHere(), color: () => setRail('color'), copy: () => { if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); }, paste: () => pasteAt(S.t),
   dup: () => duplicateSel(), del: () => deleteSel(), split: () => splitHere(), in: () => markAt('in'), out: () => markAt('out'),
   cutrange: () => cutRange(), clearrange: () => clearRange(), marker: () => toggleMarker(), reset: () => resetProject(), magnet: () => toggleMagnet(), ripple: () => toggleRipple(), voice: () => recOpen(),
-  zin: () => tlZoom(1), zout: () => tlZoom(-1), wide: () => setVertical(false), tall: () => setVertical(true), mixer: () => toggleMixer(), lockpanels: () => lockPanels(), resetpanels: () => resetPanels(),
+  zin: () => tlZoom(1), zout: () => tlZoom(-1), wide: () => setVertical(false), tall: () => setVertical(true), mixer: () => toggleMixer(), allsel: () => selectAll(), lockpanels: () => lockPanels(), resetpanels: () => resetPanels(),
   text: () => setRail('text'), sticker: () => setRail('stickers'), sound: () => setRail('audio'), trans: () => setRail('trans'),
   intro: () => { S.bumpKind = 'intro'; setRail('bumper'); }, outro: () => { S.bumpKind = 'outro'; setRail('bumper'); },
   atrack: () => addTrack(), vtrack: () => addVTrack(), pip: () => pipPick(), segup: () => { const g = selItem(); if (g && S.sel.kind === 'seg') moveUp(g); }, ovdown: () => { const o = selItem(); if (o) ovDown(o); },
@@ -5241,7 +5295,8 @@ document.addEventListener('keydown', (e) => {
   if (!S.trim) {
     if (e.key === 'F1') { e.preventDefault(); keysAll(); return; }
     if (e.ctrlKey && !e.shiftKey && !e.altKey) { // the same in every set
-      if (k === 'c') { e.preventDefault(); if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); return; }
+      if (k === 'a') { e.preventDefault(); selectAll(); return; }
+      if (k === 'c') { e.preventDefault(); if (multiOn()) multiOnly(); else if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); return; }
       if (k === 'x') { e.preventDefault(); cutSel(); return; }
       if (k === 'v') { e.preventDefault(); pasteAt(S.t); return; }
     }
@@ -5287,6 +5342,7 @@ $('stage').addEventListener('pointerdown', (e) => {
 });
 
 function renderAll() {
+  if (S.batch) return;
   if (S.trim) { renderTrim(); requestDraw(); return; }
   renderTimeline(); renderInspector(); renderMixer();
   if (S.rail === 'tools' || S.rail === 'trans' || S.rail === 'color' || (S.rail === 'shorts' && !S.sel)) renderRail();
@@ -5323,6 +5379,7 @@ async function init() {
   $('clipName').textContent = S.clip.title;
   S.empty = !!d.empty; S.fresh = !!d.fresh;
   if (S.empty) { emptyInit(); return; }
+  if (S.fresh && !S.projPath && !(d.view || {}).t) setTimeout(() => toast(T('انحطت فيديوهاتك بالخط الزمني ✓ ابدأ قص وعدّل.', 'Your videos are on the timeline ✓ Start cutting.')), 900);
   if (canPlay(S.clip.codec)) setVideoSource(S.clip.src);
   else { S.mustLight = true; stageMsg(T('نجهّز نسخة معاينة خفيفة على كرت الشاشة...', 'Making a light preview copy on the graphics card...')); lightAsk(); }
   viewBtn();

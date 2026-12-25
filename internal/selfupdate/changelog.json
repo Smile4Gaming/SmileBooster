@@ -19,6 +19,18 @@
     "en": "Big projects are lighter: editing and zooming the timeline are faster, and sound waves no longer disappear on long clips."
    },
    {
+    "ar": "صور الفيديو وموجات الصوت تطلع بالخط الزمني خلال ثواني حتى للمقاطع الطويلة، وكل صورة تطابق وقتها. والخط الزمني والمكسر يبقون بمكانهم لما تغيّر اللغة.",
+    "en": "Pictures and sound waves appear on the timeline within seconds even for long videos, each picture at its own time. The timeline and the mixer keep their place when you change the language."
+   },
+   {
+    "ar": "اسحب قطعة فيديو على اللي جنبها ويصير بينهم فيد بنفس طول التداخل. وحذف الفراغات يقبل أقل من ثانية، وتكتب المدة بنفسك.",
+    "en": "Drag a video piece onto the one beside it and they fade into each other for as long as they overlap. Removing dead time takes gaps shorter than a second, and you can type the length."
+   },
+   {
+    "ar": "حدد أكثر من قطعة بالخط الزمني (اضغط عليهم مع Ctrl أو ارسم مربع بالماوس) وحركهم أو احذفهم مع بعض. واسحب الخط تحت اسم أي تراك عشان تكبّره أو تصغّره.",
+    "en": "Select several things on the timeline (Ctrl + click, or draw a box with the mouse) and move or delete them together. Drag the line under a track's name to make it taller or shorter."
+   },
+   {
     "ar": "حفظ الفيديو صار أسهل: تكتب اسمه وتختار مكانه قبل ما يبدأ، وتقدر تحفظ جزء منه بس، وينبهك إذا المساحة قليلة. ولما يخلص يطلع لك تنبيه وصوت.",
     "en": "Saving a video is easier: type its name and pick its folder first, save only a part of it, and get a warning when the drive is nearly full. A notification and a sound tell you when it is done."
    },

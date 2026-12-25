@@ -186,6 +186,9 @@ type StudioPanels struct {
 	Slim   bool `json:"slim"` // the tools list shows only its icons
 	// View is the preview's quality: "" (automatic) | "full" | "half" | "quarter"
 	View string `json:"view"`
+	// TL is the timeline's own height, Rows the height of each of its rows (0 / missing = automatic)
+	TL   int            `json:"tl"`
+	Rows map[string]int `json:"rows"`
 }
 
 // ColorAdjust is one screen colour setting. Per channel (red, green, blue):
@@ -588,6 +591,7 @@ func (st *Store) Get() Settings {
 	c.LibExtra = append([]string(nil), st.s.LibExtra...)
 	c.GameFolders = append([]string(nil), st.s.GameFolders...)
 	c.PageUse = maps.Clone(st.s.PageUse)
+	c.StudioPanels.Rows = maps.Clone(st.s.StudioPanels.Rows)
 	c.CleanSelected = append([]string(nil), st.s.CleanSelected...)
 	c.Rec.Tracks = append([]RecTrack(nil), st.s.Rec.Tracks...)
 	return c
