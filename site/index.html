@@ -163,7 +163,7 @@ h2{font-size:clamp(30px,4vw,44px);font-weight:750;letter-spacing:-.01em}
         <div class="dlcount" id="dlsWrap" hidden><b id="dls"></b><span id="dlsLbl">downloads</span></div>
         <a class="dlcount rate" id="rateWrap" href="#reviews" hidden><b><span id="rateAvg"></span><svg class="ic star"><use href="#i-star"/></svg></b><span id="rateLbl"></span></a>
       </div>
-      <div class="meta"><span data-t="ver">Version</span> <b id="ver">3.0.0</b> · <span id="size">68 MB</span> · <span data-t="os">Windows 10 and 11</span> · <span data-t="free">Free</span></div>
+      <div class="meta"><span data-t="ver">Version</span> <b id="ver">3.0.1</b> · <span id="size">71 MB</span> · <span data-t="os">Windows 10 and 11</span> · <span data-t="free">Free</span></div>
     </div>
     <div class="try"><span id="tryMsg" data-t="try">Try it: turn on game mode</span><button class="sw" id="sw" type="button" role="switch" aria-checked="false" aria-label="Game mode"></button></div>
     <div class="win" id="win">
@@ -355,7 +355,7 @@ kbd{font:600 14px var(--text);background:var(--bg);border:1px solid var(--line);
 </style>
 <section class="band" id="new">
   <div class="wrap">
-    <div class="newh"><h2><span data-t="newH">What's new in</span> <span id="newVer" style="font-family:var(--disp)">3.0.0</span></h2><a href="versions.html" data-t="allVer">Every version, from the first one</a></div>
+    <div class="newh"><h2><span data-t="newH">What's new in</span> <span id="newVer" style="font-family:var(--disp)">3.0.1</span></h2><a href="versions.html" data-t="allVer">Every version, from the first one</a></div>
     <ul class="chg" id="chg"></ul>
     <button class="btn" id="moreNew" type="button" data-t="showAll">Show everything</button>
   </div>
@@ -621,32 +621,16 @@ const F = [
     ar: ['الإعدادات والمساعدة والتحديثات', 'سهل تتعلمه، وخفيف على جهازك، ودايماً محدّث.', ['وضع بسيط فيه الأساسيات، ووضع متقدم فيه كل شي', 'زر «؟» بكل صفحة يشرحها، وبحث (Ctrl+F)، ومركز تنبيهات', 'دليل أول تشغيل يجهّز معاك كل شي', 'أخف: لما تسكّر النافذة يرجّع أغلب الذاكرة للجهاز', 'يحدّث برامجك الثانية من مصدرها الرسمي عن طريق winget', 'Smile Booster يشيّك إذا فيه نسخة جديدة ويثبّتها بضغطة، أو بروحه إذا تبي', 'عربي وإنجليزي، تحوّل بينهم بزر واحد', 'تحفظ نسخة من إعداداتك بملف وترجّعها بعدين']] },
 ];
 
-let CHG = { version: '3.0.0', items: [
-  ["A new layout: seven sections in the menu, each section's pages as tabs on top, and six big buttons on the home page.", "ترتيب جديد للبرنامج: سبعة أقسام بس بالقائمة، وصفحات كل قسم تبويبات فوق، وستة أزرار كبيرة بالرئيسية."],
-  ["A new studio layout: every tool in one side list (basics, automatic, my channel) with a search, panels you widen and lock, and rarely used options under “More options”. The settings of the tool you pick show on the other side and stay there.", "ترتيب جديد للاستوديو: كل الأدوات بقائمة وحدة على الجنب (أساسي، تلقائي، قناتي) مع بحث، واللوحات توسعها وتثبتها، والخيارات القليلة الاستخدام تحت «خيارات أكثر». وإعدادات الأداة اللي تختارها تطلع على الجهة الثانية وتبقى."],
-  ["Interface colours: ten ready ones or your own, changed in the program and the studio together.", "ألوان الواجهة: عشرة ألوان جاهزة أو لون من عندك، ويتغير بالبرنامج والاستوديو مع بعض."],
-  ["My games: every game on your PC on one page, and new games are added by themselves.", "مكتبة ألعابي: كل ألعاب جهازك بصفحة وحدة، والألعاب الجديدة تنضاف بروحها."],
-  ["Save in many formats: MP4, MOV, MKV, WebM, AVI and GIF, or sound only as MP3, WAV, M4A, FLAC and OPUS. Make, name and edit your own settings, and star the ones you use most. Pick a shape (landscape, vertical, square and more) or type the width and height, and the file size is measured on your own clip before saving.", "حفظ الفيديو بأكثر من صيغة: MP4 و MOV و MKV و WebM و AVI و GIF، أو الصوت بس MP3 و WAV و M4A و FLAC و OPUS. تسوي إعدادك الخاص وتسميه وتعدله، والنجمة تحطه أول القائمة. تختار الشكل (عرضي، طولي، مربع وغيرها) أو تكتب العرض والطول بنفسك، وحجم الملف ينقاس من مقطعك نفسه قبل الحفظ."],
-  ["Save several versions of a video at once.", "تحفظ أكثر من نسخة من الفيديو مرة وحدة."],
-  ["Video tracks on top of each other; add other videos and move, resize and turn them on the picture.", "تراكات فيديو فوق بعض، وفيديوهات من برا تنضاف وتتحرك وتتكبر وتلف على الشاشة."],
-  ["100 channel intros and outros (50 each) by kind: games, anime, neon, cinematic, horror, occasions and more. Type your channel and accounts once, and add your logo and platform logos.", "100 مقدمة وخاتمة لقناتك (50 و 50) بأنواع: ألعاب، أنمي، نيون، سينمائي، رعب، مناسبات وغيرها. تكتب اسم قناتك وحساباتك مرة وحدة، وتحط شعارك وشعارات المنصات."],
-  ["Captions in the Gulf dialect, words that light up as they are said, and fixes you type are remembered.", "ترجمة الكلام باللهجة الخليجية، وتقدر تخلي الكلمات تتلون وحدة وحدة وقت ما تنقال، والتصليحات اللي تكتبها تنحفظ."],
-  ["Cut to the beat, step by step: it finds the beat, then makes a ready montage or lines your cuts up with it.", "قص على دقة الموسيقى خطوة بخطوة: يطلع الدقات، ويسوي لك مونتاج جاهز أو يمشي القص معاها."],
-  ["Automatic shorts: finds the hottest moments and saves them as short clips.", "شورتس تلقائية: يدوّر على أحمى اللقطات ويحفظها مقاطع قصيرة."],
-  ["A YouTube thumbnail maker inside the studio.", "صانع صور مصغرة لليوتيوب من داخل الاستوديو."],
-  ["50 text looks and 100 fonts, many more stickers and flags, and you can add your own.", "50 شكل للنصوص و 100 خط، وملصقات وأعلام أكثر، وتضيف ملصقاتك وخطوطك."],
-  ["50 transitions you see before you pick, and fades you drag from the corners of a piece.", "50 انتقال تشوفه قبل لا تختاره، وتسحب أطراف القطعة للظهور والاختفاء التدريجي."],
-  ["Movement over time for any text, sticker or video, freeze frame, playing backwards, and cinematic colours.", "حركة مع الوقت لأي نص أو ملصق أو فيديو، وتجميد اللقطة، والتشغيل بالعكس، وألوان سينمائية."],
-  ["Sound filters on every mixer channel with AI noise removal, 172 sound effects, voiceover recording, and loudness matched to each platform.", "فلاتر صوت لكل قناة بالمكسر مع شيل الضجيج بالذكاء الاصطناعي، و172 مؤثر صوتي، وتسجيل صوتك فوق الفيديو، ومستوى صوت يناسب كل منصة."],
-  ["A magnet, cutting without gaps, a history of every edit, and copy and paste for everything.", "مغناطيس، وقص بدون فراغ، وتاريخ لكل تعديلاتك، ونسخ ولصق كل شي."],
-  ["Instant replay of any length up to 60 minutes, with how much disk it needs.", "الإعادة الفورية بأي مدة لحد 60 دقيقة، ويقول لك كم تاخذ من القرص."],
-  ["Type the exact number next to every slider.", "تكتب الرقم بنفسك جنب كل شريط سحب."],
-  ["Fixed: settings changed in the studio and the program at the same time are no longer lost.", "إصلاح: الإعدادات اللي تتغير بالاستوديو والبرنامج بنفس الوقت ما تضيع."],
-  ["Fixed: saving vertical videos with a blurred background, and the zoom on the mouse, now work on every PC.", "إصلاح: حفظ الفيديو الطولي بخلفية مضبّبة، والزوم مع الماوس، صاروا يشتغلون على كل الأجهزة."],
+let CHG = { version: '3.0.1', items: [
+  ["Security update: studio project files open safely even when they come from someone else, and the program asks before opening a project whose files are on another computer.", "تحديث أمان: ملفات مشاريع الاستوديو صارت تنفتح بأمان حتى لو وصلتك من شخص ثاني، والبرنامج يسألك قبل ما يفتح مشروع ملفاته على جهاز ثاني بالشبكة."],
+  ["The studio, and the games and websites you open from the program, now run with normal rights instead of as administrator.", "الاستوديو والألعاب والمواقع اللي تفتحها من البرنامج تشتغل بصلاحية عادية، مو بصلاحية المسؤول."],
+  ["The check and speed-up tools and the update file are kept in a protected place other programs can't change.", "أدوات الفحص والتسريع وملف التحديث محفوظة بمكان محمي ما تقدر البرامج الثانية تغيّره."],
+  ["Every file the program downloads (TwitchTest and the caption tools) must match the original file's fingerprint, or it is deleted.", "كل ملف ينزّله البرنامج (TwitchTest وأدوات الترجمة) لازم يطابق بصمة الملف الأصلي، وإلا ينحذف."],
+  ["A newer video engine with security fixes.", "محرك فيديو أحدث فيه إصلاحات أمان."],
 ] };
 
 const RV = { sum: null, all: false, opened: 0, mine: '' }; // the reviews section's state
-let lang = 'en', verNow = '3.0.0', sizeMB = 68, downloads = 0, showAllNew = false;
+let lang = 'en', verNow = '3.0.1', sizeMB = 71, downloads = 0, showAllNew = false;
 const open = new Set([0]);
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
