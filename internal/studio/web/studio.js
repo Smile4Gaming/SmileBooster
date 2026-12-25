@@ -3148,7 +3148,7 @@ function showExportProgress() {
   } else $('mBody').innerHTML = html;
 }
 function onExport(d) {
-  if (d.pct != null) { S.exp.pct = d.pct; S.exp.eta = d.eta || 0; if (S.exp.running) showExportProgress(); return; }
+  if (d.pct != null) { S.exp.pct = d.pct; S.exp.eta = d.eta || 0; if (d.step === 'measure') S.exp.was = S.exp.msg, S.exp.msg = expStep() + T('يقيس أسرع طريقة لهالفيديو بدون ما تنزل الجودة...', 'Measuring the fastest way for this video at the same quality...'); else if (S.exp.was) { S.exp.msg = S.exp.was; S.exp.was = ''; } if (S.exp.running) showExportProgress(); return; }
   S.exp.running = false;
   const saved = S.exp.results || [];
   if (d.cancelled) { S.exp.queue = []; closeModal(true); toast(saved.length ? T(`وقّفنا الحفظ. انحفظت ${saved.length} من ${S.exp.total}.`, `Saving stopped. ${saved.length} of ${S.exp.total} were saved.`) : T('وقّفنا الحفظ.', 'Saving stopped.')); return; }

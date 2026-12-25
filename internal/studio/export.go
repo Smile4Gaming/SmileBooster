@@ -58,6 +58,7 @@ type ExportOpts struct {
 	Only        string             // "v" = only the picture, "a" = only the sound ("" = both)
 	Card        bool               // the picture never leaves an NVIDIA card (only when CardFits)
 	Starts      map[string]float64 // when known, reading starts right at what is used: see StreamStarts
+	Pace        Pace               // a quicker step of the encoder that was found to look the same (empty = the usual)
 	GraphFile   string             // the filter graph is written here (too long for a command line)
 	GraphFlag   string             // "-/filter_complex" (FFmpeg 7+) or "-filter_complex_script"
 	Out         string
@@ -833,7 +834,7 @@ func encodeArgs(o ExportOpts, dur float64) []string {
 		}
 		a = append(a, "-g", strconv.Itoa(o.FPS*2))
 	} else if o.VideoArgs != nil {
-		a = o.VideoArgs(o.Encoder, o.Quality, o.FPS, o.OH, o.NoB)
+		a = o.Pace.apply(o.VideoArgs(o.Encoder, o.Quality, o.FPS, o.OH, o.NoB))
 	} else {
 		a = []string{"-c:v", o.Encoder}
 	}

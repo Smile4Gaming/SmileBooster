@@ -105,10 +105,22 @@ func (a *app) fastSave(ctx context.Context, p *Project, o ExportOpts, zoom []Zoo
 	if b, err := os.ReadFile(file); err == nil {
 		_ = json.Unmarshal(b, &speeds)
 	}
+	if strings.HasSuffix(o.Encoder, "_nvenc") && CanPart(o) && dur >= 120 && !streaming() {
+		o.Pace = a.pace(ctx, p, o, size, filepath.Join(job, "pace"))
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		start = time.Now()
+		progress(0)
+	}
 	card := CardFits(p, o, zoom)
 	kind := size
 	if card {
 		kind += ", cuts"
+	}
+	if o.Pace.Preset != "" {
+		kind += ", " + o.Pace.String()
+		size += ", step " + o.Pace.String()
 	}
 	for try := 0; try < 2 && CanPart(o) && dur >= 40 && runtime.NumCPU() >= 6 && !streaming(); try++ {
 		way := speeds.NextWay(kind, card)
@@ -170,6 +182,58 @@ func (a *app) fastSave(ctx context.Context, p *Project, o ExportOpts, zoom []Zoo
 		told("as one", frames)
 	}
 	return err
+}
+
+// pace is the encoder's step for this video: what was measured for it before,
+// or measured now (a few seconds, once for a video).
+func (a *app) pace(ctx context.Context, p *Project, o ExportOpts, size, dir string) Pace {
+	var kept struct {
+		Last   map[string]Pace `json:"last"`   // by the kind of save: tried first for the next video
+		Videos map[string]Pace `json:"videos"` // by the video and the kind of save
+	}
+	file := filepath.Join(a.dataDir, "save-pace.json")
+	if b, err := os.ReadFile(file); err == nil {
+		_ = json.Unmarshal(b, &kept)
+	}
+	size += ", " + o.Quality
+	key := strings.ToLower(p.Source) + "|" + size
+	if st, err := os.Stat(p.Source); err == nil {
+		key += "|" + strconv.FormatInt(st.Size(), 10)
+	}
+	if c, ok := kept.Videos[key]; ok {
+		return c
+	}
+	if freeIn(filepath.Dir(dir)) < 6e9 {
+		return Pace{}
+	}
+	a.emit("st_export", map[string]any{"pct": 0, "step": "measure"})
+	start := time.Now()
+	best, note, err := FindPace(ctx, p, o, kept.Last[size], dir, func(ctx context.Context, args []string, line func(string)) error {
+		_, err := recorder.RunFFmpeg(ctx, args, line)
+		return err
+	})
+	if ctx.Err() != nil {
+		return Pace{}
+	}
+	config.Logf("studio: encoder step for this video: %s, measured in %.1f s (%s)", best, time.Since(start).Seconds(), note)
+	if err != nil {
+		config.Logf("studio: measuring the encoder's steps did not work: %v", err)
+		return Pace{}
+	}
+	if kept.Last == nil {
+		kept.Last = map[string]Pace{}
+	}
+	if kept.Videos == nil || len(kept.Videos) > 200 {
+		kept.Videos = map[string]Pace{}
+	}
+	kept.Videos[key] = best
+	if best.Preset != "" {
+		kept.Last[size] = best
+	}
+	if b, err := json.MarshalIndent(kept, "", " "); err == nil {
+		_ = os.WriteFile(file, b, 0o644)
+	}
+	return best
 }
 
 func (a *app) keepSpeeds(file string, s Speeds) {
