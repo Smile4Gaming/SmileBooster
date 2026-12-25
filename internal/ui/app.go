@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -199,7 +200,7 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 	}
 
 	a.hub = sensors.NewHub(func() time.Duration {
-		return time.Duration(a.store.Get().SensorIntervalSec * float64(time.Second))
+		return a.sensorPace()
 	}, func() string { return a.store.Get().CPUSensor })
 	a.hub.OnReading = func(r sensors.Reading) {
 		a.addFPS(&r)
@@ -262,6 +263,9 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 		srv.File = a.libFile
 	}
 	a.loadPage()
+	if store.Get().UIScale != 1 {
+		a.wv.SetZoom(store.Get().UIScale)
+	}
 	if minimized {
 		a.scheduleSleep(15 * time.Second) // let the page load first
 	}
@@ -310,17 +314,8 @@ func Run(store *config.Store, dataDir string, admin, minimized bool) {
 				})
 			})
 		if len(a.hotkeys.Failed) > 0 {
-			config.Logf("%s", i18n.T("بعض الاختصارات مستخدمة من برنامج ثاني"))
-			for _, id := range a.hotkeys.Failed {
-				if id == hkReplay {
-					config.Logf(i18n.T("اختصار الإعادة الفورية %s مستخدم من برنامج ثاني، تقدر تغيّره من صفحة التصوير"), store.Get().Replay.Hotkey)
-				}
-				if id == hkRecord || id == hkMarker {
-					a.recHotkeyFailed = true
-					config.Logf(i18n.T("اختصار التصوير %s مستخدم من برنامج ثاني، تقدر تغيّره من صفحة التصوير"),
-						map[bool]string{true: store.Get().RecHotkey, false: store.Get().MarkerHotkey}[id == hkRecord])
-				}
-			}
+			a.recHotkeyFailed = slices.Contains(a.hotkeys.Failed, hkRecord) || slices.Contains(a.hotkeys.Failed, hkMarker)
+			go a.freeHotkeys(a.hotkeys.Failed)
 		}
 	}
 	winsys.WaitSignals(
@@ -435,6 +430,23 @@ func (a *App) onState(st booster.State) {
 			}
 		}
 	})
+}
+
+// sensorPace is how long to wait between sensor readings. While a game runs
+// and nothing on screen shows them, they are only kept for the averages.
+func (a *App) sensorPace() time.Duration {
+	s := a.store.Get()
+	d := time.Duration(s.SensorIntervalSec * float64(time.Second))
+	if a.currentState().Active && !a.visible.Load() && !s.OverlayEnabled {
+		d = max(d, 4*time.Second)
+	}
+	return d
+}
+
+// applyScale sets the size of the texts and buttons the user chose.
+func (a *App) applyScale() {
+	z := a.store.Get().UIScale
+	a.wv.Dispatch(func() { a.wv.SetZoom(z) })
 }
 
 func (a *App) currentState() booster.State {
@@ -722,6 +734,9 @@ func (a *App) bind() {
 			return cur, err
 		}
 		a.store.Replace(next)
+		if key == "ui_scale" {
+			a.applyScale()
+		}
 		return a.store.Get(), nil
 	})
 	b("gbProcesses", func() {

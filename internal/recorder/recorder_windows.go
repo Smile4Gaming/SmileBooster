@@ -102,6 +102,7 @@ type tail struct {
 }
 
 func (t *tail) Write(p []byte) (int, error) {
+	n0 := len(p) // all of it is taken: saying less makes the engine look failed ("short write")
 	t.mu.Lock()
 	if room := 6144 - len(t.head); room > 0 {
 		n := min(room, len(p))
@@ -113,7 +114,7 @@ func (t *tail) Write(p []byte) (int, error) {
 		t.buf, t.cut = t.buf[len(t.buf)-8192:], true
 	}
 	t.mu.Unlock()
-	return len(p), nil
+	return n0, nil
 }
 
 func (t *tail) String() string {

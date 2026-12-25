@@ -36,6 +36,7 @@ type libGame struct {
 	Total    int64  `json:"total"`          // seconds played
 	Last     int64  `json:"last"`           // last played (unix seconds)
 	Sessions int    `json:"sessions"`
+	Steam    bool   `json:"steam,omitempty"` // it has a page on Steam
 }
 
 type launcher struct {
@@ -131,7 +132,7 @@ func (a *App) libList() []libGame {
 	out := make([]libGame, 0, len(found))
 	for _, g := range found {
 		id := libID(g)
-		lg := libGame{ID: id, Name: g.Name, From: g.From, Path: g.Path, Hidden: hidden[id], Mine: g.From == "mine" && mine[g.Exe]}
+		lg := libGame{ID: id, Name: g.Name, From: g.From, Path: g.Path, Hidden: hidden[id], Mine: g.From == "mine" && mine[g.Exe], Steam: booster.SteamID(g.Launch) != ""}
 		if p, ok := played[g.Exe]; ok && g.Exe != "" {
 			lg.Total, lg.Last, lg.Sessions = p.Total, p.Last, p.Sessions
 		}
@@ -331,6 +332,32 @@ func (a *App) bindLauncher(b func(string, any)) {
 		a.lib.found = list
 		a.lib.mu.Unlock()
 		return a.libList()
+	})
+	// what other sites say about a game, in the user's own browser: "steam" (the
+	// players' reviews), "metacritic" (the critics') or "hltb" (how long it takes)
+	b("gbLibSite", func(id, site string) bool {
+		g, ok := a.libFind(id)
+		if !ok {
+			return false
+		}
+		u := booster.SiteFor(g, site)
+		if u == "" {
+			return false
+		}
+		winsys.OpenURL(u)
+		return true
+	})
+	b("gbLogLine", func(line string) { // an error the page showed, for the Log page
+		if r := []rune(line); len(r) > 400 {
+			line = string(r[:400])
+		}
+		config.Logf("%s", strings.ReplaceAll(line, "\n", " "))
+	})
+	b("gbPageUse", func(use map[string]int) {
+		if len(use) > 60 {
+			return
+		}
+		a.store.Update(func(s *config.Settings) { s.PageUse = use })
 	})
 	b("gbLibFolder", func(id string) {
 		if g, ok := a.libFind(id); ok {

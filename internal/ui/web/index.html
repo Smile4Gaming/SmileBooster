@@ -158,12 +158,12 @@
         </div>
       </div>
       <div class="actions big" id="homeBig">
-        <button class="action" onclick="recToggle()"><svg><use href="#i-rec"/></svg><b>صوّر الحين</b><span id="homeRecKey">أو اضغط Ctrl+Alt+R</span></button>
-        <button class="action" onclick="homeStudio()"><svg><use href="#i-film"/></svg><b>الاستوديو</b><span>يفتح آخر مقطع صورته</span></button>
-        <button class="action" onclick="go('launcher')"><svg><use href="#i-lib"/></svg><b>ألعابي</b><span>كل ألعابك بمكان واحد</span></button>
-        <button class="action" onclick="go('ready')"><svg><use href="#i-gauge"/></svg><b>جاهزية اللعب</b><span>جهازك جاهز للعب ولا لا</span></button>
-        <button class="action" onclick="go('clean')"><svg><use href="#i-clean"/></svg><b>نظّف الجهاز</b><span>يفضّي مساحة بالقرص</span></button>
-        <button class="action" onclick="go('network')"><svg><use href="#i-net"/></svg><b>افحص الشبكة</b><span>البنق وسرعة النت</span></button>
+        <button class="action" data-use="record" onclick="recToggle()"><svg><use href="#i-rec"/></svg><b>صوّر الحين</b><span id="homeRecKey">أو اضغط Ctrl+Alt+R</span></button>
+        <button class="action" data-use="library" onclick="homeStudio()"><svg><use href="#i-film"/></svg><b>الاستوديو</b><span>يفتح آخر مقطع صورته</span></button>
+        <button class="action" data-use="launcher" onclick="go('launcher')"><svg><use href="#i-lib"/></svg><b>ألعابي</b><span>كل ألعابك بمكان واحد</span></button>
+        <button class="action" data-use="ready" onclick="go('ready')"><svg><use href="#i-gauge"/></svg><b>جاهزية اللعب</b><span>جهازك جاهز للعب ولا لا</span></button>
+        <button class="action" data-use="clean" onclick="go('clean')"><svg><use href="#i-clean"/></svg><b>نظّف الجهاز</b><span>يفضّي مساحة بالقرص</span></button>
+        <button class="action" data-use="network" onclick="go('network')"><svg><use href="#i-net"/></svg><b>افحص الشبكة</b><span>البنق وسرعة النت</span></button>
       </div>
       <div class="gauges">
         <div class="gcard"><div class="ring" id="hCpu"></div><div class="g-label"><svg><use href="#i-cpu"/></svg>حرارة المعالج</div><div class="g-sub" id="hCpuSub"></div></div>
@@ -1057,6 +1057,11 @@
         <h2>ألوان الواجهة</h2>
         <p class="sub">اختار لون، ويتغير بالبرنامج والاستوديو مع بعض.</p>
         <div id="themeBox"></div>
+      </div>
+      <div class="card" id="scaleCard">
+        <h2>حجم الخط والأزرار</h2>
+        <p class="sub">كبّر الواجهة إذا الكتابة صغيرة عليك، أو صغّرها عشان يطلع أكثر بالشاشة. يتغير بالبرنامج والاستوديو.</p>
+        <div class="seg" id="scaleSeg"><button data-v="0.9">صغير</button><button data-v="1">عادي</button><button data-v="1.15">كبير</button><button data-v="1.3">أكبر</button><button data-v="1.5">أكبر شي</button></div>
       </div>
       <div class="card" id="usageCard">
         <h2>كم ياخذ البرنامج من جهازك</h2>

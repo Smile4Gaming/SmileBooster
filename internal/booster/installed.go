@@ -175,7 +175,8 @@ func SplitLaunch(cmd string) (prog, args string) {
 // notGameApps are Steam/launcher entries that are tools, not games.
 var notGameApps = []string{"redistributable", "steamworks", "dedicated server", "sdk", "proton", "steam linux runtime",
 	"soundtrack", "wallpaper engine", "benchmark", "editor", "launcher", "lossless scaling", "borderless gaming",
-	"driver booster", "steamvr", "soundpad", "obs studio", "fpsvr", "spacewar", "battle.net"}
+	"driver booster", "3dmark", "pcmark", "blender", "krita", "godot engine", "rpg maker", "gamemaker", "displayfusion", "voicemod", "crosshair x",
+	"aseprite", "vtube studio", "steam link", "touch portal", "cpu-z", "process lasso", "steamvr", "soundpad", "obs studio", "fpsvr", "spacewar", "battle.net"}
 
 func notAGame(name string) bool {
 	n := strings.ToLower(name)

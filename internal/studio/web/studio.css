@@ -742,3 +742,30 @@ html[dir=ltr] .app:not(.slim) { --nav-w: 176px; }
 .view-q { direction: inherit; white-space: nowrap; margin-inline-start: 6px; }
 .view-q i { font-style: normal; opacity: .75; font-variant-numeric: tabular-nums; }
 .view-q i:empty { display: none; }
+
+/* saving: the name, the folder, a part of the video */
+.save10 { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; }
+.save10 .fld { margin: 0; min-width: 0; }
+.save10 .fld > span { display: block; color: var(--muted); font-size: 12.5px; margin-bottom: 5px; }
+.save10 .fld .row { flex-wrap: nowrap; }
+.save10 .sv-dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 12.5px; }
+.save10 .chk, .save10 .sv-room { grid-column: 1 / -1; }
+.save10 .chk.off { opacity: .65; }
+.sv-room { padding: 9px 12px; border-radius: 10px; border: 1px solid #ffb020; color: #ffd48a; font-size: 13px; }
+/* shortcuts that can be changed */
+.keys10 { grid-template-columns: auto 1fr auto 1fr; }
+.keys10 .kb { justify-self: start; min-width: 46px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.keys10 .kb:hover, .keys10 .kb:focus-visible { border-color: var(--accent); }
+.keys10 .kb.own { border-color: var(--accent); }
+.keys10 .kb.wait { background: var(--accent); color: #fff; }
+@media (max-width: 760px) { .keys10 { grid-template-columns: auto 1fr; } .save10 { grid-template-columns: 1fr; } }
+
+/* the channel's logo */
+.brand-logo10 { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.brand-logo10.none { border-style: dashed; }
+.brand-logo10:hover, .brand-logo10:focus-visible { border-color: var(--accent); }
+.brand-logo10 img, .brand-logo10 > svg { width: 52px; height: 52px; flex: 0 0 52px; object-fit: contain; }
+.brand-logo10 img.round { border-radius: 50%; object-fit: cover; }
+.brand-logo10 > svg { padding: 12px; border-radius: 10px; background: var(--accent-soft); stroke: var(--accent); fill: none; stroke-width: 1.8; }
+.brand-logo10 b { display: block; font-size: 13.5px; }
+.brand-logo10 small { color: var(--muted); font-size: 12px; }

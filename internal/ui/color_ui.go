@@ -299,6 +299,10 @@ func (a *App) runCommandFile() {
 	case "theme": // the studio changed the colours
 		a.store.Refresh()
 		a.emit("theme", a.store.Get().Theme)
+	case "saved": // the studio finished saving a video
+		if a.store.Get().Notify {
+			a.wv.Dispatch(func() { a.tray.Notify(i18n.T("انحفظ الفيديو ✓"), value) })
+		}
 	case "lib": // the studio saved a clip
 		a.emit("rec_clips", a.rec.Library().List())
 	case "rec":

@@ -13,6 +13,42 @@
    {
     "ar": "المشاريع الكبيرة صارت أخف: التعديل والتكبير بالخط الزمني أسرع، وموجات الصوت ما تختفي بالمقاطع الطويلة.",
     "en": "Big projects are lighter: editing and zooming the timeline are faster, and sound waves no longer disappear on long clips."
+   },
+   {
+    "ar": "حفظ الفيديو صار أسهل: تكتب اسمه وتختار مكانه قبل ما يبدأ، وتقدر تحفظ جزء منه بس، وينبهك إذا المساحة قليلة. ولما يخلص يطلع لك تنبيه وصوت.",
+    "en": "Saving a video is easier: type its name and pick its folder first, save only a part of it, and get a warning when the drive is nearly full. A notification and a sound tell you when it is done."
+   },
+   {
+    "ar": "اختصارات الأستديو تغيّرها على كيفك، أو تختار «مثل سوني فيقاس» بضغطة.",
+    "en": "Change the studio's shortcuts, or pick “Like Sony Vegas” with one click."
+   },
+   {
+    "ar": "ترجع لمشروعك وتلقى المؤشر بنفس المكان اللي وقفت عنده.",
+    "en": "Open a project again and the playhead is where you left it."
+   },
+   {
+    "ar": "شعار قناتك له مكان واضح بالمقدمات والخاتمات، والقوالب اللي تستخدمها أكثر تطلع أول.",
+    "en": "Your channel's logo has a clear place in intros and outros, and what you use most comes first."
+   },
+   {
+    "ar": "احفظ إعدادات الأستديو بملف وأرسلها لربعك.",
+    "en": "Save your studio settings as a file and send them to friends."
+   },
+   {
+    "ar": "أزرار بمكتبة ألعابك تفتح لك تقييم اللعبة وكم تاخذ لين تختمها.",
+    "en": "Buttons in your game library open a game's ratings and how long it takes to finish."
+   },
+   {
+    "ar": "كبّر الخط والأزرار من الإعدادات، والرئيسية تطلع لك اللي تستخدمه أكثر.",
+    "en": "Make texts and buttons larger in Settings; the home page shows what you use most."
+   },
+   {
+    "ar": "صلّحنا متوسط الفريمات اللي كان يطلع فاضي، والإعادة الفورية اللي ما تنحفظ أحياناً.",
+    "en": "Fixed: the average frame rate that stayed empty, and instant replays that sometimes weren't saved."
+   },
+   {
+    "ar": "إذا برنامج ثاني ماخذ اختصار التسجيل، نختار لك واحد فاضي ونقولك. ورسائل الخطأ صارت أوضح.",
+    "en": "If another program has a recording shortcut, a free one is picked and you are told. Error messages are clearer."
    }
   ]
  },

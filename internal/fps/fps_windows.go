@@ -244,7 +244,7 @@ func (c *Counter) startSession() error {
 	}
 
 	r, _, _ = procEnableTrace2.Call(uintptr(c.session), uintptr(unsafe.Pointer(&dxgiProvider)),
-		enableProvider, traceLevelVerbose, ^uintptr(0), ^uintptr(0), 0, 0)
+		enableProvider, traceLevelVerbose, ^uintptr(0), 0, 0, 0) // any keyword; asking for all of them at once lets nothing through
 	if r != 0 {
 		c.stopSession()
 		return syscall.Errno(r)

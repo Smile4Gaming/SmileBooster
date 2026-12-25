@@ -1,0 +1,61 @@
+package studio
+
+import "strings"
+
+// saveName is the name of a saved video without its ending: what the user
+// typed (with the kind after it when several are saved), or the clip's name
+// and the kind.
+func saveName(clip string, m ExportMedia, kind string) string {
+	if t := fileName(m.Title); t != "" {
+		if m.Several {
+			return t + " - " + kind
+		}
+		return t
+	}
+	if n := fileName(m.Name); n != "" {
+		kind = n
+	}
+	return clip + " - " + kind
+}
+
+// fileName keeps only what Windows allows in a file's name.
+func fileName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 32 || strings.ContainsRune(`<>:"/\|?*`, r) {
+			return -1
+		}
+		return r
+	}, s)
+	if r := []rune(s); len(r) > 60 {
+		s = string(r[:60])
+	}
+	s = strings.Trim(s, " .")
+	switch strings.ToUpper(s) { // names Windows keeps for itself
+	case "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "LPT1", "LPT2", "LPT3":
+		s = "_" + s
+	}
+	return s
+}
+
+// ExportMedia is what the page drew for a video that is being saved, and its name.
+type ExportMedia struct {
+	Overlays map[string]FrameList `json:"overlays"`
+	Captions FrameList            `json:"captions"`
+	CapY     int                  `json:"cap_y"`
+	Name     string               `json:"name"`    // what the file is called after the clip's name ("" = the preset's)
+	Title    string               `json:"title"`   // the whole name the user typed ("" = the clip's name)
+	Several  bool                 `json:"several"` // more than one version: the kind goes after the title
+	// videos over the video: their drawn shape and border
+	Pips map[string]struct {
+		Mask  string `json:"mask"`
+		Frame string `json:"frame"`
+	} `json:"pips"`
+	Luts  map[string]string `json:"luts"`   // colour tables
+	LutOf map[string]string `json:"lut_of"` // piece or overlay id -> its table
+}
+
+// FrameList is drawn pictures with how long each shows.
+type FrameList struct {
+	Files []string  `json:"files"`
+	Durs  []float64 `json:"durs"`
+}

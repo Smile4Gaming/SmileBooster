@@ -24,3 +24,17 @@ func TestParse(t *testing.T) {
 		t.Errorf("F13 = %x", vk)
 	}
 }
+
+func TestSpares(t *testing.T) {
+	got := Spares("Ctrl+Alt+S", "Ctrl+Alt+Shift+F9", "Ctrl+Alt+R")
+	if len(got) < 8 || got[0] != "Ctrl+Alt+Shift+S" {
+		t.Fatal(got)
+	}
+	seen := map[string]bool{}
+	for _, c := range got {
+		if _, _, ok := Parse(c); !ok || seen[c] || c == "Ctrl+Alt+S" || c == "Ctrl+Alt+Shift+F9" {
+			t.Fatal(c, got)
+		}
+		seen[c] = true
+	}
+}

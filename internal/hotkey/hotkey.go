@@ -120,3 +120,28 @@ func Normalize(s string) string {
 	}
 	return strings.Join(append(b, key), "+")
 }
+
+// Spares are shortcuts to try, in order, when the wanted one is taken: first
+// the same key with other modifiers, then keys few programs use. The ones in
+// used are left out.
+func Spares(want string, used ...string) []string {
+	skip := map[string]bool{Normalize(want): true}
+	for _, u := range used {
+		skip[Normalize(u)] = true
+	}
+	key := want[strings.LastIndex(want, "+")+1:]
+	list := []string{"Ctrl+Alt+Shift+" + key, "Ctrl+Shift+Alt+F9"}
+	for _, m := range []string{"Ctrl+Alt+", "Ctrl+Alt+Shift+"} {
+		for _, k := range []string{"F9", "F10", "F11", "F7", "F8", "F6", "F5"} {
+			list = append(list, m+k)
+		}
+	}
+	var out []string
+	for _, c := range list {
+		if n := Normalize(c); n != "" && !skip[n] {
+			skip[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
+}

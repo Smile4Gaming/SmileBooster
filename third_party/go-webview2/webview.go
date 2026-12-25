@@ -415,6 +415,14 @@ func (w *webview) Wake() {
 	}
 }
 
+// SetZoom makes everything on the page larger or smaller (1 = 100%). Call it
+// on the UI thread.
+func (w *webview) SetZoom(z float64) {
+	if s, ok := w.browser.(interface{ SetZoom(float64) }); ok {
+		s.SetZoom(z)
+	}
+}
+
 // kicker is a browser that can draw its page anew, load it again and
 // report failures.
 type kicker interface {

@@ -55,6 +55,8 @@ var (
 	bumpers2JS string
 	//go:embed web/part9.js
 	part9JS string
+	//go:embed web/part10.js
+	part10JS string
 	//go:embed web/part8.js
 	part8JS string
 	//go:embed web/stickers.js
@@ -239,6 +241,9 @@ func runStudio(file string, trim bool, projectPath string) {
 	}
 	a.wv.SetSize(min(int(1100*scale), int(float64(sw)*0.95)), min(int(700*scale), int(float64(sh)*0.92)), webview2.HintMin)
 	a.bind()
+	if z := a.store.Get().UIScale; z != 1 {
+		a.wv.SetZoom(z)
+	}
 	a.watchStart()
 	a.wv.Navigate(srv.Base())
 	a.wv.Run()
@@ -312,7 +317,7 @@ func (a *app) page() []byte {
 	html := strings.Replace(pageHTML, "/*LOGO*/", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(logoPNG), 1)
 	css := strings.Replace(pageCSS, "/*FONT*/", "data:font/ttf;base64,"+base64.StdEncoding.EncodeToString(fontTTF), 1)
 	html = strings.Replace(html, "/*CSS*/", css, 1)
-	js := "window.THEME = " + strconv.Quote(a.store.Get().Theme) + ";\n" + theme.JS + "\n" + packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + bumpersJS + "\n" + bumpers2JS + "\n" + part8JS + "\n" + part9JS + "\n" + pageJS
+	js := "window.THEME = " + strconv.Quote(a.store.Get().Theme) + ";\n" + theme.JS + "\n" + packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + bumpersJS + "\n" + bumpers2JS + "\n" + part8JS + "\n" + part9JS + "\n" + part10JS + "\n" + pageJS
 	if i18n.English() {
 		html = strings.Replace(html, `<html lang="ar" dir="rtl">`, `<html lang="en" dir="ltr">`, 1)
 		dict := strings.ReplaceAll(string(i18n.DictJSON()), "</", `<\/`)
@@ -716,6 +721,11 @@ func (a *app) known(file string) string {
 }
 
 func (a *app) outFolder() string {
+	if f := a.store.Get().StudioFolder; f != "" {
+		if st, err := os.Stat(f); err == nil && st.IsDir() { // a drive that was taken out: the usual folder
+			return f
+		}
+	}
 	if f := a.store.Get().Rec.Folder; f != "" {
 		return f
 	}
@@ -769,27 +779,6 @@ func (a *app) end() {
 	a.busy.Store(false)
 }
 
-// FrameList is drawn pictures with how long each shows.
-type FrameList struct {
-	Files []string  `json:"files"`
-	Durs  []float64 `json:"durs"`
-}
-
-// ExportMedia is what the page drew for an export.
-type ExportMedia struct {
-	Overlays map[string]FrameList `json:"overlays"`
-	Captions FrameList            `json:"captions"`
-	CapY     int                  `json:"cap_y"`
-	Name     string               `json:"name"` // what the file is called after the clip's name ("" = the preset's)
-	// videos over the video: their drawn shape and border
-	Pips map[string]struct {
-		Mask  string `json:"mask"`
-		Frame string `json:"frame"`
-	} `json:"pips"`
-	Luts  map[string]string `json:"luts"`   // colour tables
-	LutOf map[string]string `json:"lut_of"` // piece or overlay id -> its table
-}
-
 func (a *app) addClip(out string, dur float64, w, h int, codec string, tracks []string, edited bool, kinds []string, trail *recorder.CursorTrail) recorder.Clip {
 	c := recorder.Clip{File: out, Title: strings.TrimSuffix(filepath.Base(out), ".mp4"), Game: a.clip.Game,
 		Date: time.Now().Format("2006-01-02 15:04"), Duration: dur, Tracks: tracks, Codec: codec, Width: w, Height: h,
@@ -826,7 +815,7 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 	folder := a.outFolder()
 	_ = os.MkdirAll(folder, 0o755)
 	if presetName == "copy" {
-		a.exportCopy(ctx, p, folder)
+		a.exportCopy(ctx, p, folder, m)
 		return
 	}
 	pr, ok := a.presetFor(presetName, p.Vertical.On)
@@ -899,7 +888,7 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 		}
 	}
 	base := strings.TrimSuffix(filepath.Base(a.info.File), filepath.Ext(a.info.File))
-	out := recorder.UniquePath(filepath.Join(folder, base+" - "+cmp.Or(fileName(m.Name), pr.suffix)+"."+ext))
+	out := recorder.UniquePath(filepath.Join(folder, saveName(base, m, pr.suffix)+"."+ext))
 	o.Out = out + ".saving." + ext
 	zoom := ZoomPath(a.trail, p.Zoom.Regions, p.Zoom.Level, p.Width, p.Height, p.Duration)
 	args, err := BuildExport(p, o, zoom)
@@ -1023,13 +1012,13 @@ func (a *app) sizeTest(key string, p *Project, name string) {
 }
 
 // exportCopy saves the kept pieces without making the picture again.
-func (a *app) exportCopy(ctx context.Context, p *Project, folder string) {
+func (a *app) exportCopy(ctx context.Context, p *Project, folder string, m ExportMedia) {
 	if !p.OnlyCuts() {
 		a.emit("st_export", map[string]any{"error": i18n.T("الحفظ بدون إعادة ضغط ينفع بس للقص. فيه تعديلات ثانية، اختار جودة ثانية.")})
 		return
 	}
 	base := strings.TrimSuffix(filepath.Base(a.info.File), filepath.Ext(a.info.File))
-	out := recorder.UniquePath(filepath.Join(folder, base+" - "+i18n.T("مونتاج")+".mp4"))
+	out := recorder.UniquePath(filepath.Join(folder, saveName(base, m, i18n.T("مونتاج"))+".mp4"))
 	tmp := out + ".saving.mp4"
 	list := filepath.Join(a.cache, "copy.txt")
 	var b strings.Builder
@@ -1153,20 +1142,6 @@ func joinAll(dir string, files []string) []string {
 	return out
 }
 
-// fileName keeps what Windows allows in a file's name.
-func fileName(s string) string {
-	s = strings.Map(func(r rune) rune {
-		if r < 32 || strings.ContainsRune(`<>:"/\|?*`, r) {
-			return -1
-		}
-		return r
-	}, s)
-	if r := []rune(s); len(r) > 60 {
-		s = string(r[:60])
-	}
-	return strings.Trim(s, " .")
-}
-
 func safeFile(s string) string {
 	return strings.Map(func(r rune) rune {
 		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' || r == '.' {
@@ -1267,6 +1242,7 @@ func (a *app) bind() {
 			"cursor": a.trail != nil, "folder": a.outFolder(), "whisper": whisperState(a.dataDir),
 			"capOpt": CapOpts{Model: a.store.Get().CapModel, Words: a.store.Get().CapWords, Fixes: a.store.Get().CapFixes},
 			"panels": a.store.Get().StudioPanels, "brand": a.store.Get().StudioBrand, "formats": a.store.Get().StudioFormats,
+			"keys": a.store.Get().StudioKeys, "view": a.loadView(),
 			"cpus": runtime.NumCPU(), "projectPath": a.projPath,
 		}
 	})
@@ -1301,6 +1277,7 @@ func (a *app) bind() {
 	a.bindProjects(b)
 	a.bindMedia(b)
 	a.bindWatch(b)
+	a.bindSaving(b)
 	b("stZoomPath", func(regions []Range, level float64) []ZoomPart {
 		return ZoomPath(a.trail, regions, level, a.info.Width, a.info.Height, a.info.Duration)
 	})

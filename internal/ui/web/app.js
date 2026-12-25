@@ -93,6 +93,31 @@ function toast(text, kind = '') {
   setTimeout(() => el.remove(), 4600);
 }
 
+// what went wrong in plain words, from the system's own message
+function whyOf(e) {
+  const s = String((e && e.message) || e || '');
+  if (/[\u0600-\u06ff]/.test(s)) return s; // already a clear sentence
+  const m = [
+    [/access is denied|permission|privilege|0x80070005/i, 'ويندوز ما عطى البرنامج صلاحية. شغّله كمسؤول وجرّب.', "Windows didn't allow it. Run the program as administrator and try again."],
+    [/not enough space|no space|disk full/i, 'ما في مساحة كافية بالقرص. فضّي شوية وجرّب.', 'The disk is full. Free some space and try again.'],
+    [/being used by another process|sharing violation|locked/i, 'الملف مفتوح ببرنامج ثاني. سكّره وجرّب.', 'Another program has the file open. Close it and try again.'],
+    [/cannot find|no such file|not found|does not exist/i, 'الملف مو موجود. يمكن انحذف أو انتقل.', 'The file is missing. It may have been moved or deleted.'],
+    [/timeout|timed out|deadline|no such host|connection|network|dial/i, 'ما قدرنا نوصل للنت. تأكد من الاتصال وجرّب.', "The internet couldn't be reached. Check the connection and try again."],
+  ].find((x) => x[0].test(s));
+  return m ? T(m[1], m[2]) : T('صار شي غير متوقع. التفاصيل بصفحة «السجل».', 'Something unexpected happened. The details are on the Log page.');
+}
+// an error with its reason and a button that does the same thing again
+function oops(what, e, again) {
+  toast(what + ' ' + whyOf(e), 'err');
+  try { if (e && window.gbLogLine) gbLogLine(what + ' ' + String((e && e.message) || e)); } catch (x) { /* only a note */ }
+  const el = $('toasts').lastElementChild;
+  if (!again || !el) return;
+  const b = document.createElement('button');
+  b.className = 'btn small'; b.textContent = T('جرّب مرة ثانية', 'Try again');
+  b.onclick = () => { el.remove(); again(); };
+  el.appendChild(b);
+}
+
 function modal(title, html, okText = T('تمام', 'OK'), danger = false, hideCancel = false, cancelText = '') {
   return new Promise((resolve) => {
     $('mTitle').textContent = title;
@@ -119,6 +144,7 @@ function go(page) {
   if (typeof glossify === 'function') setTimeout(() => glossify($('page-' + page)), 0);
   document.querySelectorAll('.page').forEach((p) => p.classList.toggle('on', p.id === 'page-' + page));
   $('main').scrollTop = 0;
+  pageUsed(page);
   clearInterval(S.procTimer); clearInterval(S.ramTimer); clearInterval(S.usageTimer);
   if (page === 'settings') { loadUsage(); S.usageTimer = setInterval(loadUsage, 2000); }
   if (page === 'procs') { loadProcs(); S.procTimer = setInterval(loadProcs, 2500); }
@@ -127,6 +153,7 @@ function go(page) {
   if (page === 'network') { loadNet(); call('gbTTState').then(renderTT).catch(() => {}); }
   if (page === 'record') loadRec();
   if (page === 'library') { loadLib(); loadProjects(); }
+  if (page === 'settings') scaleShow();
   if ((page === 'record') !== !!S.metersOn) { S.metersOn = page === 'record'; call('gbRecMeters', S.metersOn).catch(() => {}); call('gbRecPreview', S.metersOn).catch(() => {}); prevStream(S.metersOn); }
   if (page === 'record') call('gbRecCameras').catch(() => {});
   if (page === 'optimizer') loadOpt();
@@ -145,6 +172,36 @@ function go(page) {
   if (page === 'specs' && !S.healthLoaded) loadHealth();
   if (page === 'updates') enterUpdates();
   if (page === 'log') { const v = $('logView'); v.scrollTop = v.scrollHeight; }
+}
+
+/* ------------------------------------------------------------ the home page shows what is used most */
+let useTimer = null;
+function pageUsed(id) {
+  if (!S.settings || id === 'home') return;
+  const u = S.settings.page_use = S.settings.page_use || {};
+  u[id] = (u[id] || 0) + 1;
+  if (Object.values(u).reduce((a, b) => a + b, 0) > 300) for (const k in u) { u[k] = Math.floor(u[k] / 2); if (!u[k]) delete u[k]; } // what you like now counts more
+  clearTimeout(useTimer); useTimer = setTimeout(() => call('gbPageUse', u).catch(() => {}), 1500);
+}
+// the big buttons in the order of use; the last two places can be taken by
+// pages opened often that have no button yet. Set once, when the program opens.
+function homeOrder() {
+  const box = $('homeBig'), u = (S.settings || {}).page_use || {};
+  if (!box || Object.values(u).reduce((a, b) => a + b, 0) < 12) return;
+  const own = [...box.children].map((el, i) => ({ el, i, n: u[el.dataset.use] || 0 }));
+  const have = new Set(own.map((x) => x.el.dataset.use));
+  const more = [...document.querySelectorAll('.nav button[data-page]')].filter((b) => !have.has(b.dataset.page) && b.dataset.page !== 'home' && (u[b.dataset.page] || 0) >= 8)
+    .map((b) => ({ page: b.dataset.page, n: u[b.dataset.page], b })).sort((a, b) => b.n - a.n).slice(0, 2);
+  own.sort((a, b) => b.n - a.n || a.i - b.i);
+  for (const m of more) {
+    const last = own[own.length - 1]; if (last.n >= m.n) break;
+    const el = document.createElement('button');
+    el.className = 'action'; el.dataset.use = m.page;
+    el.innerHTML = `${m.b.querySelector('svg').outerHTML}<b>${esc([...m.b.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join('').trim())}</b><span>${T('تفتحها واجد', 'You open it often')}</span>`;
+    el.addEventListener('click', () => go(m.page));
+    last.el.remove(); own.pop(); own.unshift({ el, i: -1, n: m.n });
+  }
+  own.sort((a, b) => b.n - a.n || a.i - b.i).forEach((x) => box.appendChild(x.el));
 }
 
 /* ------------------------------------------------------------ usage (Settings) */
@@ -174,7 +231,7 @@ function readInput(el) {
 async function setSetting(key, value, after) {
   try {
     S.settings = await call('gbSetSetting', key, value);
-  } catch (e) { toast(T('تعذر حفظ الإعداد: ', "Couldn't save the setting: ") + e, 'err'); }
+  } catch (e) { oops(T('ما انحفظ الإعداد.', "The setting wasn't saved."), e, () => setSetting(key, value, after)); }
   renderSettings();
   if (after === 'procs') loadProcs();
   if (after === 'overlay' || key.startsWith('overlay_') || key.startsWith('temp_')) call('gbOverlay', 'refresh').catch(() => {});
@@ -282,7 +339,7 @@ function ring(id, value, max, cls, text, unit = '') {
 
 function toggleMode() {
   $('toggleBtn').disabled = true;
-  call('gbToggle').catch((e) => { toast(String(e), 'err'); $('toggleBtn').disabled = false; });
+  call('gbToggle').catch((e) => { oops(T('ما تغيّر وضع اللعب.', "Game mode didn't change."), e, toggleMode); $('toggleBtn').disabled = false; });
 }
 
 /* ------------------------------------------------------------ readings */
@@ -1894,7 +1951,7 @@ function renderGames() {
 
 async function addGame(name) {
   if (!name) return;
-  try { S.settings = await call('gbAddGame', name); renderGames(); toast(T('تمت إضافة ', 'Added ') + name); } catch (e) { toast(String(e), 'err'); }
+  try { S.settings = await call('gbAddGame', name); renderGames(); toast(T('تمت إضافة ', 'Added ') + name); } catch (e) { oops(T('ما انضافت اللعبة.', "The game wasn't added."), e); }
 }
 
 function bindGames() {
@@ -1942,7 +1999,7 @@ function scanClean() {
   S.scanned = true;
   cleanBusy(true);
   $('cleanStatus').textContent = T('جاري الفحص...', 'Scanning...');
-  call('gbCleanScan').catch((e) => { cleanBusy(false); toast(String(e), 'err'); });
+  call('gbCleanScan').catch((e) => { cleanBusy(false); oops(T('ما كمل الفحص.', "The look-over didn't finish."), e, scanClean); });
 }
 
 function onCleanScan(targets) {
@@ -1964,7 +2021,7 @@ async function confirmClean() {
   if (!(await modal(T('تأكيد التنظيف', 'Confirm cleaning'), html, T('نظّف', 'Clean'), recycle))) return;
   cleanBusy(true);
   $('cleanStatus').textContent = T('جاري التنظيف...', 'Cleaning...');
-  call('gbClean', chosen.map((t) => t.key)).catch((e) => { cleanBusy(false); toast(String(e), 'err'); });
+  call('gbClean', chosen.map((t) => t.key)).catch((e) => { cleanBusy(false); oops(T('ما كمل التنظيف.', "The cleaning didn't finish."), e); });
 }
 
 function onCleanDone(r) {
@@ -3253,6 +3310,14 @@ function loadLauncher() {
   call('gbLibGames').then((l) => { if (Array.isArray(l)) { S.lch.list = l; renderLauncher(); } }).catch(() => {});
   call('gbLibFolders').then((d) => { S.lch.dirs = Array.isArray(d) ? d : []; renderLchDirs(); }).catch(() => {});
 }
+// the websites about a game: their short name, and what is there
+function lchSites(g) {
+  return [
+    g.steam ? ['steam', 'Steam', T('تقييم اللاعبين', 'Players’ rating'), T('يفتح صفحة اللعبة بستيم: كم واحد مدحها وكم واحد ذمها', 'Opens the game on Steam: how many liked it and how many didn’t')] : null,
+    ['metacritic', 'Metacritic', T('تقييم النقاد', 'Critics’ rating'), T('يدوّر عليها بموقع يجمع تقييم المواقع والمجلات من 100', 'Looks it up on a site that gathers reviewers’ scores out of 100')],
+    ['hltb', 'HowLongToBeat', T('كم تاخذ لين تختمها', 'How long to finish'), T('يدوّر عليها بموقع يقول كم ساعة القصة، وكم ساعة مع المهام الجانبية', 'Looks it up on a site that says how many hours the story takes, and with the side quests')],
+  ].filter(Boolean);
+}
 function renderLauncher() {
   const all = S.lch.list;
   const grid = $('lchGrid');
@@ -3275,7 +3340,8 @@ function renderLauncher() {
   hero.hidden = !lastG || !!q;
   if (lastG && !q) {
     hero.style.backgroundImage = lastG.hero || lastG.cover ? `url('${(lastG.hero || lastG.cover).replace(/'/g, '%27')}')` : '';
-    hero.innerHTML = `<div class="in"><div><small>${T('آخر لعبة لعبتها', 'Last played')}</small><h2>${esc(lastG.name)}</h2><p>${esc(lchPlayed(lastG))} · ${esc(lchAgo(lastG.last))}</p></div>
+    hero.innerHTML = `<div class="in"><div class="lch-last"><small>${T('آخر لعبة لعبتها', 'Last played')}</small><h2>${esc(lastG.name)}</h2><p>${esc(lchPlayed(lastG))} · ${esc(lchAgo(lastG.last))}</p></div>
+      <div class="lch-sites">${lchSites(lastG).map(([k, n, d, t]) => `<button data-site="${k}" data-gid="${esc(lastG.id)}" title="${esc(t)}"><b translate="no">${n}</b><small>${esc(d)}</small></button>`).join('')}</div>
       <button class="btn primary" data-play="${esc(lastG.id)}"><svg><use href="#i-play"/></svg>${T('كمّل اللعب', 'Keep playing')}</button></div>`;
   }
   const nHidden = all.filter((g) => g.hidden).length;
@@ -3288,6 +3354,7 @@ function renderLauncher() {
     <div class="lch-art">${lchArt(g)}<button class="lch-play" data-play="${esc(g.id)}" aria-label="${esc(T('العب ', 'Play ') + g.name)}"><svg><use href="#i-play"/></svg>${T('العب', 'Play')}</button></div>
     <button class="lch-more" data-more="${esc(g.id)}" aria-label="${esc(T('خيارات ', 'Options for ') + g.name)}" aria-expanded="${S.lch.menu === g.id}">⋯</button>
     ${S.lch.menu === g.id ? `<div class="lch-menu" role="menu">
+      ${lchSites(g).map(([k, n, d, t]) => `<button role="menuitem" class="site" data-site="${k}" data-gid="${esc(g.id)}" title="${esc(t)}"><b translate="no">${n}</b><small>${esc(d)}</small></button>`).join('')}<hr>
       <button role="menuitem" data-folder="${esc(g.id)}">${T('افتح مكان اللعبة', 'Show the game’s folder')}</button>
       <button role="menuitem" data-hide="${esc(g.id)}" data-on="${g.hidden ? 0 : 1}">${g.hidden ? T('رجّعها للمكتبة', 'Show it again') : T('اخفها من المكتبة', 'Hide it from the library')}</button>
       ${g.mine ? `<button role="menuitem" data-remove="${esc(g.id)}">${T('شيلها من المكتبة', 'Remove it from the library')}</button>` : ''}
@@ -3320,11 +3387,22 @@ function launcherInit() {
   $('lchDirAdd').addEventListener('click', () => call('gbLibFolderAdd').then((d) => {
     if (Array.isArray(d)) { S.lch.dirs = d; renderLchDirs(); toast(T('انضاف المجلد. ندوّر على الألعاب اللي فيه...', 'Folder added. Looking for the games in it...'), 'ok'); }
   }).catch(() => {}));
+  // right click on a game: the same menu as its three dots
+  page.addEventListener('contextmenu', (e) => {
+    const c = e.target.closest('.lch-card[data-id]'); if (!c) return;
+    e.preventDefault(); S.lch.menu = c.dataset.id; renderLauncher();
+    const m = page.querySelector('.lch-menu button'); if (m) m.focus();
+  });
   page.addEventListener('click', (e) => {
     let b;
     if ((b = e.target.closest('[data-from]'))) { S.lch.from = b.dataset.from; renderLauncher(); return; }
     if ((b = e.target.closest('[data-dirdel]'))) {
       call('gbLibFolderRemove', b.dataset.dirdel).then((d) => { if (Array.isArray(d)) { S.lch.dirs = d; renderLchDirs(); } }).catch(() => {});
+      return;
+    }
+    if ((b = e.target.closest('[data-site]'))) {
+      call('gbLibSite', b.dataset.gid, b.dataset.site).then((ok) => { if (!ok) toast(T('ما لقينا صفحة لهاللعبة.', 'No page for this game.'), 'warn'); }).catch(() => {});
+      if (S.lch.menu) { S.lch.menu = ''; renderLauncher(); }
       return;
     }
     if ((b = e.target.closest('[data-play]'))) { lchPlay(b.dataset.play, b); return; }
@@ -3479,18 +3557,23 @@ function blockBrowserKeys() {
   });
 }
 
+function scaleShow() { const v = +((S.settings || {}).ui_scale || 1); document.querySelectorAll('#scaleSeg button').forEach((b) => { const on = Math.abs(+b.dataset.v - v) < 0.01; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+function scaleInit() {
+  $('scaleSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; setSetting('ui_scale', +b.dataset.v).then(scaleShow); });
+  scaleShow();
+}
 async function start() {
   blockBrowserKeys();
   document.querySelectorAll('.nav button[data-page]').forEach((b) => b.addEventListener('click', () => go(b.dataset.page)));
   bindSettings(); bindProcs(); bindGames(); bindClean();
   let init;
-  try { init = await call('gbInit'); } catch (e) { toast(T('تعذر الاتصال بالبرنامج: ', "Couldn't connect to the program: ") + e, 'err'); return; }
+  try { init = await call('gbInit'); } catch (e) { oops(T('ما قدرنا نفتح الواجهة.', "The window couldn't start."), e, () => location.reload()); return; }
   S.settings = init.settings; S.state = init.state; S.admin = init.admin; S.version = init.version;
   S.targets = init.targets || []; S.pawnio = init.pawnio || ''; S.startup = init.startup;
   $('adminBanner').style.display = S.admin ? 'none' : '';
   $('startupToggle').checked = !!init.startup;
   renderSettings(); renderState(); renderGames(); renderClean(); renderFoot();
-  easeInit();
+  easeInit(); homeOrder(); scaleInit();
   (init.log || []).forEach(appendLog);
   if (init.reading) onReading(init.reading);
   else { gauge($('gCpu'), null, 'c-muted'); gauge($('gGpu'), null, 'c-muted'); }

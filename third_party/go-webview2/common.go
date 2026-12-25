@@ -46,6 +46,10 @@ type WebView interface {
 	Sleep()
 	Wake()
 
+	// SetZoom makes everything on the page larger or smaller (1 = 100%).
+	// It must be called on the UI thread.
+	SetZoom(z float64)
+
 	// Kick hides the page and shows it again, so WebView2 draws it anew (a
 	// window left blank after a resize). Reload loads the page again. Both
 	// must be called on the UI thread.

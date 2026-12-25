@@ -51,6 +51,10 @@ jobs:
       - name: Test
         run: go test ./...
 
+      # the frame counter against something that really draws
+      - name: Frame counter
+        run: go test -count=1 -v ./internal/fps
+
       # the reviews program of the site starts with the fewest rights
       - name: Reviews service
         shell: powershell

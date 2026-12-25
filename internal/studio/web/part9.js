@@ -178,7 +178,7 @@ function presetCards() {
     <label class="chk exp-multi" style="margin-top:10px"><input type="checkbox" id="expMulti" ${multi ? 'checked' : ''}> ${T('احفظ أكثر من نسخة مرة وحدة', 'Save more than one version at once')}</label>
     ${multi ? `<div class="foot">${n > 1 ? T(`بيحفظ ${copiesAr(n)} ورا بعض، كل وحدة باسم يوضح نوعها.`, `Saves ${n} versions one after another, each named for its kind.`) : T('اختار نسختين أو أكثر.', 'Pick two or more versions.')}</div>` : ''}
     ${loudRow()}
-    <div class="foot" style="margin-top:12px">${szBase()}${cur && cur.f.w ? T('الفيديو بيطلع بالمقاس', 'The video comes out at') + ` <span translate="no" dir="ltr">${cur.f.w}×${cur.f.h}</span>.` : S.P.vertical.on ? T('الفيديو بيطلع طولي 9:16.', 'The video comes out vertical 9:16.') : T('الفيديو بيطلع عرضي مثل الأصلي.', 'The video comes out landscape like the original.')} ${T('المقطع الأصلي يبقى مثل ما هو.', 'The original clip stays as it is.')}<br>${T('يحفظ في', 'Saves to')}: <span translate="no" dir="ltr">${esc(S.init.folder)}</span></div>`;
+    <div class="foot" style="margin-top:12px">${szBase()}${cur && cur.f.w ? T('الفيديو بيطلع بالمقاس', 'The video comes out at') + ` <span translate="no" dir="ltr">${cur.f.w}×${cur.f.h}</span>.` : S.P.vertical.on ? T('الفيديو بيطلع طولي 9:16.', 'The video comes out vertical 9:16.') : T('الفيديو بيطلع عرضي مثل الأصلي.', 'The video comes out landscape like the original.')} ${T('المقطع الأصلي يبقى مثل ما هو.', 'The original clip stays as it is.')}</div>${saveBox()}`;
 }
 // the line with the size, for the way that is picked
 function szBase() {
@@ -241,7 +241,7 @@ function sizeWarn(f) {
   const [w, h, fps] = fmtSize(f), k = f.mb * 0.96 * 8 * 1048576 / 1000 / outDur() - (f.acodec === 'none' ? 0 : f.akbps || 0), need = w * h * fps * 0.035 * ({ hevc: 0.62, av1: 0.5, vp9: 0.65, mpeg4: 1.8 }[f.vcodec] || 1) / 1000;
   return k < need ? `<div class="foot c-warn" style="margin-top:6px">${T('الحجم صغير على هالطول والوضوح، والصورة بتطلع مربعات. قلل الوضوح أو الفريمات، أو كبّر الحجم.', 'This is small for the length and resolution, so the picture will look blocky. Lower the resolution or the frames, or allow a bigger file.')}</div>` : '';
 }
-function fmtDraw() { const m = $('mBody'); m.innerHTML = S9.edit ? fmtEditor() : presetCards(); if (S9.edit) framePreview(); $('mOk').style.display = S9.edit ? 'none' : ''; $('mTitle').textContent = S9.edit ? T('إعداد حفظ خاص', 'Your own way of saving') : T('احفظ الفيديو', 'Save the video'); }
+function fmtDraw() { const m = $('mBody'); m.innerHTML = S9.edit ? fmtEditor() : presetCards(); if (!S9.edit) roomShow(); if (S9.edit) framePreview(); $('mOk').style.display = S9.edit ? 'none' : ''; $('mTitle').textContent = S9.edit ? T('إعداد حفظ خاص', 'Your own way of saving') : T('احفظ الفيديو', 'Save the video'); }
 function fmtBind() {
   const m = $('mBody'), F = fmts();
   m.oninput = (e) => { const el = e.target; if (S9.edit && el.id === 'feName') S9.edit.name = el.value; else if (S9.edit && el.type === 'range' && el.dataset.fe) { S9.edit.f[el.dataset.fe] = +el.value; const b = el.closest('.fld').querySelector('label b'); if (b) b.textContent = el.value + '%'; if (el.dataset.fe === 'pos') framePreview(); } };
@@ -383,7 +383,7 @@ function p9Brand(box, kind) {
     (kind === 'outro' ? inp('msg', T('الكلام الكبير', 'Big words'), T('شكراً للمشاهدة', 'Thanks for watching')) : '') + inp('name', T('اسم القناة', 'Channel name'), T('اسم قناتك', 'Your channel')) + inp('tag', T('سطر صغير (اختياري)', 'Small line (optional)'), T('مثال: أقوى لحظات اللعب', 'e.g. Best gaming moments')) +
     fld(T('الألوان', 'Colours'), null, `<div class="row"><input type="color" data-p9b="c1" aria-label="${T('اللون الأول', 'First colour')}" value="${toHex(b.c1)}"><input type="color" data-p9b="c2" aria-label="${T('اللون الثاني', 'Second colour')}" value="${toHex(b.c2)}"></div>`) +
     (kind === 'outro' ? `<div class="lbl">${T('حساباتك', 'Your accounts')}</div>` + BUMP_PLACES.map(([k, n]) => fld(k === 'web' ? T('موقع', 'Website') : n, null, `<input type="text" data-p9h="${k}" dir="ltr" maxlength="60" value="${esc(b.handles[k] || '')}">`)).join('') : '') +
-    `<div class="foot">${T('الشعار والخط والصوت والمدة تلقاها لما تفتح القالب.', 'The logo, font, sound and length are inside the template’s window.')}</div>`;
+    `<div class="foot">${T('الخط والصوت والمدة تلقاها لما تفتح القالب.', 'The font, sound and length are inside the template’s window.')}</div>`;
   box.querySelectorAll('[data-p9b], [data-p9h]').forEach((q) => { q.oninput = () => { if (q.dataset.p9h) b.handles[q.dataset.p9h] = q.value; else b[q.dataset.p9b] = q.value; brandKeep(); }; q.onchange = () => { const y = $('railBody').scrollTop; renderRail(); $('railBody').scrollTop = y; }; });
 }
 function softInit() {

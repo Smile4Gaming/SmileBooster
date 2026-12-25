@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"gamebooster/internal/hotkey"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -165,6 +166,14 @@ type Settings struct {
 	StudioBrand string `json:"studio_brand"`
 	// StudioFormats are the user's own ways of saving a video and his favourites (JSON made by the studio page)
 	StudioFormats string `json:"studio_formats"`
+	// UIScale is the size of texts and buttons: 0.9 to 1.5 (1 = normal)
+	UIScale float64 `json:"ui_scale"`
+	// PageUse counts how often each page is opened: the home page shows what is used most
+	PageUse map[string]int `json:"page_use"`
+	// StudioKeys are the studio's shortcuts the user changed (JSON made by the studio page)
+	StudioKeys string `json:"studio_keys"`
+	// StudioFolder is where the studio saves videos ("" = the clips' folder)
+	StudioFolder string `json:"studio_folder"`
 	// Theme is the colours of the program and the studio (JSON made by the pages; "" = red)
 	Theme string `json:"theme"`
 }
@@ -377,6 +386,7 @@ func Defaults(hasBattery bool) Settings {
 		OverlayLayer:            "top",
 		OverlayOpacity:          0.88,
 		OverlayScale:            1.0,
+		UIScale:                 1,
 		OverlayX:                40,
 		OverlayY:                40,
 		OverlayShowLoad:         true,
@@ -550,6 +560,9 @@ func (s *Settings) normalize() {
 	if s.OverlayOpacity < 0.15 || s.OverlayOpacity > 1 {
 		s.OverlayOpacity = 0.88
 	}
+	if s.UIScale < 0.8 || s.UIScale > 1.6 {
+		s.UIScale = 1
+	}
 	switch s.OverlayMode {
 	case "game", "always":
 	default:
@@ -574,6 +587,7 @@ func (st *Store) Get() Settings {
 	c.LibHidden = append([]string(nil), st.s.LibHidden...)
 	c.LibExtra = append([]string(nil), st.s.LibExtra...)
 	c.GameFolders = append([]string(nil), st.s.GameFolders...)
+	c.PageUse = maps.Clone(st.s.PageUse)
 	c.CleanSelected = append([]string(nil), st.s.CleanSelected...)
 	c.Rec.Tracks = append([]RecTrack(nil), st.s.Rec.Tracks...)
 	return c

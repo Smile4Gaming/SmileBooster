@@ -188,7 +188,9 @@ function normalize() {
   rowsFit(P);
   if (P.captions && P.captions.lines) P.captions.lines = P.captions.lines.filter((c) => c.to > c.from && c.from < od);
 }
-function cutOut(cuts) {
+// later: the caller shifts the rest itself and tidies up after (tidying before
+// would cut what lies past the new, shorter end)
+function cutOut(cuts, later) {
   let n = 0;
   for (const c of cuts) {
     const out = [];
@@ -207,7 +209,7 @@ function cutOut(cuts) {
     }
     S.P.segments = out;
   }
-  normalize();
+  if (!later) normalize();
   return n;
 }
 
@@ -929,7 +931,7 @@ function seek(t) {
   if (S.playing) { S.clock = performance.now(); S.clockT = S.t; }
   syncMedia(S.playing);
   requestDraw(); updateTime();
-  if (!S.trim) keysRefresh();
+  if (!S.trim) { keysRefresh(); viewSoon(); }
 }
 function stepFrame(d) { if (S.playing) pause(); seek(S.t + d / (S.clip.fps || 60)); }
 function updateTime() {
@@ -2017,7 +2019,7 @@ function renderTextRail(body) {
   const tab = S.textTab = S.textTab || 'looks', o = moveTarget(), txt = o && o.kind === 'text' ? o : null;
   const chips = `<div class="chips">${TEXT_TABS.map(([k, ar, en]) => `<button class="chip${tab === k ? ' on' : ''}" data-ttab="${k}">${T(ar, en)}</button>`).join('')}</div>`;
   if (tab === 'looks') {
-    body.innerHTML = chips + `<h4>${T('وقف بالماوس على الشكل تشوف حركته، واضغط عليه ينضاف', 'Point at a look to see it move; click to add it')}</h4><div class="tpls">${TEMPLATES.map((t) => `<button class="tpl" data-tpl="${t.id}" title="${esc(T(t.ar, t.en))}" aria-label="${esc(T(t.ar, t.en))}"><canvas width="250" height="126"></canvas></button>`).join('')}</div>`;
+    body.innerHTML = chips + `<h4>${T('وقف بالماوس على الشكل تشوف حركته، واضغط عليه ينضاف', 'Point at a look to see it move; click to add it')}</h4><div class="tpls">${usedFirst('tpl', TEMPLATES, (t) => t.id).map((t) => `<button class="tpl" data-tpl="${t.id}" title="${esc(T(t.ar, t.en))}" aria-label="${esc(T(t.ar, t.en))}"><canvas width="250" height="126"></canvas></button>`).join('')}</div>`;
     body.querySelectorAll('[data-tpl]').forEach((b) => { const t = TEMPLATES.find((x) => x.id === b.dataset.tpl); mvBind(b.querySelector('canvas'), { text: T(t.ar, t.en), style: { ...t.style, size: 0.5 }, in: t.in, out: 'fade', loop: t.loop }); });
   } else if (tab === 'fonts') renderFontList(body, chips, txt);
   else {
@@ -2101,7 +2103,7 @@ function addMine(file) {
   commit(() => S.P.overlays.push(o)); select('ov', o.id);
 }
 function addText(tid, font) {
-  const t = TEMPLATES.find((x) => x.id === tid) || TEMPLATES[0];
+  const t = TEMPLATES.find((x) => x.id === tid) || TEMPLATES[0]; usedUp('tpl', t.id);
   const [a, b] = placeTime(3);
   const o = { id: uid('o'), kind: 'text', start: a, end: b, x: 0.5, y: 0.3, w: 0.3, rot: 0, in: t.in || 'pop', out: 'fade', text: T('اكتب هني', 'Your text'), style: JSON.parse(JSON.stringify(t.style)) };
   if (t.loop) o.loop = t.loop; if (font) o.style.font = font; needFont(o.style.font);
@@ -2265,7 +2267,7 @@ function renderTransRail(body) {
     : !s ? `<div class="foot">${T('اضغط على المعيّن ◆ بين قطعتين بالخط الزمني، واختار الانتقال هني.', 'Click the ◆ diamond between two pieces on the timeline, then pick the transition here.')}</div>`
       : `<h4>${T('الانتقال لهالقطعة', 'Transition into this piece')}</h4>`) +
     `<div class="chips" id="trCats">${TRANS_CATS.map(([k, ar, en]) => `<button class="chip${(S.trCat || 'all') === k ? ' on' : ''}" data-trcat="${k}">${T(ar, en)}${k === 'all' ? ` <b translate="no">${TRANS.length}</b>` : ''}</button>`).join('')}</div>` +
-    `<div class="trans-grid">${TRANS.filter((x) => (S.trCat || 'all') === 'all' || x[3] === S.trCat).map(([id, ar, en]) => `<button class="trans-card${s && s.trans && s.trans.type === id ? ' on' : ''}" data-tr="${id}" ${s ? '' : 'aria-disabled="true"'}><canvas class="demo" data-demo="${id}" width="120" height="68"></canvas>${T(ar, en)}</button>`).join('')}</div>` +
+    `<div class="trans-grid">${usedFirst('tr', TRANS.filter((x) => (S.trCat || 'all') === 'all' || x[3] === S.trCat), (x) => x[0]).map(([id, ar, en]) => `<button class="trans-card${s && s.trans && s.trans.type === id ? ' on' : ''}" data-tr="${id}" ${s ? '' : 'aria-disabled="true"'}><canvas class="demo" data-demo="${id}" width="120" height="68"></canvas>${T(ar, en)}</button>`).join('')}</div>` +
     (s ? `<div class="fld" style="margin-top:12px"><label>${T('المدة', 'Length')}<b translate="no">${s.trans ? s.trans.dur.toFixed(2) : '0.50'}s</b></label><input type="range" id="trDur" data-unit="s" min="0.2" max="2" step="0.05" value="${s.trans ? s.trans.dur : 0.5}"></div>
       <button class="btn small ghost" data-tr="none">${T('بدون انتقال (قص مباشر)', 'No transition (straight cut)')}</button>
       <div class="row" style="margin-top:10px"><button class="btn small" onclick="applyTransAll()">${T('نفس الانتقال لكل القطع', 'Same transition everywhere')}</button></div>` : '');
@@ -2283,7 +2285,7 @@ function renderTransRail(body) {
 $('railBody').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tr]'); if (!b) return;
   const near = cutNear(); if (!near) { toast(T('الانتقالات تنحط بين قطعتين. قص الفيديو أول.', 'Transitions go between two pieces. Split the video first.')); return; }
-  const id = near.id, type = b.dataset.tr; if (!S.sel || S.sel.id !== id) select('trans', id);
+  const id = near.id, type = b.dataset.tr; if (type !== 'none') usedUp('tr', type); if (!S.sel || S.sel.id !== id) select('trans', id);
   commit(() => { const s = S.P.segments.find((x) => x.id === id); if (!s) return; if (type === 'none') delete s.trans; else s.trans = { type, dur: s.trans ? s.trans.dur : 0.5 }; });
   renderRail();
   const st = starts(), i = S.P.segments.findIndex((x) => x.id === id); if (i > 0) seek(Math.max(0, st[i] - 0.8));
@@ -3035,6 +3037,7 @@ async function openExport() {
   if (S.exp.running) { showExportProgress(); return; }
   if (S.exp.preset === 'copy' && !onlyCuts()) S.exp.preset = 'yt1080';
   if (S.exp.preset !== 'copy' && !PRESETS.some((x) => x[0] === S.exp.preset) && !fmtOf(S.exp.preset)) S.exp.preset = 'yt1080';
+  S10.folder = S.init.folder; S10.range = hasRange(); roomAsk();
   S9.edit = null; const p = modal(T('احفظ الفيديو', 'Save the video'), presetCards(), T('ابدأ', 'Start'), { wide: true }); fmtBind();
   const ok = await p;
   $('mBody').onclick = null; $('mBody').onchange = null; $('mBody').oninput = null;
@@ -3046,6 +3049,9 @@ function startExport() {
   const only = onlyCuts();
   const list = S.exp.multi ? S.exp.picks.filter((id) => (id !== 'copy' || only) && (PRESETS.some((x) => x[0] === id) || fmtOf(id))) : [S.exp.preset];
   if (!list.length) { toast(T('اختار نسخة وحدة على الأقل.', 'Pick at least one version.')); return; }
+  S.exp.part = S10.range && hasRange() ? rangeOf() : null;
+  if (S.exp.part && S.exp.part[1] - S.exp.part[0] < 0.3) { toast(T('المنطقة قصيرة واجد.', 'The range is too short.')); return; }
+  if (S.exp.part && !rangeProject(S.P, ...S.exp.part)) { toast(T('المنطقة كلها فراغ، ما فيها فيديو.', 'The range is empty: there is no video in it.')); return; }
   S.exp.queue = list.slice(1); S.exp.results = []; S.exp.total = list.length;
   runExport(list[0]);
 }
@@ -3063,12 +3069,14 @@ async function runExport(preset) {
   showExportProgress();
   try {
     if (short) { S.exp.temp = true; S.P = shortProject(short); }
+    else if (S.exp.part) { S.exp.temp = true; S.P = rangeProject(P0, ...S.exp.part); }
     const plan = await call('stExportPlan', expWay(S.exp.preset), !!S.P.vertical.on);
     if (!plan || !plan.ok) throw new Error('plan');
     S.exp.job = plan.job;
     const media = S.exp.preset === 'copy' ? { overlays: {}, captions: { files: [], durs: [] }, cap_y: 0 }
       : await drawForExport(plan.job, plan.w, plan.h, (f) => { S.exp.msg = expStep() + T(`نجهّز النصوص والملصقات... ${Math.round(f * 100)}%`, `Preparing text and stickers... ${Math.round(f * 100)}%`); showExportProgress(); });
     if (short) media.name = (short.title || '').trim() || T('مقطع قصير', 'Short clip');
+    else { media.title = S10.name.trim(); media.several = S.exp.total > 1; }
     S.exp.msg = expStep() + T('يحفظ على كرت الشاشة...', 'Saving on the graphics card...');
     showExportProgress();
     await call('stExportRun', plan.job, Object.assign({}, S.P, { loud: expLoud() }), expWay(S.exp.preset), media);
@@ -3077,7 +3085,7 @@ async function runExport(preset) {
     if (S.exp.job) call('stJobEnd', S.exp.job).catch(() => {});
     closeModal(false);
     toast(T('ما قدرنا نبدأ الحفظ: ', "Couldn't start saving: ") + e.message, 'err');
-  } finally { if (short) { S.P = P0; S.exp.temp = false; if (S.exp.preset0) S.exp.preset = S.exp.preset0; capShown = null; renderAll(); } }
+  } finally { if (S.P !== P0) { S.P = P0; S.exp.temp = false; if (short && S.exp.preset0) S.exp.preset = S.exp.preset0; capShown = null; renderAll(); } S.exp.temp = false; }
 }
 function savedList(clips) {
   return clips.map((c) => `<div class="saved-row"><b translate="no" dir="auto">${esc((c.file || '').split(/[\\/]/).pop())}</b><span class="row"><button class="btn small" data-f="${esc(c.file || '')}" onclick="call('stOpen', this.dataset.f)"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn small" data-f="${esc(c.file || '')}" onclick="call('stReveal', this.dataset.f)"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button></span></div>`).join('');
@@ -3102,13 +3110,13 @@ function onExport(d) {
   if (d.done && S.exp.total > 1) {
     saved.push(d.clip || {}); S.exp.results = saved;
     if (S.exp.queue.length) { runExport(S.exp.queue.shift()); return; }
-    closeModal(true);
+    closeModal(true); savedPing(T(`انحفظت ${copiesAr(saved.length)}`, `${saved.length} versions saved`));
     modal(T(`انحفظت ${copiesAr(saved.length)} ✓`, `${saved.length} versions saved ✓`), `${savedList(saved)}<div class="foot" style="margin-top:8px">${T('كلها بالمكتبة بعد.', 'They are all in the library too.')}</div>`, T('تمام', 'OK'), { noCancel: true, wide: true });
     return;
   }
   if (d.done) {
     const c = d.clip || {};
-    closeModal(true);
+    closeModal(true); savedPing((c.file || '').split(/[\\/]/).pop());
     modal(T('انحفظ الفيديو ✓', 'Video saved ✓'), `<div><b translate="no" dir="auto">${esc((c.file || '').split(/[\\/]/).pop())}</b></div><div class="foot" style="margin-top:6px">${T('ياخذته', 'Took')} ${fmt(d.secs || 0, false)} · ${T('ينحفظ بالمكتبة بعد', 'It is in the library too')}</div>
       <div class="row" style="margin-top:14px"><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stOpen', this.dataset.f)"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stReveal', this.dataset.f)"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button></div>`,
     T('تمام', 'OK'), { noCancel: true });
@@ -3830,29 +3838,6 @@ async function ensureUrls() {
   Object.assign(S.urls, (await call('stURLs', [...new Set(need)]).catch(() => null)) || {});
 }
 
-/* ------------------------------------------------------------ shortcuts: the bar, the full list, and what they do */
-const KEYS = () => [
-  [T('التشغيل والتنقل', 'Playing and moving'), [
-    ['Space', T('تشغيل / إيقاف', 'Play / pause')], ['K', T('إيقاف', 'Pause')], ['J / L', T('خمس ثواني لورا / لقدّام', 'Five seconds back / forward')],
-    ['← / →', T('فريم لورا / لقدّام', 'One frame back / forward')], ['Shift + ← / →', T('ثانية لورا / لقدّام', 'One second back / forward')],
-    ['Home / End', T('أول / آخر الفيديو', 'Start / end of the video')], ['[ / ]', T('العلامة اللي قبل / بعد', 'Previous / next marker')]]],
-  [T('القص والتعديل', 'Cutting and editing'), [
-    ['S', T('قص عند المؤشر', 'Split at the playhead')], ['Delete', T('احذف المحدد (أو المنطقة بين I و O)', 'Delete the selection (or the I–O range)')],
-    ['I / O', T('بداية / نهاية منطقة', 'Start / end of a range')], ['X', T('الغي المنطقة', 'Clear the range')], ['M', T('حط علامة (أو شيلها)', 'Add a marker (or remove it)')], ['R', T('سجّل تعليق صوتي', 'Record a voiceover')], ['N', T('المغناطيس (شغّله أو طفّه)', 'Magnet (on or off)')], ['Alt', T('وأنت تسحب: بدون مغناطيس', 'While dragging: no magnet')],
-    ['Ctrl+C / Ctrl+V', T('انسخ / الصق عند المؤشر', 'Copy / paste at the playhead')], ['Ctrl+D', T('كرّر المحدد', 'Duplicate the selection')],
-    ['Ctrl+Z / Ctrl+Y', T('تراجع / إعادة', 'Undo / redo')]]],
-  [T('الملفات والتراكات', 'Files and tracks'), [
-    ['Ctrl+I', T('أضف ملفات للمشروع (صور وأصوات)', 'Add files to the project (pictures and sounds)')], ['Ctrl+Q', T('أضف تراك صوت', 'Add an audio track')],
-    ['Ctrl+Shift+Q', T('أضف تراك فيديو', 'Add a video track')]]],
-  [T('العرض والمشروع', 'View and project'), [
-    ['+ / −', T('كبّر / صغّر الخط الزمني', 'Zoom the timeline in / out')], ['Ctrl+S', T('احفظ المشروع', 'Save the project')],
-    ['Ctrl+Shift+S', T('احفظ باسم', 'Save as')], ['Ctrl+O', T('افتح مشروع', 'Open a project')], ['Ctrl+E', T('احفظ الفيديو', 'Save the video')],
-    ['F1', T('كل الاختصارات', 'All shortcuts')], ['Esc', T('الغي التحديد أو سكّر القائمة', 'Deselect or close the menu')]]],
-];
-function keysAll() {
-  modal(T('كل الاختصارات', 'All shortcuts'), `<div class="keys-table">${KEYS().map(([g, list]) => `<h4>${esc(g)}</h4>` + list.map(([k, d]) => `<kbd translate="no">${esc(k)}</kbd><span>${esc(d)}</span>`).join('')).join('')}</div>`,
-    T('تمام', 'OK'), { noCancel: true, wide: true });
-}
 function markAt(kind) {
   if (kind === 'in') S.markIn = S.t; else S.markOut = S.t;
   if (S.markIn != null && S.markOut != null && S.markOut < S.markIn) [S.markIn, S.markOut] = [S.markOut, S.markIn];
@@ -3861,7 +3846,7 @@ function markAt(kind) {
 function rangeHint() {
   const has = S.markIn != null || S.markOut != null;
   $('tlHint').textContent = has ? T(`المنطقة: ${fmt(S.markIn ?? 0)} ← ${fmt(S.markOut ?? outDur())} · Delete يقصها · X يلغيها`, `Range: ${fmt(S.markIn ?? 0)} → ${fmt(S.markOut ?? outDur())} · Delete cuts it · X clears it`)
-    : T('مسافة: تشغيل · S: قص · I/O: منطقة · M: علامة · R: سجّل صوتك · Ctrl+S: حفظ', 'Space: play · S: split · I/O: range · M: marker · R: record voice · Ctrl+S: save');
+    : ((m) => T(`مسافة: تشغيل · ${keyShow(m.split)}: قص · ${keyShow(m.in)} و ${keyShow(m.out)}: منطقة · ${keyShow(m.marker)}: علامة · F1: كل الاختصارات`, `${keyShow(m.play)}: play · ${keyShow(m.split)}: split · ${keyShow(m.in)} and ${keyShow(m.out)}: range · ${keyShow(m.marker)}: marker · F1: all shortcuts`))(keyMap());
 }
 function clearRange() { S.markIn = S.markOut = null; renderTimeline(); rangeHint(); }
 // cut the I–O range out of the final video
@@ -3874,7 +3859,7 @@ function cutRange() {
     const s0 = st[i], s1 = s0 + segDur(s), x0 = Math.max(a, s0), x1 = Math.min(b, s1);
     if (x1 - x0 > 0.01) cuts.push({ id: s.id, from: s.in + (x0 - s0) * s.speed, to: s.in + (x1 - s0) * s.speed });
   });
-  commit(() => { cutOut(cuts); if (S.ripple) rippleOut(a, b); });
+  commit(() => { cutOut(cuts, S.ripple); if (S.ripple) rippleOut(a, b); });
   clearRange(); seek(a);
   toast(T('انقصّت المنطقة ✓ (Ctrl+Z يرجّعها)', 'Range cut ✓ (Ctrl+Z brings it back)'));
 }
@@ -4608,11 +4593,13 @@ let bumpRun = null;
 function renderBumperRail(body) {
   const kind = S.bumpKind = S.bumpKind || 'intro', b = brand(), vert = S.P.vertical.on, fav = new Set(b.favs || []), all = BUMPERS.filter((x) => x.kind === kind), cat = S.bumpCat || 'all';
   const L = [...all.filter((x) => fav.has(x.id)), ...all.filter((x) => !fav.has(x.id))].filter((x) => cat === 'all' || (cat === 'fav' ? fav.has(x.id) : x.cat === cat));
-  body.innerHTML = `<h4>${T('وقف بالماوس على القالب تشوفه، واضغط عليه تعدّله وتحطه', 'Point at a template to see it; click to change it and add it')}</h4>
+  body.innerHTML = `<h4>${T('وقف بالماوس على القالب تشوفه، واضغط عليه تعدّله وتحطه', 'Point at a template to see it; click to change it and add it')}</h4>${brandLogoCard()}
     <div class="chips">${BUMP_CATS.filter(([k]) => ['all', 'fav'].includes(k) || all.some((x) => x.cat === k)).map(([k, ar, en]) => `<button class="chip${cat === k ? ' on' : ''}" data-bcat="${k}">${T(ar, en)}</button>`).join('')}</div>
     <div class="bumps${vert ? ' v' : ''}">${L.map((x) => `<div class="bumpw"><button class="bump" data-bump="${x.id}"><canvas width="${vert ? 180 : 288}" height="${vert ? 320 : 162}"></canvas><span>${T(x.ar, x.en)}</span></button><button class="fstar${fav.has(x.id) ? ' on' : ''}" data-bfav="${x.id}" aria-pressed="${fav.has(x.id)}" title="${fav.has(x.id) ? T('شيله من المفضلة', 'Remove from favourites') : T('حطه بالمفضلة', 'Add to favourites')}">${fav.has(x.id) ? '★' : '☆'}</button></div>`).join('')}</div>
     ${L.length ? '' : `<div class="foot">${T('اضغط النجمة على القوالب اللي تعجبك وتطلع هني.', 'Press the star on templates you like and they show here.')}</div>`}
     <div class="foot" style="margin-top:10px">${T('اكتب اسم قناتك وشعارك وحساباتك مرة وحدة، وتنحفظ لكل فيديوهاتك.', 'Type your channel name, logo and accounts once; they are kept for all your videos.')}</div>`;
+  $('blPick').onclick = async () => { if (await brandLogoPick()) renderRail(); };
+  if (b.logo && !S.urls[b.logo]) call('stURLs', [b.logo]).then((u) => { if (u && u[b.logo]) { Object.assign(S.urls, u); const c = $('blPick'); if (c) { c.outerHTML = brandLogoCard(); $('blPick').onclick = async () => { if (await brandLogoPick()) renderRail(); }; } } }).catch(() => {});
   body.querySelectorAll('[data-bcat]').forEach((q) => { q.onclick = () => { S.bumpCat = q.dataset.bcat; renderRail(); }; });
   body.querySelectorAll('[data-bfav]').forEach((q) => { q.onclick = () => { const id = q.dataset.bfav; b.favs = fav.has(id) ? [...fav].filter((x) => x !== id) : [...fav, id]; brandKeep(); const y = body.scrollTop; renderRail(); body.scrollTop = y; }; });
   bumpCfg(b).then((c) => {
@@ -4641,11 +4628,11 @@ async function bumpOpen(kind, id, made) {
   const html = `<div class="bump-ed${S.P.vertical.on ? ' v' : ''}"><div class="bump-view"><canvas id="bpCv" width="${Math.round(W * pk)}" height="${Math.round(H * pk)}"></canvas>
       <div class="row"><button class="btn small" id="bpPlay"><svg><use href="#i-play"/></svg>${T('شوفها بالصوت', 'Play it with sound')}</button><span class="dim" id="bpT" translate="no"></span></div></div>
     <div class="bump-f">
+      ${fld(T('شعار قناتك', 'Your channel’s logo'), null, '<div id="bpLogo"></div>')}
       ${fld(T('القالب', 'Template'), null, `<select id="bpId">${BUMP_CATS.slice(2).map(([k, ar, en]) => { const l = BUMPERS.filter((x) => x.kind === kind && x.cat === k); return l.length ? `<optgroup label="${T(ar, en)}">${l.map((x) => `<option value="${x.id}"${x.id === o.id ? ' selected' : ''}>${T(x.ar, x.en)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>`)}
       ${intro ? '' : inp('msg', 'الكلام الكبير', 'Big words', T('شكراً للمشاهدة', 'Thanks for watching'))}
       ${inp('name', 'اسم القناة', 'Channel name', T('اسم قناتك', 'Your channel'))}
       <div id="bpTagBox">${inp('tag', 'سطر صغير (اختياري)', 'Small line (optional)', T('مثال: أقوى لحظات اللعب', 'e.g. Best gaming moments'))}</div>
-      ${fld(T('الشعار', 'Logo'), null, '<div id="bpLogo"></div>')}
       ${fld(T('الألوان', 'Colours'), null, `<div class="bump-cols">${BUMP_COLORS.map(([a, c]) => `<button data-bc="${a},${c}" style="background:linear-gradient(120deg,${a} 50%,${c} 50%)" aria-label="${T('لونين', 'Two colours')} ${a} ${c}"></button>`).join('')}</div><div class="row" style="margin-top:6px"><input type="color" id="bpC1" aria-label="${T('اللون الأول', 'First colour')}" value="${toHex(b.c1)}"><input type="color" id="bpC2" aria-label="${T('اللون الثاني', 'Second colour')}" value="${toHex(b.c2)}"></div>`)}
       ${fld(T('الخط', 'Font'), null, `<select id="bpFont">${fonts}</select>`)}
       ${intro ? '' : fld(T('حساباتك (اللي تتركه فاضي ما يطلع، لحد 6)', 'Your accounts (empty ones are left out, up to 6)'), null, `<div class="bump-note"><b>${T('شعارات المنصات', 'Platform logos')}</b>${T('اضغط المربع اللي جنب اسم المنصة وحط شعارها. لازم الصورة تكون مفرّغة من الخلفية وبصيغة:', 'Press the square beside a platform and add its logo. The picture must have no background and be a')}<span translate="no" dir="ltr">PNG</span></div><div class="foot c-warn" id="bpIconWarn" role="status" style="margin-bottom:8px" hidden></div><div class="bump-acc">${BUMP_PLACES.map(([k, n]) => `<div class="acc"><span data-bi="${k}"></span><span translate="no">${k === 'web' ? T('موقع', 'Website') : n}</span><input type="text" dir="ltr" maxlength="50" data-bh="${k}" aria-label="${n}" value="${esc(b.handles[k] || '')}"></div>`).join('')}</div>`)}
@@ -4662,7 +4649,8 @@ async function bumpOpen(kind, id, made) {
   const again = async (restart) => { const n = ++seq, c = await bumpCfg(b); if (n !== seq || !open) return; pen = bumperPen($('bpCv'), tpl(), bumpDemo(c), o.dur); if (restart) { hush(); t0 = performance.now(); } $('mOk').disabled = !b.name.trim() && !b.logo; };
   const soft = debounce(() => again(false), 160);
   const logoBox = () => {
-    $('bpLogo').innerHTML = `<div class="row wrap">${(S.mySt || []).filter((m) => !/\.gif$/i.test(m.file)).slice(0, 12).map((m) => `<button class="bump-logo${b.logo === m.file ? ' on' : ''}" data-bl="${esc(m.file)}" title="${esc(m.name)}"><img alt="${esc(m.name)}" src="${esc(m.url)}"></button>`).join('')}<button class="btn small" id="bpLogoAdd"><svg><use href="#i-photo"/></svg>${T('اختار صورة', 'Pick a picture')}</button>${b.logo ? `<button class="btn small ghost" id="bpLogoNo">${T('بدون شعار', 'No logo')}</button>` : ''}</div>${b.logo ? `<label class="chk"><input type="checkbox" id="bpRound" ${b.round ? 'checked' : ''}> ${T('قصه دائرة', 'Cut it round')}</label>` : `<div class="foot">${T('بدون شعار يطلع أول حرف من اسم قناتك.', 'With no logo, the first letter of your channel name shows.')}</div>`}`;
+    const cur = b.logo && S.urls[b.logo];
+    $('bpLogo').innerHTML = `<button class="brand-logo10${b.logo ? '' : ' none'}" id="bpLogoAdd">${cur ? `<img alt="" src="${esc(cur)}" class="${b.round ? 'round' : ''}">` : '<svg><use href="#i-photo"/></svg>'}<span><b>${b.logo ? T('غيّر الشعار', 'Change the logo') : T('حط شعارك هني', 'Add your logo here')}</b><small>${T('صورة PNG بدون خلفية أحسن شي', 'A PNG with no background is best')}</small></span></button><div class="row wrap">${(S.mySt || []).filter((m) => !/\.gif$/i.test(m.file)).slice(0, 12).map((m) => `<button class="bump-logo${b.logo === m.file ? ' on' : ''}" data-bl="${esc(m.file)}" title="${esc(m.name)}"><img alt="${esc(m.name)}" src="${esc(m.url)}"></button>`).join('')}${b.logo ? `<button class="btn small ghost" id="bpLogoNo">${T('بدون شعار', 'No logo')}</button>` : ''}</div>${b.logo ? `<label class="chk"><input type="checkbox" id="bpRound" ${b.round ? 'checked' : ''}> ${T('قصه دائرة', 'Cut it round')}</label>` : `<div class="foot">${T('بدون شعار يطلع أول حرف من اسم قناتك.', 'With no logo, the first letter of your channel name shows.')}</div>`}`;
   };
   const iconBox = async (k) => {
     const el = box.querySelector(`[data-bi="${k}"]`); if (!el) return; const f = b.icons[k], n = (BUMP_PLACES.find((x) => x[0] === k) || [])[1], q = f ? await bumpIcon(f) : null; if (!open) return;
@@ -4966,6 +4954,9 @@ const MENUS = () => ({
     '-',
     mi('export', T('احفظ الفيديو...', 'Save the video...'), 'Ctrl+E', 'export'),
     mi('cover', T('سوّ صورة غلاف...', 'Make a cover picture...'), '', 'photo'),
+    '-',
+    mi('shareout', T('احفظ إعداداتي بملف لربعي...', 'My settings as a file for friends...'), '', ''),
+    mi('sharein', T('افتح إعدادات من صديق...', 'Open settings from a friend...'), '', ''),
     'recent',
   ],
   edit: [
@@ -5103,14 +5094,16 @@ const ACTS = {
   atrack: () => addTrack(), vtrack: () => addVTrack(), pip: () => pipPick(), segup: () => { const g = selItem(); if (g && S.sel.kind === 'seg') moveUp(g); }, ovdown: () => { const o = selItem(); if (o) ovDown(o); },
   silence: () => toolGo(0), captions: () => toolGo(1), vertical: () => toolGo(2), zoom: () => toolGo(3),
   theme: () => openTheme(), slim: () => { panels().slim = !panels().slim; savePanels(); navRender(); afterPanels(); }, beat: () => setRail('beat'),
-  keys: () => keysAll(), help: () => studioHelp(),
+  shareout: () => shareOut(), sharein: () => shareIn(), keys: () => keysAll(), help: () => studioHelp(),
 };
 // show a menu; in Arabic its right edge sits at x, in English its left edge
 function popMenu(items, x, y, owner, acts = {}) {
   const m = $('popMenu');
   S.menuActs = acts; S.menuOwner = owner;
+  const km = S.trim ? {} : keyMap(), kid = { media: 'files' };
   m.innerHTML = items.map((it) => {
     if (it === '-') return '<hr>';
+    const own = km[kid[it.id] || it.id]; if (own != null && it.key !== undefined) it = { ...it, key: own ? keyShow(own).replace(/ \+ /g, '+') : '' };
     if (it === 'recent') return `<div class="menu-title">${T('المشاريع الأخيرة', 'Recent projects')}</div><div id="recentList"></div>`;
     const ic = it.on ? (it.on() ? '<svg class="tick"><use href="#i-check"/></svg>' : '<svg aria-hidden="true"></svg>') : it.icon ? `<svg><use href="#i-${it.icon}"/></svg>` : '<svg aria-hidden="true"></svg>';
     if (it.on) { const on = !!it.on(); return `<button role="menuitemcheckbox" aria-checked="${on}" data-act="${it.id}">${ic}<span>${esc(it.label)}</span>${it.key ? `<kbd translate="no">${esc(it.key)}</kbd>` : ''}</button>`; }
@@ -5242,44 +5235,31 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (S.histOpen) { toggleHistory(false); return; } if ($('modal').classList.contains('on') && !S.exp.running) closeModal(false); else if (!typing) select(null); return; }
   if (typing || $('modal').classList.contains('on')) return;
   const k = keyOf(e);
-  if (e.key === 'F1' && !S.trim) { e.preventDefault(); keysAll(); return; }
-  if (e.ctrlKey && k === 'z') { e.preventDefault(); undo(); return; }
-  if (e.ctrlKey && (k === 'y' || (e.shiftKey && k === 'z'))) { e.preventDefault(); redo(); return; }
-  if (e.ctrlKey && !S.trim) {
-    if (k === 's') { e.preventDefault(); projSave(e.shiftKey); return; }
-    if (k === 'o') { e.preventDefault(); projOpen(''); return; }
-    if (k === 'c') { e.preventDefault(); if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); return; }
-    if (k === 'x') { e.preventDefault(); cutSel(); return; }
-    if (k === 'h') { e.preventDefault(); toggleHistory(); return; }
-    if (k === 'v') { e.preventDefault(); pasteAt(S.t); return; }
-    if (k === 'd') { e.preventDefault(); duplicateSel(); return; }
-    if (k === 'q') { e.preventDefault(); if (e.shiftKey) addVTrack(); else addTrack(); return; }
-    if (k === 'i') { e.preventDefault(); binAdd(); return; }
-    if (k === 'e') { e.preventDefault(); openExport(); return; }
+  if (!S.trim) {
+    if (e.key === 'F1') { e.preventDefault(); keysAll(); return; }
+    if (e.ctrlKey && !e.shiftKey && !e.altKey) { // the same in every set
+      if (k === 'c') { e.preventDefault(); if (copySel()) toast(T('تم النسخ ✓', 'Copied ✓')); return; }
+      if (k === 'x') { e.preventDefault(); cutSel(); return; }
+      if (k === 'v') { e.preventDefault(); pasteAt(S.t); return; }
+    }
+    if (!e.ctrlKey && (e.key === 'Delete' || e.key === 'Backspace')) { if (hasRange()) cutRange(); else deleteSel(); return; }
+    if (keyRun(e)) return;
+    if (e.ctrlKey && e.shiftKey && k === 'z') { e.preventDefault(); redo(); return; }
+    if (e.key === 'Alt' || (e.ctrlKey && /^[a-z]$/.test(k) && k !== 'a')) e.preventDefault(); // the browser's own shortcuts stay off
+    return;
   }
-  if (e.ctrlKey && ['r', 'p', 'f', 's', 'u', 'j', 'g', 'o', 'd', 'q', 'i', 'e', 'h', 'x'].includes(k)) { e.preventDefault(); return; }
+  // quick trim
+  if (e.ctrlKey) { if (/^[a-z]$/.test(k)) e.preventDefault(); return; }
   if (e.key === ' ') { e.preventDefault(); togglePlay(); }
-  else if (k === 's' && !S.trim) splitHere();
-  else if ((e.key === 'Delete' || e.key === 'Backspace') && !S.trim) { if (S.markIn != null || S.markOut != null) cutRange(); else deleteSel(); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); if (e.shiftKey) seek(S.t - 1); else stepFrame(-1); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); if (e.shiftKey) seek(S.t + 1); else stepFrame(1); }
-  else if (!S.trim && k === 'i') markAt('in');
-  else if (!S.trim && k === 'o') markAt('out');
-  else if (!S.trim && k === 'x') clearRange();
-  else if (!S.trim && k === 'm') toggleMarker();
-  else if (!S.trim && k === 'r' && !e.ctrlKey) recOpen();
-  else if (!S.trim && k === 'n' && !e.ctrlKey) toggleMagnet();
-  else if (!S.trim && k === '[') jumpMarker(-1);
-  else if (!S.trim && k === ']') jumpMarker(1);
-  else if (!S.trim && (k === '+' || k === '=')) tlZoom(1);
-  else if (!S.trim && (k === '-' || k === '_')) tlZoom(-1);
   else if (k === 'k') { if (S.playing) pause(); }
   else if (k === 'j') seek(S.t - 5);
   else if (k === 'l') seek(S.t + 5);
   else if (e.key === 'Home') seek(0);
   else if (e.key === 'End') seek(outDur());
-  else if (S.trim && k === 'i') trimSet('in');
-  else if (S.trim && k === 'o') trimSet('out');
+  else if (k === 'i') trimSet('in');
+  else if (k === 'o') trimSet('out');
 });
 window.addEventListener('contextmenu', (e) => {
   if (e.target.closest('textarea, input')) return;
@@ -5352,6 +5332,6 @@ async function init() {
   rangeHint();
   textFontsReady(); mineLoad();
   window.addEventListener('resize', debounce(() => { layoutStage(); if (!S.trim) { renderTimeline(); mixFit(); } }, 120));
-  seek(0);
+  seek(0); viewBack(d.view);
 }
 document.addEventListener('DOMContentLoaded', init);

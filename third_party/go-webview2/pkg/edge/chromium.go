@@ -5,6 +5,7 @@ package edge
 
 import (
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -15,6 +16,7 @@ import (
 )
 
 type Chromium struct {
+	zoom                  float64 // the page's zoom (0 = never set)
 	hwnd                  uintptr
 	focusOnInit           bool
 	controller            *ICoreWebView2Controller
@@ -300,6 +302,9 @@ func (e *Chromium) CreateCoreWebView2ControllerCompleted(res uintptr, controller
 			e.addScript(js)
 		}
 		e.Resize()
+		if e.zoom > 0 {
+			e.SetZoom(e.zoom)
+		}
 		_ = e.controller.PutIsVisible(true)
 		_ = e.controller.NotifyParentWindowPositionChanged()
 		e.recreating = false
@@ -518,6 +523,15 @@ func (e *Chromium) Sleep() {
 		_ = wv3.TrySuspend(e.trySuspendCompleted)
 	}
 	e.asleep = true
+}
+
+// SetZoom sets the page's zoom (1 = 100%) and keeps it for a window that is
+// started again. Call it on the UI thread.
+func (e *Chromium) SetZoom(z float64) {
+	e.zoom = z
+	if e.controller != nil && z > 0 { // a float argument travels as its bits
+		_, _, _ = e.controller.vtbl.PutZoomFactor.Call(uintptr(unsafe.Pointer(e.controller)), uintptr(math.Float64bits(z)))
+	}
 }
 
 // Kick hides the page and shows it again so WebView2 makes a fresh picture
