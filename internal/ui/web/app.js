@@ -3407,7 +3407,7 @@ function renderLauncher() {
       ${g.time_by || !g.exe ? '' : `<button role="menuitem" data-hours="${esc(g.id)}">${T('عدّل الساعات', 'Set the hours')}</button>`}
       ${g.mine ? `<button role="menuitem" data-remove="${esc(g.id)}">${T('شيلها من المكتبة', 'Remove it from the library')}</button>` : ''}
     </div>` : ''}
-    <div class="lch-meta"><b title="${esc(g.name)}">${esc(g.name)}</b><small>${esc(lchFrom(g) === 'other' ? (g.from || lchFromName('other')) : lchFromName(lchFrom(g)))} · ${esc(g.total ? timeWords(g.total) : lchPlayed(g))}</small></div>
+    <div class="lch-meta"><b title="${esc(g.name)}">${esc(g.name)}</b><small><bdi>${esc(lchFrom(g) === 'other' ? (g.from || lchFromName('other')) : lchFromName(lchFrom(g)))}</bdi> · ${esc(g.total ? timeWords(g.total) : lchPlayed(g))}</small></div>
   </article>`).join('');
 }
 function lchPlay(id, btn) {
