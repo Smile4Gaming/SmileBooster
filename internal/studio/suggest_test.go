@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 )
 
@@ -30,5 +31,17 @@ func TestSuggest(t *testing.T) {
 	got := Suggest(context.Background(), s.URL, []string{"تاركوف", "bad", "", "odd"})
 	if len(got) != 4 || len(got[0]) != 2 || got[0][0] != "تاركوف شرح" || got[1] != nil || got[2] != nil || got[3] != nil {
 		t.Fatalf("%q", got)
+	}
+}
+
+// the real thing, where the internet may be used
+func TestSuggestReal(t *testing.T) {
+	if os.Getenv("SB_NET") == "" {
+		t.Skip("needs the internet")
+	}
+	got := Suggest(context.Background(), suggestURL, []string{"minecraft", "ماين كرافت"})
+	t.Logf("%q", got)
+	if len(got[0]) == 0 || len(got[1]) == 0 {
+		t.Fatal("nothing came")
 	}
 }

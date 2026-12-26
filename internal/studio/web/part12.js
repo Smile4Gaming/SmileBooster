@@ -109,7 +109,7 @@ function pubTitles(n) {
   if (w) for (const f of L === 'ar' ? ['{w} | {g}', '{w}.. وشوفوا اللي صار | {g}', '{w} 😳 | {g}', '{w} (للنهاية) | {g}', '{g}: {w}', '{w}.. ما أصدق | {g}'] : ['{w} | {g}', '{w}... and then this | {g}', '{w} 😳 | {g}', '{w} (watch to the end) | {g}', '{g}: {w}', '{w}. I still can’t believe it | {g}']) own.push(put(f.replace('{w}', () => w)));
   // what was said in this very video
   const said = (S.P.captions.lines || []).map((l) => l.text.trim()).filter((t) => { const c = wordsOf(t).length; return c >= 2 && c <= 7 && t.length < 45 && hasArabic(t) === (L === 'ar'); });
-  for (let i = 0; i < 12 && said.length; i++) own.push(put(`«${pick(said)}»${pick(['', ' 😂', ' 😳'])} | {g}`));
+  for (let i = 0; i < 12 && said.length; i++) own.push(put(`«${pick(said)}» | {g}`, pick(['', ' 😂', ' 😳'])));
   const rest = []; for (const m of new Set(moods)) for (const f of PUB_LINES[L][m]) for (const i of new Set(PUB_TAIL_OK[m])) { const x = put(f, PUB_TAIL[L][i]); if (x) rest.push({ ...x, f, m }); }
   const sort = (l) => l.filter((x) => x && x.t).map((x) => ({ ...x, r: Math.random() })).sort((a, b) => a.old - b.old || (a.m === 'any') - (b.m === 'any') || a.r - b.r), had = new Set();
   for (const x of sort(own)) if (!x.old && !had.has(x.k) && out.length < Math.ceil(n / (w ? 2 : 3))) { had.add(x.k); out.push(x); }

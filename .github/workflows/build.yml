@@ -62,6 +62,13 @@ jobs:
         env:
           SB_TR_ALL: "1"
 
+      # what people search for, for the titles' hashtags; another site being down is not our failure
+      - name: Screen translation and searches
+        continue-on-error: true
+        run: go test -count=1 -v -run "SuggestReal" ./internal/studio
+        env:
+          SB_NET: "1"
+
       - name: Reviews service
         shell: powershell
         run: |
