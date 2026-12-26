@@ -3095,13 +3095,13 @@ function onlyCuts() {
   if (P.segments.some((s) => s.speed !== 1 || s.trans || (s.mute || []).length || (s.keys || []).length || s.src || s.look || s.color || s.key || s.gap || s.fade_in || s.fade_out)) return false;
   return !P.tracks.some((t) => t.volume !== 100 || t.mute);
 }
-async function openExport() {
+async function openExport(pub) {
   if (S.playing) pause();
   if (S.exp.running) { showExportProgress(); return; }
   if (S.exp.preset === 'copy' && !onlyCuts()) S.exp.preset = 'yt1080';
   if (S.exp.preset !== 'copy' && !PRESETS.some((x) => x[0] === S.exp.preset) && !fmtOf(S.exp.preset)) S.exp.preset = 'yt1080';
   S10.folder = S.init.folder; S10.range = hasRange(); roomAsk();
-  S9.edit = null; const p = modal(T('احفظ الفيديو', 'Save the video'), presetCards(), T('ابدأ', 'Start'), { wide: true }); fmtBind();
+  S9.edit = null; S9.pub = pub === true; if (S9.pub && S10.note == null) S10.note = true; const p = modal(T('احفظ الفيديو', 'Save the video'), presetCards(), T('ابدأ', 'Start'), { wide: true }); fmtBind(); fmtDraw();
   const ok = await p;
   $('mBody').onclick = null; $('mBody').onchange = null; $('mBody').oninput = null;
   if (!ok) return;
@@ -3115,7 +3115,7 @@ function startExport() {
   S.exp.part = S10.range && hasRange() ? rangeOf() : null;
   if (S.exp.part && S.exp.part[1] - S.exp.part[0] < 0.3) { toast(T('المنطقة قصيرة واجد.', 'The range is too short.')); return; }
   if (S.exp.part && !rangeProject(S.P, ...S.exp.part)) { toast(T('المنطقة كلها فراغ، ما فيها فيديو.', 'The range is empty: there is no video in it.')); return; }
-  S.exp.queue = list.slice(1); S.exp.results = []; S.exp.total = list.length;
+  S.exp.queue = list.slice(1); S.exp.results = []; S.exp.noteFile = ''; S.exp.total = list.length;
   runExport(list[0]);
 }
 const copiesAr = (n) => (n === 1 ? 'نسخة وحدة' : n === 2 ? 'نسختين' : n <= 10 ? `${n} نسخ` : `${n} نسخة`);
@@ -3139,7 +3139,7 @@ async function runExport(preset) {
     const media = S.exp.preset === 'copy' ? { overlays: {}, captions: { files: [], durs: [] }, cap_y: 0 }
       : await drawForExport(plan.job, plan.w, plan.h, (f) => { S.exp.msg = expStep() + T(`نجهّز النصوص والملصقات... ${Math.round(f * 100)}%`, `Preparing text and stickers... ${Math.round(f * 100)}%`); showExportProgress(); });
     if (short) media.name = (short.title || '').trim() || T('مقطع قصير', 'Short clip');
-    else { media.title = S10.name.trim(); media.several = S.exp.total > 1; }
+    else { media.title = S10.name.trim(); media.several = S.exp.total > 1; if (!(S.exp.results || []).length) media.note = pubNote(); }
     S.exp.msg = expStep() + T('يحفظ على كرت الشاشة...', 'Saving on the graphics card...');
     showExportProgress();
     await call('stExportRun', plan.job, Object.assign({}, S.P, { loud: expLoud() }), expWay(S.exp.preset), media);
@@ -3153,6 +3153,7 @@ async function runExport(preset) {
 function savedList(clips) {
   return clips.map((c) => `<div class="saved-row"><b translate="no" dir="auto">${esc((c.file || '').split(/[\\/]/).pop())}</b><span class="row"><button class="btn small" data-f="${esc(c.file || '')}" onclick="call('stOpen', this.dataset.f)"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn small" data-f="${esc(c.file || '')}" onclick="call('stReveal', this.dataset.f)"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button></span></div>`).join('');
 }
+function noteLine() { const f = S.exp.noteFile; return f ? `<div class="saved-row" style="margin-top:12px"><b translate="no" dir="auto">${esc(f.split(/[\\/]/).pop())}</b><button class="btn small" data-f="${esc(f)}" onclick="call('stOpen', this.dataset.f)"><svg><use href="#i-text"/></svg>${T('افتح النوتة', 'Open the text file')}</button></div>` : ''; }
 function showExportProgress() {
   const html = `<div style="text-align:center;padding:10px 0"><div class="big-pct" translate="no">${Math.round((S.exp.pct || 0) * 100)}%</div>
     <div class="prog"><i style="width:${(S.exp.pct || 0) * 100}%"></i></div><div class="foot">${esc(S.exp.msg || '')}${S.exp.eta > 3 ? ' · ' + T('باقي تقريباً ', 'About ') + fmt(S.exp.eta, false) + T('', ' left') : ''}</div></div>`;
@@ -3170,18 +3171,19 @@ function onExport(d) {
     modal(T('ما انحفظ الفيديو', "The video wasn't saved"), esc(d.error) + (saved.length ? `<div class="foot" style="margin:10px 0 6px">${T('هذي انحفظت قبل الغلط:', 'These were saved before the error:')}</div>${savedList(saved)}` : ''), T('تمام', 'OK'), { noCancel: true });
     return;
   }
+  if (d.done && d.note) S.exp.noteFile = d.note;
   if (d.done && S.exp.total > 1) {
     saved.push(d.clip || {}); S.exp.results = saved;
     if (S.exp.queue.length) { runExport(S.exp.queue.shift()); return; }
     closeModal(true); savedPing(T(`انحفظت ${copiesAr(saved.length)}`, `${saved.length} versions saved`));
-    modal(T(`انحفظت ${copiesAr(saved.length)} ✓`, `${saved.length} versions saved ✓`), `${savedList(saved)}<div class="foot" style="margin-top:8px">${T('كلها بخانة «المونتاج» بالبرنامج، وتقدر ترسلها لتلفونك منها.', 'They are all on the Montage page of the program, and you can send them to your phone from there.')}</div>`, T('تمام', 'OK'), { noCancel: true, wide: true });
+    modal(T(`انحفظت ${copiesAr(saved.length)} ✓`, `${saved.length} versions saved ✓`), `${savedList(saved)}<div class="foot" style="margin-top:8px">${T('كلها بخانة «المونتاج» بالبرنامج، وتقدر ترسلها لتلفونك منها.', 'They are all on the Montage page of the program, and you can send them to your phone from there.')}</div>${noteLine()}`, T('تمام', 'OK'), { noCancel: true, wide: true });
     return;
   }
   if (d.done) {
     const c = d.clip || {};
     closeModal(true); savedPing((c.file || '').split(/[\\/]/).pop());
     modal(T('انحفظ الفيديو ✓', 'Video saved ✓'), `<div><b translate="no" dir="auto">${esc((c.file || '').split(/[\\/]/).pop())}</b></div><div class="foot" style="margin-top:6px">${T('ياخذته', 'Took')} ${fmt(d.secs || 0, false)} · ${T('تلقاه بخانة «المونتاج»، وتقدر ترسله لتلفونك منها', 'It is on the Montage page, and you can send it to your phone from there')}</div>
-      <div class="row" style="margin-top:14px"><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stOpen', this.dataset.f)"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stReveal', this.dataset.f)"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button><button class="btn" onclick="closeModal(true); pubOpen()"><svg><use href="#i-text"/></svg>${T('عناوين وهاشتاقات', 'Titles and hashtags')}</button></div>`,
+      <div class="row" style="margin-top:14px"><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stOpen', this.dataset.f)"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stReveal', this.dataset.f)"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button><button class="btn" onclick="closeModal(true); pubOpen()"><svg><use href="#i-text"/></svg>${T('عناوين وهاشتاقات', 'Titles and hashtags')}</button></div>${noteLine()}`,
     T('تمام', 'OK'), { noCancel: true });
   }
 }
@@ -3448,6 +3450,7 @@ window.stEvent = (name, d) => {
     case 'st_beats': onBeats(d); break;
     case 'st_suggest': onSuggest(d); break;
     case 'st_trends': onTrends(d); break;
+    case 'st_searches': onSearches(d); break;
     case 'st_size': onSizeTest(d); break;
     case 'st_mproxy': { // another video's light copy
       const must = (S.mustM || {})[d.file];
@@ -5179,7 +5182,7 @@ const ACTS = {
   text: () => setRail('text'), sticker: () => setRail('stickers'), sound: () => setRail('audio'), trans: () => setRail('trans'),
   intro: () => { S.bumpKind = 'intro'; setRail('bumper'); }, outro: () => { S.bumpKind = 'outro'; setRail('bumper'); },
   atrack: () => addTrack(), vtrack: () => addVTrack(), pip: () => pipPick(), segup: () => { const g = selItem(); if (g && S.sel.kind === 'seg') moveUp(g); }, ovdown: () => { const o = selItem(); if (o) ovDown(o); },
-  titles: () => pubOpen(), silence: () => toolGo(0), captions: () => toolGo(1), vertical: () => toolGo(2), zoom: () => toolGo(3),
+  titles: () => openExport(true), silence: () => toolGo(0), captions: () => toolGo(1), vertical: () => toolGo(2), zoom: () => toolGo(3),
   theme: () => openTheme(), slim: () => { panels().slim = !panels().slim; savePanels(); navRender(); afterPanels(); }, beat: () => setRail('beat'),
   shareout: () => shareOut(), sharein: () => shareIn(), keys: () => keysAll(), help: () => studioHelp(),
 };

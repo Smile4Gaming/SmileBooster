@@ -1,6 +1,12 @@
 package studio
 
-import "strings"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+
+	"gamebooster/internal/recorder"
+)
 
 // saveName is the name of a saved video without its ending: what the user
 // typed (with the kind after it when several are saved), or the clip's name
@@ -26,8 +32,8 @@ func fileName(s string) string {
 		}
 		return r
 	}, s)
-	if r := []rune(s); len(r) > 60 {
-		s = string(r[:60])
+	if r := []rune(s); len(r) > 100 {
+		s = string(r[:100])
 	}
 	s = strings.Trim(s, " .")
 	switch strings.ToUpper(s) { // names Windows keeps for itself
@@ -45,6 +51,7 @@ type ExportMedia struct {
 	Name     string               `json:"name"`    // what the file is called after the clip's name ("" = the preset's)
 	Title    string               `json:"title"`   // the whole name the user typed ("" = the clip's name)
 	Several  bool                 `json:"several"` // more than one version: the kind goes after the title
+	Note     string               `json:"note"`    // titles and hashtags, for a text file next to the video ("" = none)
 	// videos over the video: their drawn shape and border
 	Pips map[string]struct {
 		Mask  string `json:"mask"`
@@ -59,4 +66,20 @@ type ExportMedia struct {
 type FrameList struct {
 	Files []string  `json:"files"`
 	Durs  []float64 `json:"durs"`
+}
+
+// writeNote puts the titles and hashtags in a text file next to the video, with
+// the same name. Nothing that is there is written over.
+func writeNote(video, title, note string) (string, error) {
+	if note = strings.TrimSpace(note); note == "" || len(note) > 64<<10 {
+		return "", nil
+	}
+	name := fileName(title)
+	if name == "" {
+		name = strings.TrimSuffix(filepath.Base(video), filepath.Ext(video))
+	}
+	f := recorder.UniquePath(filepath.Join(filepath.Dir(video), name+".txt"))
+	// the mark at the start and the line ends are for older Notepads
+	text := "\ufeff" + strings.ReplaceAll(strings.ReplaceAll(note, "\r", ""), "\n", "\r\n") + "\r\n"
+	return f, os.WriteFile(f, []byte(text), 0o644)
 }

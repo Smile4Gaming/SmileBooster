@@ -998,7 +998,7 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 		c = a.addClip(out, dur, w, h, codec, []string{"Mix"}, true, []string{"mix"}, nil)
 	}
 	config.Logf(i18n.T("انحفظ المونتاج: %s"), out)
-	a.emit("st_export", map[string]any{"done": true, "clip": c, "secs": time.Since(start).Seconds()})
+	a.emit("st_export", map[string]any{"done": true, "clip": c, "secs": time.Since(start).Seconds(), "note": a.saveNote(out, m)})
 }
 
 // sizeTest tells the page how big the file will be, from parts of the video
@@ -1063,6 +1063,21 @@ func (a *app) sizeTest(key string, p *Project, name string) {
 	a.emit("st_size", map[string]any{"key": key, "mb": WholeMB(st.Size(), length, p, pr.f)})
 }
 
+// saveNote writes the text file next to a saved video and lets the page open it.
+func (a *app) saveNote(video string, m ExportMedia) string {
+	f, err := writeNote(video, m.Title, m.Note)
+	if err != nil {
+		config.Logf("%s %v", i18n.T("ما قدرنا نحفظ ملف النوتة:"), err)
+		return ""
+	}
+	if f != "" {
+		a.mu.Lock()
+		a.saved[strings.ToLower(f)] = f
+		a.mu.Unlock()
+	}
+	return f
+}
+
 // exportCopy saves the kept pieces without making the picture again.
 func (a *app) exportCopy(ctx context.Context, p *Project, folder string, m ExportMedia) {
 	if !p.OnlyCuts() {
@@ -1103,7 +1118,7 @@ func (a *app) exportCopy(ctx context.Context, p *Project, folder string, m Expor
 		return
 	}
 	c := a.addClip(out, dur, a.info.Width, a.info.Height, a.clip.Codec, a.info.Tracks, true, a.info.Kinds, nil)
-	a.emit("st_export", map[string]any{"done": true, "clip": c, "secs": time.Since(start).Seconds()})
+	a.emit("st_export", map[string]any{"done": true, "clip": c, "secs": time.Since(start).Seconds(), "note": a.saveNote(out, m)})
 }
 
 // trim is the quick trim: one stretch, kept with every track.

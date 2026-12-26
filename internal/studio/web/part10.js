@@ -8,9 +8,10 @@ const rangeOf = () => [S.markIn ?? 0, Math.min(S.markOut ?? outDur(), outDur())]
 function saveBox() {
   const [a, b] = rangeOf(), has = hasRange(), base = (S.clip.file || '').split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
   return `<div class="save10">
-    <label class="fld"><span>${T('اسم الفيديو', 'The video’s name')}</span><input type="text" id="svName" maxlength="60" dir="auto" value="${esc(S10.name)}" placeholder="${esc(base)}"></label>
+    <label class="fld"><span>${T('اسم الفيديو', 'The video’s name')}</span><input type="text" id="svName" maxlength="100" dir="auto" value="${esc(S10.name)}" placeholder="${esc(base)}"></label>
     <div class="fld"><span>${T('ينحفظ في', 'Saved to')}</span><div class="row"><b class="sv-dir" translate="no" dir="ltr" title="${esc(S10.folder)}">${esc(S10.folder)}</b><button class="btn small" id="svDir"><svg><use href="#i-folder"/></svg>${T('غيّر المكان', 'Change')}</button></div></div>
     <label class="chk${has ? '' : ' off'}"><input type="checkbox" id="svRange" ${S10.range && has ? 'checked' : ''} ${has ? '' : 'disabled'}> ${has ? T(`احفظ المنطقة المحددة بس (${fmt(a)} إلى ${fmt(b)})`, `Save only the marked range (${fmt(a)} to ${fmt(b)})`) : T('عشان تحفظ جزء من الفيديو بس: حط I عند بدايته و O عند نهايته', 'To save only a part: press I at its start and O at its end')}</label>
+    <label class="chk"><input type="checkbox" id="svNote" ${S10.note ? 'checked' : ''}> ${T('احفظ العناوين والهاشتاقات بملف نوتة جنب الفيديو', 'Save the titles and hashtags in a text file next to the video')}</label>
     <div class="sv-room" id="svRoom" role="status" hidden></div></div>`;
 }
 // how big it will be against the room on the disk
@@ -32,7 +33,7 @@ document.addEventListener('click', (e) => {
   call('stFolderPick', S10.folder).then((r) => { if (!r || !r.folder) return; S10.folder = r.folder; S10.free = r.free; S.init.folder = r.folder; const d = document.querySelector('.sv-dir'); if (d) { d.textContent = d.title = r.folder; } roomShow(); }).catch(() => {});
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'svName') S10.name = e.target.value; });
-document.addEventListener('change', (e) => { if (e.target.id === 'svRange') { S10.range = e.target.checked; roomShow(); } });
+document.addEventListener('change', (e) => { if (e.target.id === 'svNote') { S10.note = e.target.checked; if (S10.note && !S12.lists) { pubHtml(true); pubAsk(); } } if (e.target.id === 'svRange') { S10.range = e.target.checked; roomShow(); } });
 // takes the time x..y of the final video out, with what is over it
 function dropRange(x, y, kill = new Set()) {
   if (y - x < 0.02) return;

@@ -1505,5 +1505,6 @@
  "ترجمة شاشة اللعبة": "Translate the game's screen",
  "اللعبة إنجليزي ومو فاهم المكتوب؟ اضغط الاختصار وانت باللعبة، وتطلع لك نفس الشاشة بالعربي. اضغطه مرة ثانية وترجع للعبة.": "Is the game in English? Press the shortcut while playing and the same screen appears in Arabic. Press it again to go back to the game.",
  "ياخذ صورة للشاشة بس، وما يلمس ملفات اللعبة ولا يدخل عليها. كل شي يصير بجهازك وبدون إنترنت. الترجمة آلية، فممكن تغلط بأسماء الأغراض والأماكن. لا تستخدمها وسط القتال، لأنها تغطي الشاشة.": "It only takes a picture of the screen; it never touches the game or its files. Everything happens on your PC, without the internet. It is a machine translation, so names of items and places can be wrong. Don't use it in the middle of a fight: it covers the screen.",
- "النموذج الثاني ما كمل، فكتبنا الكلام من واحد:": "The second model didn't finish, so one model wrote the words:"
+ "النموذج الثاني ما كمل، فكتبنا الكلام من واحد:": "The second model didn't finish, so one model wrote the words:",
+ "ما قدرنا نحفظ ملف النوتة:": "Couldn't save the text file:"
 }

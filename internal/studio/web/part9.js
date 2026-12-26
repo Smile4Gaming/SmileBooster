@@ -25,11 +25,11 @@ const NAV = [
   ['styles', 'save', 'قوالب المونتاج', 'My templates', { tab: 'styles' }, 'ستايل قالب حفظ نفس الشكل template style preset'],
   ['intro', 'film', 'مقدمة', 'Intro', { act: 'intro' }, 'انترو بداية قالب intro'],
   ['outro', 'film', 'خاتمة', 'Outro', { act: 'outro' }, 'نهاية اوترو حسابات end screen'],
-  ['titles', 'text', 'عناوين وهاشتاقات', 'Titles & hashtags', { act: 'titles' }, 'عنوان هاشتاق تاقات وصف يوتيوب تيك توك title tags hashtags description'],
   ['thumb', 'photo', 'صورة مصغرة', 'Thumbnail', { act: 'cover' }, 'غلاف ثمبنيل thumbnail cover'],
 ];
 // things that are not in the list but can be searched for: [ar, en, action, other words, where the user finds it]
 const NAV_MORE = [
+  ['عناوين وهاشتاقات', 'Titles & hashtags', 'titles', 'عنوان هاشتاق تاقات وصف يوتيوب تيك توك ترند title tags hashtags description trends'],
   ['احفظ الفيديو', 'Save the video', 'export', 'تصدير رندر صيغة امتداد gif mp3 mov export render'], ['سجّل تعليق صوتي', 'Record a voiceover', 'voice', 'مايك صوتي voice'], ['جمّد اللقطة', 'Freeze the frame', 'freeze', 'ثبت صورة freeze'], ['شغّل القطعة بالعكس', 'Play backwards', 'reverse', 'عكس ريفيرس reverse'],
   ['افصل الصوت عن الفيديو', 'Detach the sound', 'detach', 'فصل'], ['اربط الصوت بالفيديو', 'Link sound to video', 'link', 'ربط'], ['قص هني', 'Split here', 'split', 'قص تقسيم cut'], ['أضف تراك فيديو', 'Add a video track', 'vtrack', 'تراك'], ['أضف تراك صوت', 'Add an audio track', 'atrack', 'تراك'], ['فيديو صغير فوق الفيديو', 'Picture in picture', 'pip', 'كاميرا pip'],
   ['حط علامة', 'Add a marker', 'marker', 'ماركر marker'], ['المكسر', 'Mixer', 'mixer', 'صوت مستوى'], ['سجل التعديلات', 'Edit history', 'history', 'تراجع history'], ['النسخ السابقة', 'Older versions', 'versions', 'نسخة قديمة'], ['احفظ المشروع', 'Save the project', 'save', 'مشروع'], ['افتح مشروع', 'Open a project', 'open', 'مشروع'], ['اختصارات الكيبورد', 'Keyboard shortcuts', 'keys', 'ازرار كيبورد'], ['ألوان الواجهة', 'Interface colours', 'theme', 'ثيم لون theme'], ['ثبّت عرض اللوحات', 'Lock the panel widths', 'lockpanels', 'تثبيت توسيع'],
@@ -42,7 +42,7 @@ function navOn() { // which line is lit
   if (S.rail === 'bumper') return S.bumpKind === 'outro' ? 'outro' : 'intro';
   return S.rail;
 }
-function navGo(id) { const n = NAV.find((x) => x[0] === id); if (!n) return; const d = n[4]; if (d.tab) setRail(d.tab); else if (d.tool != null) toolGo(d.tool); else ACTS[d.act](); if (id !== 'thumb' && id !== 'titles') toolDrop(); }
+function navGo(id) { const n = NAV.find((x) => x[0] === id); if (!n) return; const d = n[4]; if (d.tab) setRail(d.tab); else if (d.tool != null) toolGo(d.tool); else ACTS[d.act](); if (id !== 'thumb') toolDrop(); }
 function navRender() {
   const box = $('railTabs'), q = plain((S9.q || '').trim()), on = navOn(), slim = !!panels().slim;
   document.querySelector('.app').classList.toggle('slim', slim);
@@ -266,7 +266,13 @@ function sizeWarn(f) {
   const [w, h, fps] = fmtSize(f), k = f.mb * 0.96 * 8 * 1048576 / 1000 / outDur() - (f.acodec === 'none' ? 0 : f.akbps || 0), need = w * h * fps * 0.035 * ({ hevc: 0.62, av1: 0.5, vp9: 0.65, mpeg4: 1.8 }[f.vcodec] || 1) / 1000;
   return k < need ? `<div class="foot c-warn" style="margin-top:6px">${T('الحجم صغير على هالطول والوضوح، والصورة بتطلع مربعات. قلل الوضوح أو الفريمات، أو كبّر الحجم.', 'This is small for the length and resolution, so the picture will look blocky. Lower the resolution or the frames, or allow a bigger file.')}</div>` : '';
 }
-function fmtDraw() { const m = $('mBody'); m.innerHTML = S9.edit ? fmtEditor() : presetCards(); if (!S9.edit) roomShow(); if (S9.edit) framePreview(); $('mOk').style.display = S9.edit ? 'none' : ''; $('mTitle').textContent = S9.edit ? T('إعداد حفظ خاص', 'Your own way of saving') : T('احفظ الفيديو', 'Save the video'); }
+// the save window has two pages: how to save, and the titles and hashtags
+function saveHead() {
+  const own = S9.edit, b = (k, t) => `<button class="mtab${(S9.pub ? 'pub' : 'save') === k ? ' on' : ''}" data-mtab="${k}" aria-pressed="${(S9.pub ? 'pub' : 'save') === k}">${t}</button>`;
+  $('mTitle').innerHTML = own ? T('إعداد حفظ خاص', 'Your own way of saving') : `<span class="mtabs">${b('save', T('احفظ الفيديو', 'Save the video'))}${b('pub', T('عناوين وهاشتاقات', 'Titles and hashtags'))}</span>`;
+  $('mTitle').querySelectorAll('[data-mtab]').forEach((x) => { x.onclick = () => { const pub = x.dataset.mtab === 'pub'; if (pub === !!S9.pub) return; S9.pub = pub; if (pub && S10.note == null) S10.note = true; fmtDraw(); $('mBody').scrollTop = 0; $('mTitle').querySelector('.on').focus(); }; });
+}
+function fmtDraw() { const m = $('mBody'); if (S9.pub && !S9.edit) { m.innerHTML = pubHtml(true); saveHead(); $('mOk').style.display = ''; pubBind(true); return; } m.innerHTML = S9.edit ? fmtEditor() : presetCards(); if (!S9.edit) roomShow(); if (S9.edit) framePreview(); $('mOk').style.display = S9.edit ? 'none' : ''; saveHead(); }
 function fmtBind() {
   const m = $('mBody'), F = fmts();
   m.oninput = (e) => { const el = e.target; if (S9.edit && el.id === 'feName') S9.edit.name = el.value; else if (S9.edit && el.type === 'range' && el.dataset.fe) { S9.edit.f[el.dataset.fe] = +el.value; const b = el.closest('.fld').querySelector('label b'); if (b) b.textContent = el.value + '%'; if (el.dataset.fe === 'pos') framePreview(); } };

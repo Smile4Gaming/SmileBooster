@@ -856,3 +856,9 @@ body.rowing, body.rowing * { cursor: ns-resize !important; user-select: none; }
 .app.locked .nav-split { cursor: default; } .app.locked .nav-split:hover::after { opacity: 0; }
 .slim .nav-split { display: none; }
 @media (prefers-reduced-motion: reduce) { .nav-g i { transition: none; } }
+/* the two pages of the save window */
+.mtabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.mtab { padding: 6px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); color: var(--muted); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
+.mtab:hover { color: var(--text); background: var(--surface3); }
+.mtab.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.mtab:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
