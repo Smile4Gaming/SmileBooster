@@ -5,11 +5,15 @@ def sh(*a): subprocess.run(a,check=True)
 def get(u,f):
     if not os.path.exists(f): sh("curl","-sSfL","--retry","4","-o",f,u)
 def rows(conf,n):
-    u=f"https://datasets-server.huggingface.co/rows?dataset=google%2Ffleurs&config={conf}&split=test&offset=0&length={n}"
-    for i in range(6):
-        try: return json.load(urllib.request.urlopen(u,timeout=60))["rows"]
-        except Exception as e: print("rows",e); time.sleep(15)
-    sys.exit("no rows")
+    b=f"https://huggingface.co/datasets/google/fleurs/resolve/main/data/{conf}/"
+    get(b+"test.tsv",conf+".tsv"); get(b+"audio/test.tar.gz",conf+".tgz"); sh("tar","-xzf",conf+".tgz","--one-top-level="+conf)
+    P={f:os.path.join(d,f) for d,_,fs in os.walk(conf) for f in fs}; out=[];seen=set()
+    for l in open(conf+".tsv",encoding="utf-8"):
+        c=l.rstrip("\n").split("\t")
+        if c[0] in seen or c[1] not in P: continue
+        seen.add(c[0]); out.append((P[c[1]],c[2]))
+        if len(out)==n: break
+    return out
 def norm(s):
     s="".join(c for c in s.lower() if not unicodedata.combining(c) and c!="ـ")
     for a,b in (("أ","ا"),("إ","ا"),("آ","ا"),("ى","ي"),("ة","ه")): s=s.replace(a,b)
@@ -18,10 +22,10 @@ get(G,"g.bin"); get(N,"n.bin")
 def build(conf,n):
     refs=[];t=0;ls=[]
     for i,r in enumerate(rows(conf,n)):
-        r=r["row"];f=f"{conf}{i}"; get(r["audio"][0]["src"],f+".in")
-        sh("ffmpeg","-v","error","-y","-i",f+".in","-af","loudnorm=I=-20,apad=pad_dur=1","-ar","16000","-ac","1",f+".wav")
+        f=f"{conf}{i}"
+        sh("ffmpeg","-v","error","-y","-i",r[0],"-af","loudnorm=I=-20,apad=pad_dur=1","-ar","16000","-ac","1",f+".wav")
         d=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",f+".wav"]))
-        refs.append((t,t+d,r["raw_transcription"])); t+=d; ls.append(f"file '{f}.wav'\n")
+        refs.append((t,t+d,r[1])); t+=d; ls.append(f"file '{f}.wav'\n")
     open("l.txt","w").writelines(ls); sh("ffmpeg","-v","error","-y","-f","concat","-i","l.txt",conf+".wav"); return refs
 def run(model,wav,lang,refs,tag):
     sh("./w/build/bin/whisper-cli","-m",model,"-f",wav,"-l",lang,"-ojf","-of","out","-ml","42","-sow","-sns","-t","4","-np")
