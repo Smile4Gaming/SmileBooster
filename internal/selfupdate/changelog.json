@@ -3,156 +3,88 @@
   "version": "3.1.0",
   "items": [
    {
-    "ar": "بالاستوديو «مونتاج ذكي»: بضغطة وحدة يختار أحلى اللحظات، ويشيل الأوقات الميتة، ويكتب الكلام، ويحط موسيقى ومقدمة وخاتمة. وتقدر تفتحه من أي لقطة بالمكتبة.",
-    "en": "In the studio, “Smart edit”: one press picks the best moments, takes out dead time, writes the words, and adds music, an intro and an outro. You can open it from any moment in the library."
+    "ar": "«مونتاج ذكي» بالاستوديو: بضغطة وحدة يختار أحلى اللحظات، ويشيل الأوقات الميتة، ويكتب الكلام، ويحط موسيقى ومقدمة وخاتمة.",
+    "en": "“Smart edit” in the studio: one press picks the best moments, takes out dead time, writes the words, and adds music, an intro and an outro."
    },
    {
-    "ar": "«غطّ جزء» من الشاشة: اخف اسم أو شات أو أي شي، ضبابي أو مربعات أو بلون.",
-    "en": "“Hide a part” of the screen: cover a name, the chat or anything, blurred, in squares or in one colour."
+    "ar": "ترجمة شاشة اللعبة للعربي: اضغط الاختصار وانت باللعبة وتطلع لك الشاشة مترجمة. مجانية، وتشتغل بدون إنترنت بعد ما تنزّلها مرة وحدة.",
+    "en": "The game's screen in Arabic: press the shortcut in the game and the screen appears translated. Free, and works without the internet once downloaded."
    },
    {
-    "ar": "قوالب المونتاج: احفظ ستايل فيديوك (الترجمة والنصوص والموسيقى والألوان) واستخدمه على فيديو ثاني.",
-    "en": "Editing templates: save your video's style (captions, texts, music, colours) and use it on another video."
+    "ar": "«شيل الخلفية» من أي فيديو وبأي لون، وتحط مكانها لون أو صورة أو فيديو ثاني. و«غطّ جزء» يخفي اسم أو شات أو أي شي بالشاشة.",
+    "en": "“Remove background” from any video and of any colour, with a colour, a picture or another video in its place. “Hide a part” covers a name, the chat or anything on the screen."
    },
    {
-    "ar": "ترجمة شاشة اللعبة للعربي: اضغط الاختصار وانت باللعبة وتطلع لك نفس الشاشة مترجمة. مجانية وتشتغل بدون إنترنت بعد ما تنزّلها مرة وحدة.",
-    "en": "The game's screen in Arabic: press the shortcut in the game and the same screen appears translated. Free, and works without the internet once downloaded."
+    "ar": "عناوين وهاشتاقات داخل نافذة الحفظ: اختار عنوان ويصير اسم الفيديو، ومعها 5 هاشتاقات لكل موقع وترند اليوم ببلدك، وكلها تنحفظ بملف نوتة جنب الفيديو.",
+    "en": "Titles and hashtags in the save window: pick a title as the video's name, with five hashtags for each site and today's trends in your country, all saved in a text file next to the video."
    },
    {
-    "ar": "بالاستوديو «شيل الخلفية»: من أي فيديو بالتايم لاين وبأي لون. تاخذ اللون من الفيديو نفسه، وتحط مكانه لون أو صورة أو فيديو ثاني.",
-    "en": "In the studio, “Remove background”: from any video on the timeline and of any colour. Take the colour from the video itself, and put a colour, a picture or another video in its place."
+    "ar": "تلعب وتلقى مقاطعك جاهزة: البرنامج يسمع صوتك وانت تلعب ويحفظ أقوى اللقطات بروحه.",
+    "en": "Play and find your clips ready: the program hears you while you play and saves the strongest moments by itself."
    },
    {
-    "ar": "عناوين وهاشتاقات داخل نافذة حفظ الفيديو: اختار عنوان ويصير اسم الفيديو، وينحفظ معه ملف نوتة فيه العناوين والهاشتاقات والتاقات. ومعها 5 هاشتاقات لكل موقع على موضوع فيديوك، وترند اليوم ببلدك حسب النوع.",
-    "en": "Titles and hashtags inside the save window: pick a title as the video's name, and a text file with the titles, hashtags and tags is saved next to it. Five hashtags for each place about your video, and today's trends in your country by kind."
+    "ar": "خانة المونتاج: فيديوهاتك الجاهزة بمكان واحد، وترسل أي مقطع لتلفونك بالكاميرا والرمز، داخل شبكة بيتك بدون رفع.",
+    "en": "The Montage page: your finished videos in one place, and any clip sent to your phone with a code, inside your home network with nothing uploaded."
    },
    {
-    "ar": "خانة المونتاج: فيديوهاتك الجاهزة من الاستوديو، وأي ملف تحطه بالمجلد اللي تختاره، وترسله لتلفونك بالرمز.",
-    "en": "The Montage page: your finished videos from the studio, and any file you put in the folder you choose, sent to your phone with a code."
+    "ar": "صفحة للاستوديو: افتحه فاضي وامنتج أي فيديو بجهازك، واحفظ شغلك كمشروع تكمل عليه بعدين من نفس المكان.",
+    "en": "A Studio page: open it empty, edit any video on your PC, and save your work as a project to go on from the same place."
    },
    {
-    "ar": "أدوات الألعاب: كم تاخذ كل لعبة والألعاب المنسية، ونسخ من تخزينات ألعابك ترجّعها متى ما تبي، ومحوّل الحساسية بين الألعاب.",
-    "en": "Game tools: what each game takes and the forgotten ones, copies of your saves to put back any time, and a sensitivity converter between games."
+    "ar": "قوالب المونتاج: احفظ ستايل فيديوك واستخدمه على فيديو ثاني. وتقدر ترسل إعدادات الاستوديو لربعك.",
+    "en": "Editing templates: save your video's style and use it on another video. You can send your studio settings to friends too."
    },
    {
-    "ar": "تقارير اللعب: بعد كل لعبة كم لعبت ومتوسط الفريمات وأعلى حرارة، وآخر 30 مرة لعبت. ومعاها نصيحة أي قطعة تفرق معاك لو بترقّي جهازك.",
-    "en": "Play reports: after each game, how long you played, the average frame rate and the highest temperatures, with the last 30 times kept. And advice on which part would really help if you upgrade."
+    "ar": "ترجمة الكلام أدق: العربي يسمعه نموذجين ويكتب اللي اتفقوا عليه، والكلمة اللي مو واضحة يحط مكانها نقط بدل ما يكتبها غلط.",
+    "en": "More accurate captions: Arabic is heard by two models and what both agree on is written; an unclear word becomes “…” instead of a wrong one."
    },
    {
-    "ar": "سجل التعديلات: كل شي غيّره البرنامج بجهازك بصفحة وحدة، ومعاه زر يرجّع كل تعديل بروحه.",
-    "en": "Changes: everything the program changed on your PC on one page, each with its own button to put it back."
+    "ar": "المعاينة أسرع بوايد وما تتجمد، والمشاريع الكبيرة أخف، وصور الخط الزمني وموجات الصوت تطلع خلال ثواني.",
+    "en": "A much faster preview that doesn't freeze, lighter big projects, and timeline pictures and sound waves within seconds."
    },
    {
-    "ar": "بلّغ عن مشكلة: زر بالقائمة، وصفحة تطلع بروحها إذا انقفل البرنامج أو الاستوديو. ما ينرسل شي بدون موافقتك، وتشوف كل اللي بينرسل.",
-    "en": "Report a problem: a button in the sidebar, and a page that shows by itself if the program or the studio closes. Nothing is sent without your say, and you see all that is sent."
+    "ar": "حفظ أسرع للفيديوهات الطويلة بنفس الجودة. وتكتب الاسم وتختار المكان، أو تحفظ جزء بس، وينبهك لما يخلص أو المساحة تقل.",
+    "en": "Faster saving of long videos at the same quality. Type the name, pick the folder or save only a part, and be told when it is done or the drive is nearly full."
    },
    {
-    "ar": "تلعب وتلقى مقاطعك جاهزة: البرنامج يسمع صوتك وانت تلعب ويحفظ أقوى اللقطات بروحه، ولما تخلص يقولك كم لقطة عندك.",
-    "en": "Play and find your clips ready: the program hears you while you play, saves the strongest moments by itself, and tells you how many when you finish."
+    "ar": "الخط الزمني أسهل: حدد أكثر من قطعة وحركهم مع بعض، وادمج قطعتين بالسحب، وغيّر ارتفاع التراكات.",
+    "en": "An easier timeline: select several pieces and move them together, blend two by dragging one onto the other, and change the tracks' height."
    },
    {
-    "ar": "أرسل أي مقطع لتلفونك: وجّه الكاميرا على الرمز ونزّله، داخل شبكة بيتك بدون إنترنت ولا رفع.",
-    "en": "Send any clip to your phone: point the camera at the code and download it, inside your home network with nothing uploaded."
+    "ar": "قائمة أدوات الاستوديو أقسام تفتحها بضغطة وتوسعها وتثبتها. والاختصارات على كيفك، أو مثل سوني فيقاس.",
+    "en": "The studio's tools are in sections you open with a press, widen and lock. Shortcuts your way, or like Sony Vegas."
+   },
+   {
+    "ar": "أدوات الألعاب: كم تاخذ كل لعبة، والألعاب المنسية، ونسخ من تخزينات ألعابك ترجّعها متى ما تبي، ومحوّل الحساسية.",
+    "en": "Game tools: what each game takes, the forgotten ones, copies of your saves to put back any time, and a sensitivity converter."
+   },
+   {
+    "ar": "تقارير اللعب: كم لعبت ومتوسط الفريمات وأعلى حرارة بعد كل لعبة، ونصيحة أي قطعة تفرق معاك لو بترقّي.",
+    "en": "Play reports: how long you played, the average frame rate and the highest temperatures after each game, and which part would really help if you upgrade."
+   },
+   {
+    "ar": "مكتبة ألعابك: ساعاتك الحقيقية من ستيم وجالكسي، وأزرار تفتح تقييم اللعبة وكم تاخذ لين تختمها.",
+    "en": "Your games library: real hours from Steam and GOG Galaxy, and buttons for a game's ratings and how long it takes to finish."
    },
    {
     "ar": "صورة الشاشة باختصار، ومجلد لكل لعبة، وعلامات تلقائية لما يعلى صوتك، وتنظيف المقاطع القديمة بموافقتك.",
     "en": "Screenshots with a shortcut, a folder for every game, automatic markers when your voice goes up, and old clips tidied up with your approval."
    },
    {
-    "ar": "صفحة جديدة للأستديو: افتحه فاضي وامنتج أي فيديو بجهازك، واحفظ شغلك كمشروع تفتحه بضغطتين من أي مجلد وتكمل عليه.",
-    "en": "A new Studio page: open it empty, edit any video on your PC, and save your work as a project you can double-click in any folder to go on."
+    "ar": "سجل التعديلات: كل شي غيّره البرنامج بجهازك بصفحة وحدة، ومع كل تعديل زر يرجّعه.",
+    "en": "Changes: everything the program changed on your PC on one page, each with its own button to put it back."
    },
    {
-    "ar": "المعاينة بالأستديو أسرع بوايد: تسحب المؤشر والصورة تلحقك، بدون ما تتجمد. المقاطع الثقيلة ياخذ لها البرنامج نسخة خفيفة بروحه، والحفظ دايماً من المقطع الأصلي.",
-    "en": "A much faster studio preview: drag the playhead and the picture follows without freezing. Heavy clips get a light copy by themselves, and saving always uses the original."
-   },
-   {
-    "ar": "زر جديد لجودة المعاينة: تلقائي، كاملة، نص، أو ربع.",
-    "en": "A new button for the preview's quality: automatic, full, half or quarter."
-   },
-   {
-    "ar": "المشاريع الكبيرة صارت أخف: التعديل والتكبير بالخط الزمني أسرع، وموجات الصوت ما تختفي بالمقاطع الطويلة.",
-    "en": "Big projects are lighter: editing and zooming the timeline are faster, and sound waves no longer disappear on long clips."
-   },
-   {
-    "ar": "صور الفيديو وموجات الصوت تطلع بالخط الزمني خلال ثواني حتى للمقاطع الطويلة، وكل صورة تطابق وقتها. والخط الزمني والمكسر يبقون بمكانهم لما تغيّر اللغة.",
-    "en": "Pictures and sound waves appear on the timeline within seconds even for long videos, each picture at its own time. The timeline and the mixer keep their place when you change the language."
-   },
-   {
-    "ar": "حفظ الفيديوهات الطويلة: البرنامج يقيس على فيديوك نفسه أسرع طريقة ضغط جودتها مثل المعتادة أو أحسن، ويحفظ فيها على أجزاء بنفس الوقت.",
-    "en": "Saving long videos: the program measures, on your own video, the quickest way to press it that looks as good as the usual one or better, and saves with it in several parts at once."
-   },
-   {
-    "ar": "اسحب قطعة فيديو على اللي جنبها ويصير بينهم فيد بنفس طول التداخل. وحذف الفراغات يقبل أقل من ثانية، وتكتب المدة بنفسك.",
-    "en": "Drag a video piece onto the one beside it and they fade into each other for as long as they overlap. Removing dead time takes gaps shorter than a second, and you can type the length."
-   },
-   {
-    "ar": "حدد أكثر من قطعة بالخط الزمني (اضغط عليهم مع Ctrl أو ارسم مربع بالماوس) وحركهم أو احذفهم مع بعض. واسحب الخط تحت اسم أي تراك عشان تكبّره أو تصغّره.",
-    "en": "Select several things on the timeline (Ctrl + click, or draw a box with the mouse) and move or delete them together. Drag the line under a track's name to make it taller or shorter."
-   },
-   {
-    "ar": "حفظ الفيديو صار أسهل: تكتب اسمه وتختار مكانه قبل ما يبدأ، وتقدر تحفظ جزء منه بس، وينبهك إذا المساحة قليلة. ولما يخلص يطلع لك تنبيه وصوت.",
-    "en": "Saving a video is easier: type its name and pick its folder first, save only a part of it, and get a warning when the drive is nearly full. A notification and a sound tell you when it is done."
-   },
-   {
-    "ar": "اختصارات الأستديو تغيّرها على كيفك، أو تختار «مثل سوني فيقاس» بضغطة.",
-    "en": "Change the studio's shortcuts, or pick “Like Sony Vegas” with one click."
-   },
-   {
-    "ar": "ترجع لمشروعك وتلقى المؤشر بنفس المكان اللي وقفت عنده.",
-    "en": "Open a project again and the playhead is where you left it."
-   },
-   {
-    "ar": "شعار قناتك له مكان واضح بالمقدمات والخاتمات، والقوالب اللي تستخدمها أكثر تطلع أول.",
-    "en": "Your channel's logo has a clear place in intros and outros, and what you use most comes first."
-   },
-   {
-    "ar": "احفظ إعدادات الأستديو بملف وأرسلها لربعك.",
-    "en": "Save your studio settings as a file and send them to friends."
-   },
-   {
-    "ar": "أزرار بمكتبة ألعابك تفتح لك تقييم اللعبة وكم تاخذ لين تختمها.",
-    "en": "Buttons in your game library open a game's ratings and how long it takes to finish."
+    "ar": "«بلّغ عن مشكلة»: ما ينرسل شي بدون موافقتك، وتشوف كل اللي بينرسل. ومعاه زر الدسكورد للمساعدة.",
+    "en": "“Report a problem”: nothing is sent without your say, and you see all that is sent. A Discord button is there for help too."
    },
    {
     "ar": "كبّر الخط والأزرار من الإعدادات، والرئيسية تطلع لك اللي تستخدمه أكثر.",
     "en": "Make texts and buttons larger in Settings; the home page shows what you use most."
    },
    {
-    "ar": "صلّحنا متوسط الفريمات اللي كان يطلع فاضي، والإعادة الفورية اللي ما تنحفظ أحياناً.",
-    "en": "Fixed: the average frame rate that stayed empty, and instant replays that sometimes weren't saved."
-   },
-   {
-    "ar": "إذا برنامج ثاني ماخذ اختصار التسجيل، نختار لك واحد فاضي ونقولك. ورسائل الخطأ صارت أوضح.",
-    "en": "If another program has a recording shortcut, a free one is picked and you are told. Error messages are clearer."
-   },
-   {
-    "ar": "بمكتبة ألعابك: اضغط على أي لعبة وتطلع فوق مع أزرار مواقع التقييم.",
-    "en": "In your games library: press any game and it shows at the top with its rating sites."
-   },
-   {
-    "ar": "ساعات ألعابك الحقيقية من ستيم وجالكسي، ومعها كم لعبت اليوم. وباقي الألعاب تقدر تكتب ساعاتها بنفسك.",
-    "en": "Your real hours from Steam and GOG Galaxy, with how long you played today. For other games you can type the hours yourself."
-   },
-   {
-    "ar": "انصلح: النص أو الملصق اللي يظهر بالتدريج كان ما يطلع بالفيديو المحفوظ.",
-    "en": "Fixed: a text or sticker that fades in was missing from the saved video."
-   },
-   {
-    "ar": "زر تقييم النقاد يفتح صفحة اللعبة نفسها بدل قائمة البحث، وتقدر تصحح اسم أي لعبة إذا فتحت غلط.",
-    "en": "The critics' button opens the game's own page instead of a search list, and you can correct a game's name if the wrong one opens."
-   },
-   {
-    "ar": "زر الدسكورد بالقائمة الجانبية للمساعدة والتواصل، و«الدعم» و«عني» صاروا بالقائمة تحت الإعدادات.",
-    "en": "A Discord button in the sidebar for help and contact, and Support and About me are now in the sidebar under Settings."
-   },
-   {
-    "ar": "بترجمة الكلام: الكلمة اللي ما سمعها زين ما يكتبها غلط، يحط مكانها نقط. والكلام العربي يسمعه نموذجين ويكتب اللي اتفقوا عليه.",
-    "en": "Captions: a word it didn't hear well becomes “…” instead of a wrong word. Arabic talk is heard by two models, and what both agree on is written."
-   },
-   {
-    "ar": "قائمة أدوات الاستوديو أقسام تفتحها وتسكرها بضغطة، وتقدر توسعها بالسحب وتثبت عرضها.",
-    "en": "The studio's tools list is in sections that open and close with a press, and you can drag it wider and lock its width."
+    "ar": "إصلاحات: متوسط الفريمات الفاضي، والإعادة الفورية اللي ما تنحفظ أحياناً، والنص المتدرج اللي ما يطلع بالفيديو، واختصار التسجيل المأخوذ من برنامج ثاني.",
+    "en": "Fixed: the empty average frame rate, instant replays that sometimes weren't saved, texts that fade in missing from the video, and recording shortcuts taken by another program."
    }
   ]
  },
