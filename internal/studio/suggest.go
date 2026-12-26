@@ -3,10 +3,13 @@ package studio
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -77,4 +80,66 @@ func Suggest(ctx context.Context, base string, qs []string) [][]string {
 	}
 	wg.Wait()
 	return out
+}
+
+// What people in a country search for on Google today: Google's own free feed.
+const trendsURL = "https://trends.google.com/trending/rss"
+
+var country = regexp.MustCompile(`^[A-Z]{2}$`)
+
+// Trend is one of them, with the news that explains it.
+type Trend struct {
+	Q    string `json:"q"`
+	News string `json:"news"`
+}
+
+// ParseTrends reads the feed.
+func ParseTrends(b []byte) ([]Trend, error) {
+	var v struct {
+		Items []struct {
+			Title string `xml:"title"`
+			News  []struct {
+				Title string `xml:"news_item_title"`
+			} `xml:"news_item"`
+		} `xml:"channel>item"`
+	}
+	if err := xml.Unmarshal(b, &v); err != nil {
+		return nil, err
+	}
+	var out []Trend
+	for _, it := range v.Items {
+		t := Trend{Q: strings.Join(strings.Fields(it.Title), " ")}
+		if t.Q == "" || len([]rune(t.Q)) > 60 {
+			continue
+		}
+		if len(it.News) > 0 {
+			t.News = strings.Join(strings.Fields(it.News[0].Title), " ")
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// Trends asks for a country's list.
+func Trends(ctx context.Context, base, geo string) ([]Trend, error) {
+	if !country.MatchString(geo) {
+		return nil, errors.New("not a country: " + geo)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"?geo="+geo, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("trends: %s", resp.Status)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return nil, err
+	}
+	return ParseTrends(b)
 }

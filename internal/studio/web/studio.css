@@ -834,3 +834,10 @@ body.rowing, body.rowing * { cursor: ns-resize !important; user-select: none; }
 .pub-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); margin-bottom: 5px; }
 .pub-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pub-txt { margin: 0; padding: 9px 11px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); line-height: 1.8; overflow-wrap: anywhere; user-select: text; }
+.pick12 { position: absolute; z-index: 60; cursor: crosshair; outline: 2px solid var(--accent); }
+.pick12 b { position: absolute; inset-inline: 0; top: 10px; margin: auto; width: max-content; max-width: 90%; padding: 6px 14px; border-radius: 99px; background: rgba(12, 6, 9, .92); pointer-events: none; }
+.pick12 i { display: none; position: absolute; width: 34px; height: 34px; margin: -44px 0 0 10px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; pointer-events: none; }
+.green-on { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--muted); font-size: 12.5px; }
+.green-on bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pub12 .chips { margin: 0; }
+.pub12 #pubGeo { width: auto; }

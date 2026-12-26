@@ -51,6 +51,7 @@ type ExportOpts struct {
 	HWDecode    bool    // decode on the graphics card
 	Overlays    []OverlayMedia
 	Luts        map[string]string // colour table file of a piece or a video overlay, by its id
+	Backs       map[string]string // the picture behind a piece whose background is taken away, by its id
 	CaptionList string            // concat list of caption pictures (OW x CaptionH), from 0
 	CaptionY    int
 	CapFiles    []string // the caption pictures and how long each shows (to make the list for a part)
@@ -168,16 +169,27 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			continue
 		}
 		s := p.Segments[pc.seg]
-		cut := fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d", vIn[pc.seg], f3(s.In-readOf[pc.seg].off), f3(s.Out-readOf[pc.seg].off), f3(s.Speed), fps) + lutStep(o.Luts[s.ID])
-		if o.Card {
-			g = append(g, fmt.Sprintf("%s[v%d]", cut, k))
-			continue
-		}
 		sw, sh := p.Width, p.Height
 		if s.Src != "" {
 			if m, ok := p.video(s.Src); ok && m.W > 0 && m.H > 0 {
 				sw, sh = m.W, m.H
 			}
+		}
+		cut := fmt.Sprintf("%strim=start=%s:end=%s,setpts=(PTS-STARTPTS)/%s,fps=%d", vIn[pc.seg], f3(s.In-readOf[pc.seg].off), f3(s.Out-readOf[pc.seg].off), f3(s.Speed), fps)
+		if matte := o.Luts[MatteID(s.ID)]; s.Key != nil && matte != "" {
+			back := ""
+			if f := o.Backs[s.ID]; f != "" {
+				args = append(args, "-loop", "1", "-framerate", strconv.Itoa(fps), "-t", f3(pc.dur+1), "-i", f)
+				back = fmt.Sprintf("[%d:v]", nextIn)
+				nextIn++
+			}
+			g = append(g, keyedOut(s, cut, matte, o.Luts[s.ID], back, k, sw, sh, p.Width, p.Height, fps, pc.dur)...)
+			continue
+		}
+		cut += lutStep(o.Luts[s.ID])
+		if o.Card {
+			g = append(g, fmt.Sprintf("%s[v%d]", cut, k))
+			continue
 		}
 		if s.Look.plain() && len(s.Keys) == 0 && sw == p.Width && sh == p.Height {
 			g = append(g, fmt.Sprintf("%s,format=yuv420p%s%s[v%d]", cut, sar, pieceFades(s, false), k))

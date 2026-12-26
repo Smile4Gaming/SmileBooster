@@ -148,9 +148,22 @@ type Segment struct {
 	Keys   []Key  `json:"keys,omitempty"`
 	KeyLin bool   `json:"key_lin,omitempty"` // straight changes instead of smooth ones
 	Color  *Color `json:"color,omitempty"`   // changed colours
+	// Key: its background, of one colour, is taken away
+	Key *BackKey `json:"key,omitempty"`
 	// Rev: this piece plays backwards (Src is the turned file); it was made
 	// from this stretch, so it can be turned back
 	Rev *RevOf `json:"rev,omitempty"`
+}
+
+// BackKey says which colour of a piece goes, and what shows in its place. The
+// page makes the table of what stays (see MatteID) and the picture behind.
+type BackKey struct {
+	C    string  `json:"c"`              // the colour, #rrggbb
+	T    float64 `json:"t"`              // strength, 0..100
+	S    float64 `json:"s"`              // softness of the edges, 0..100
+	Keep bool    `json:"keep,omitempty"` // leave the colour's light on the edges
+	BgC  string  `json:"bgc,omitempty"`  // the colour behind ("" = black)
+	BgF  string  `json:"bgf,omitempty"`  // or a picture
 }
 
 // RevOf is what a backwards piece was made from.
@@ -524,6 +537,9 @@ func (p *Project) Normalize() {
 		}
 		s.Keys = normKeys(s.Keys, -1.5, 1.5, 5)
 		s.Color = s.Color.normalize()
+		if s.Key != nil && !hexColor.MatchString(s.Key.C) {
+			s.Key = nil
+		}
 		if s.Speed <= 0 {
 			s.Speed = 1
 		}
@@ -767,7 +783,7 @@ func (p *Project) OnlyCuts() bool {
 		return false
 	}
 	for _, s := range p.Segments {
-		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 || s.Gap > 0 || s.FadeIn > 0 || s.FadeOut > 0 || p.Fade.fades() || s.Src != "" || s.Look != nil || len(s.Keys) > 0 || s.Color != nil {
+		if s.Speed != 1 || s.Trans != nil || len(s.Mute) > 0 || s.Gap > 0 || s.FadeIn > 0 || s.FadeOut > 0 || p.Fade.fades() || s.Src != "" || s.Look != nil || len(s.Keys) > 0 || s.Color != nil || s.Key != nil {
 			return false
 		}
 	}

@@ -50,6 +50,7 @@ type ExportMedia struct {
 		Mask  string `json:"mask"`
 		Frame string `json:"frame"`
 	} `json:"pips"`
+	Backs map[string]string `json:"backs"`  // pictures behind pieces whose background is taken away
 	Luts  map[string]string `json:"luts"`   // colour tables
 	LutOf map[string]string `json:"lut_of"` // piece or overlay id -> its table
 }

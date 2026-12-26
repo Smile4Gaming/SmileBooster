@@ -302,7 +302,7 @@ function shortPlay(m) {
 // a project with just one moment
 function shortProject(m) {
   const q = S8.sh, P = JSON.parse(JSON.stringify(S.P)), first = S.P.segments.find((s) => !s.src && m.peak >= s.in && m.peak < s.out) || {}, d = m.to - m.from;
-  const seg = { id: uid('s'), in: m.from, out: m.to, speed: 1 }; if (first.color) seg.color = JSON.parse(JSON.stringify(first.color));
+  const seg = { id: uid('s'), in: m.from, out: m.to, speed: 1 }; if (first.color) seg.color = JSON.parse(JSON.stringify(first.color)); if (first.key) seg.key = { ...first.key };
   P.segments = [seg]; P.audio = []; P.markers = []; P.vtracks = []; P.fade = { in: 0, out: 0 }; P.overlays = []; delete P.thumb;
   P.zoom.regions = P.zoom.regions.filter((r) => r.to > m.from && r.from < m.to); P.vertical.on = q.tall; if (P.vertical.layout === 'split' && !P.vertical.cam) P.vertical.layout = 'blur';
   if (q.tall && !P.vertical.game) P.vertical.game = { x: Math.round(S.clip.w / 4), y: 0, w: Math.round(S.clip.w / 2), h: S.clip.h };

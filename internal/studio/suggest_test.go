@@ -44,4 +44,19 @@ func TestSuggestReal(t *testing.T) {
 	if len(got[0]) == 0 || len(got[1]) == 0 {
 		t.Fatal("nothing came")
 	}
+	for _, geo := range []string{"KW", "SA", "AE", "QA", "BH", "OM", "EG", "IQ", "US"} {
+		l, err := Trends(context.Background(), trendsURL, geo)
+		t.Logf("%s %v %+v", geo, err, l)
+	}
+}
+
+func TestParseTrends(t *testing.T) {
+	l, err := ParseTrends([]byte(`<?xml version="1.0" encoding="UTF-8"?><rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0"><channel><title>x</title>
+<item><title>كأس  الخليج</title><ht:approx_traffic>2000+</ht:approx_traffic><ht:news_item><ht:news_item_title>خبر &amp; خبر</ht:news_item_title></ht:news_item></item><item><title></title></item></channel></rss>`))
+	if err != nil || len(l) != 1 || l[0].Q != "كأس الخليج" || l[0].News != "خبر & خبر" {
+		t.Fatalf("%+v %v", l, err)
+	}
+	if _, err := Trends(context.Background(), "http://127.0.0.1:1", "K&x"); err == nil {
+		t.Fatal("odd country taken")
+	}
 }

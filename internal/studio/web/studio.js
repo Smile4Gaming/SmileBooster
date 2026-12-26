@@ -146,6 +146,7 @@ function normalize() {
     ownKeys(s);
     if (s.look) s.look = { ...s.look };
     if (s.rev) s.rev = { ...s.rev };
+    if (s.key) { if (/^#[0-9a-f]{6}$/i.test(s.key.c || '')) s.key = { ...s.key }; else delete s.key; }
     colorNorm(s);
     const dd = s.src ? (mediaOf(s.src).len || 0) : d;
     s.in = clamp(s.in, 0, dd); s.out = clamp(s.out, 0, dd); s.speed = clamp(s.speed || 1, 0.25, 4);
@@ -564,15 +565,15 @@ function zoomWin(src) {
 // first made into a frame-shaped picture; the rest (9:16) works on that
 const pieceCvs = [document.createElement('canvas'), document.createElement('canvas')];
 function pieceImg(s, vid, src, slot) {
-  const plain = !s || (!s.src && !s.look && !hasKeys(s)), ready = vid && vid.readyState >= 2 && vid.videoWidth;
-  if (ready && s && s.color) vid = gradeImg(vid, vid.videoWidth, vid.videoHeight, s.color) || vid;
+  const raw = s && S12.pick === s.id, ky = raw ? null : bgKeyOf(s), plain = !s || (!s.src && !s.look && !hasKeys(s) && !ky), ready = vid && vid.readyState >= 2 && vid.videoWidth;
+  if (ready && s && !raw && (s.color || ky)) vid = gradeImg(vid, vid.videoWidth, vid.videoHeight, keyColor(s), 1600, ky) || vid;
   if (plain) return [vid, src];
   if (!ready) return [null, -1];
   const PW = Math.min(1280, S.clip.w), PH = Math.max(2, Math.round(PW * S.clip.h / S.clip.w));
   const cv = pieceCvs[slot || 0];
   if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
   const c = cv.getContext('2d');
-  c.fillStyle = '#000'; c.fillRect(0, 0, PW, PH);
+  if (ky) keyBehind(c, s.key, PW, PH); else { c.fillStyle = '#000'; c.fillRect(0, 0, PW, PH); }
   const vw = vid.videoWidth || vid.width, vh = vid.videoHeight || vid.height;
   let sx = 0, sy = 0, sw = vw, sh = vh, nw, nh;
   if (!s.src) { // the opened clip: its zoom first, then the look
@@ -943,7 +944,7 @@ function updateTime() {
   const ls = S.P.segments[L.i];
   $('tcSrc').textContent = L.gap ? T('فراغ', 'Gap') : ls && ls.src ? `${(mediaOf(ls.src) || {}).name || T('فيديو', 'Video')}: ${fmt(L.src)}` : T('بالمقطع الأصلي: ', 'In the original: ') + fmt(L.src);
   const ph = $('playhead'); if (ph) ph.style.left = S.t * S.px + 'px';
-  if (S.rail === 'color' && !S.playing) colorThumbsSoon();
+  if (S.rail === 'color' && !S.playing) colorThumbsSoon(); if (S.rail === 'green' && !S.playing) greenFollow();
   if (S.playing) { const sc = $('tlScroll'), x = S.t * S.px; if (x > sc.scrollLeft + sc.clientWidth - 60 || x < sc.scrollLeft) sc.scrollLeft = x - 80; }
 }
 
@@ -1886,7 +1887,7 @@ function select(kind, id, idx) {
   S.sel = kind ? { kind, id, idx } : null; S.fx = null;
   renderTimeline(); renderInspector(); renderOverlaysAt(S.t);
   if (kind === 'trans' || S.rail === 'trans') setRail('trans');
-  else if (S.rail === 'color' || (S.rail === 'text' && S.textTab && S.textTab !== 'looks')) renderRail();
+  else if (S.rail === 'color' || S.rail === 'green' || (S.rail === 'text' && S.textTab && S.textTab !== 'looks')) renderRail();
   if (fresh) fxPlay(selItem()); // selecting a text or sticker shows how it moves
 }
 function splitSeg(s, at) {
@@ -2602,7 +2603,7 @@ function inspSeg(g) {
   <div class="row wrap" style="margin-bottom:4px">
     <button class="btn small${g.rev ? ' on' : ''}" id="segRev"><svg><use href="#i-reverse"/></svg>${g.rev ? T('رجّعه للأمام', 'Play it forwards') : T('شغّله بالعكس', 'Play it backwards')}</button>
     <button class="btn small" id="segFreeze"><svg><use href="#i-freeze"/></svg>${T('جمّد اللقطة عند المؤشر', 'Freeze the frame here')}</button>
-    <button class="btn small${g.color ? ' on' : ''}" id="segColor"><svg><use href="#i-color"/></svg>${T('الألوان', 'Colours')}</button>${bumpMade(g.src) ? `<button class="btn small" id="segBump"><svg><use href="#i-text"/></svg>${bumpKindOf(g.src) === 'intro' ? T('عدّل المقدمة', 'Change the intro') : T('عدّل الخاتمة', 'Change the outro')}</button>` : ''}</div>
+    <button class="btn small${g.color ? ' on' : ''}" id="segColor"><svg><use href="#i-color"/></svg>${T('الألوان', 'Colours')}</button><button class="btn small${g.key ? ' on' : ''}" id="segKey"><svg><use href="#i-pip"/></svg>${T('شيل الخلفية', 'Remove the background')}</button>${bumpMade(g.src) ? `<button class="btn small" id="segBump"><svg><use href="#i-text"/></svg>${bumpKindOf(g.src) === 'intro' ? T('عدّل المقدمة', 'Change the intro') : T('عدّل الخاتمة', 'Change the outro')}</button>` : ''}</div>
   <div class="hr"></div>
   <div class="lbl" style="color:var(--muted);font-size:12.5px;margin-bottom:6px">${T('شكل الصورة', 'How the picture sits')}</div>
   ${fld(T('الصورة', 'Picture'), '', `<div class="seg wrap" id="lkFit"><button data-v="" class="${L.fit === 'fill' ? '' : 'on'}">${T('كاملة بحواف سوداء', 'Whole, black bars')}</button><button data-v="fill" class="${L.fit === 'fill' ? 'on' : ''}">${T('تعبّي الشاشة', 'Fill the screen')}</button></div>`)}
@@ -2789,6 +2790,7 @@ function bindSeg(box, g) {
     r.onchange = lookDone;
   }
   box.querySelectorAll('[data-lkturn]').forEach((b) => { b.onclick = () => commit(() => lookApply(g, (L) => { let a = (L.rot || 0) + +b.dataset.lkturn; if (a > 180) a -= 360; if (a < -180) a += 360; L.rot = a; })); });
+  box.querySelector('#segKey').onclick = () => setRail('green');
   box.querySelector('#lkCenter').onclick = () => commit(() => lookApply(g, (L) => { L.x = 0; L.y = 0; }));
   box.querySelector('#lkReset').onclick = () => commit(() => { delete g.look; delete g.keys; delete g.key_lin; });
   bindKeys(box, g, 'seg');
@@ -3010,7 +3012,7 @@ async function pool(tasks, n = 6) { const q = [...tasks]; await Promise.all([...
 async function drawForExport(job, W, H, progress) {
   const media = { overlays: {}, captions: { files: [], durs: [] }, cap_y: 0 };
   const tasks = [], fps = 30;
-  await lutsForExport(media); await textFontsReady();
+  await lutsForExport(media); await textFontsReady(); await backsForExport(media, tasks, job);
   for (const o of S.P.overlays) {
     if (isCover(o)) continue; // the program makes it from the picture itself
     if (o.kind === 'video') { pipForExport(o, W, media, tasks, job); continue; }
@@ -3085,7 +3087,7 @@ async function drawForExport(job, W, H, progress) {
 function onlyCuts() {
   const P = S.P;
   if (P.overlays.length || P.audio.length || P.zoom.regions.length || (P.captions.on && (P.captions.lines || []).length) || P.vertical.on) return false;
-  if (P.segments.some((s) => s.speed !== 1 || s.trans || (s.mute || []).length || (s.keys || []).length || s.src || s.look || s.color || s.gap || s.fade_in || s.fade_out)) return false;
+  if (P.segments.some((s) => s.speed !== 1 || s.trans || (s.mute || []).length || (s.keys || []).length || s.src || s.look || s.color || s.key || s.gap || s.fade_in || s.fade_out)) return false;
   return !P.tracks.some((t) => t.volume !== 100 || t.mute);
 }
 async function openExport() {
@@ -3440,6 +3442,7 @@ window.stEvent = (name, d) => {
     case 'st_bumper': onBumper(d); break;
     case 'st_beats': onBeats(d); break;
     case 'st_suggest': onSuggest(d); break;
+    case 'st_trends': onTrends(d); break;
     case 'st_size': onSizeTest(d); break;
     case 'st_mproxy': { // another video's light copy
       const must = (S.mustM || {})[d.file];
@@ -3898,7 +3901,7 @@ function projDefaults() {
 // links for the pictures and sounds of a project that was opened or brought back
 async function ensureUrls() {
   const P = S.P;
-  const need = [...P.overlays.filter((o) => o.kind === 'image').map((o) => o.src), ...P.audio.map((a) => a.file), ...(P.media || []).map((m) => m.file)].filter((f) => f && !S.urls[f]);
+  const need = [...P.overlays.filter((o) => o.kind === 'image').map((o) => o.src), ...P.segments.map((s) => s.key && s.key.bgf), ...P.audio.map((a) => a.file), ...(P.media || []).map((m) => m.file)].filter((f) => f && !S.urls[f]);
   if (!need.length) return;
   Object.assign(S.urls, (await call('stURLs', [...new Set(need)]).catch(() => null)) || {});
 }
@@ -4259,7 +4262,7 @@ async function lutsForExport(media) {
   media.luts = {}; media.lut_of = {};
   const names = {};
   for (const it of [...S.P.segments, ...S.P.overlays]) {
-    const ky = it.kind === 'video' ? bgKeyOf(it) : null, col = ky ? keyColor(it) : it.color; if (!col) continue;
+    const ky = !it.kind || it.kind === 'video' ? bgKeyOf(it) : null, col = ky ? keyColor(it) : it.color; if (!col) continue;
     if (ky) { const k = 'm' + JSON.stringify(ky); if (!names[k]) { names[k] = 'c' + Object.keys(names).length; media.luts[names[k]] = tab64(matteFor(ky)); } media.lut_of[it.id + ':m'] = names[k]; }
     if (col.look === 'file' && await lutFile(col.file) === 'bad') throw new Error(T('ملف الألوان مو موجود', 'the colour file is missing'));
     const key = colorKey(col);
@@ -4322,7 +4325,7 @@ function pipPaint(o, cv) {
   x.clearRect(0, 0, z.w, z.h);
   x.save(); pipPath(x, z.w, z.h, st.shape); x.clip();
   if (v && v.readyState >= 2 && v.videoWidth) {
-    const ky = bgKeyOf(o), im = ((o.color || ky) && gradeImg(v, v.videoWidth, v.videoHeight, keyColor(o), 960, ky)) || v, iw = im.videoWidth || im.width, ih = im.videoHeight || im.height;
+    const raw = S12.pick === o.id, ky = raw ? null : bgKeyOf(o), im = (!raw && (o.color || ky) && gradeImg(v, v.videoWidth, v.videoHeight, keyColor(o), 960, ky)) || v, iw = im.videoWidth || im.width, ih = im.videoHeight || im.height;
     const k = Math.max(z.w / iw, z.h / ih), sw = z.w / k, sh = z.h / k;
     x.drawImage(im, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, z.w, z.h);
   } else { x.fillStyle = '#1c1430'; x.fillRect(0, 0, z.w, z.h); }
@@ -4352,7 +4355,7 @@ function pipFields(o) {
   <div class="grid2">${fld(T('يظهر بالتدريج', 'Fade in'), (o.fade_in || 0).toFixed(1) + 's', `<input type="range" id="pipFi" data-unit="s" min="0" max="${len}" step="0.1" value="${o.fade_in || 0}">`)}${fld(T('يختفي بالتدريج', 'Fade out'), (o.fade_out || 0).toFixed(1) + 's', `<input type="range" id="pipFo" data-unit="s" min="0" max="${len}" step="0.1" value="${o.fade_out || 0}">`)}</div>
   ${bgKeyOf(o) ? '' : fld(T('الشكل', 'Shape'), null, `<div class="seg wrap" id="pipShape">${[['rect', 'مستطيل', 'Rectangle'], ['round', 'زوايا ناعمة', 'Rounded'], ['circle', 'دائرة', 'Circle']].map(([k, ar, en]) => `<button data-v="${k}" class="${sh === k ? 'on' : ''}">${T(ar, en)}</button>`).join('')}</div>`)}
   ${bgKeyOf(o) ? '' : `<div class="grid2">${fld(T('سماكة الإطار', 'Border'), null, `<input type="range" id="pipBw" data-show="1000" min="0" max="0.05" step="0.001" value="${st.bw || 0}">`)}${fld(T('لون الإطار', 'Border colour'), null, `<input type="color" id="pipBc" value="${toHex(st.bc || '#ffffff')}">`)}</div>`}
-  ${keyFields(o)}
+  ${S.rail === 'green' ? '' : keyFields(o)}
   ${m.audio ? fld(T('صوته', 'Its sound'), (o.vol || 0) + '%', `<input type="range" id="pipVol" data-unit="%" min="0" max="200" step="1" value="${o.vol || 0}">`) : ''}
   <button class="btn small${o.color ? ' on' : ''}" id="pipColor" style="margin-bottom:10px"><svg><use href="#i-color"/></svg>${T('الألوان', 'Colours')}</button>`;
 }
@@ -4445,7 +4448,7 @@ function segUp(s, vt, at) {
   const o = { id: uid('o'), kind: 'video', src, vt, from: s.in, speed: s.speed || 1, rot: L.rot || 0, in: 'none', out: 'none', style: { shape: 'rect', bw: 0 } };
   let w = fullW(o, clip); if (L.fit === 'fill') w = Math.max(1, (clip.h / clip.w) * (m.w / m.h));
   Object.assign(o, { w: w * (hasKeys(s) ? 1 : L.scale || 1), x: 0.5 + (L.x || 0), y: 0.5 + (L.y || 0), vol: m.audio && S.P.tracks.some((t, k) => !t.mute && !(s.mute || []).includes(k)) ? 100 : 0 });
-  if (s.color) o.color = { ...s.color }; if (s.fade_in) o.fade_in = s.fade_in; if (s.fade_out) o.fade_out = s.fade_out;
+  if (s.key) o.style.key = { ...s.key }; if (s.color) o.color = { ...s.color }; if (s.fade_in) o.fade_in = s.fade_in; if (s.fade_out) o.fade_out = s.fade_out;
   if (hasKeys(s)) { o.keys = s.keys.map((k) => ({ at: Math.max(0, (k.at - s.in) / o.speed), x: 0.5 + k.x, y: 0.5 + k.y, scale: k.scale, rot: k.rot })); if (s.key_lin) o.key_lin = true; }
   const len = segDur(s); o.start = vtFit(vt, o.id, Math.max(0, at), len); o.end = o.start + len;
   const nx = segs[i + 1];
@@ -4468,7 +4471,7 @@ function ovDown(o, inDrag) {
   if (!main) s.src = o.src;
   s.look = { scale: o.w / fw, x: o.x - 0.5, y: o.y - 0.5, rot: o.rot || 0 };
   if (hasKeys(o)) { s.keys = o.keys.map((k) => ({ at: s.in + k.at * sp, x: k.x - 0.5, y: k.y - 0.5, scale: (k.scale || 1) * o.w / fw, rot: k.rot })); if (o.key_lin) s.key_lin = true; }
-  if (o.color) s.color = { ...o.color }; if (o.fade_in) s.fade_in = o.fade_in; if (o.fade_out) s.fade_out = o.fade_out;
+  if (o.style && o.style.key) s.key = { ...o.style.key }; if (o.color) s.color = { ...o.color }; if (o.fade_in) s.fade_in = o.fade_in; if (o.fade_out) s.fade_out = o.fade_out;
   if (!o.vol) s.mute = S.P.tracks.map((t, k) => k);
   const st = starts(), segs = S.P.segments, others = segs.map((x, k) => ({ s: x, a: st[k], d: segDur(x), prev: k > 0 ? segs[k - 1].id : '' }));
   let t = o.start; const on = others.find((x) => t > x.a + 0.01 && t < x.a + x.d - 0.01);
@@ -4564,7 +4567,7 @@ async function freezeHere() {
   if (!r || !r.ok) { toast(T('ما قدرنا نجمّد اللقطة.', "Couldn't freeze the frame."), 'err'); return; }
   if (!s || at < s.in - 0.01 || at > s.out + 0.01) return;
   const len = Math.min(2, r.len || 2), f = { id: uid('s'), src: r.file, in: 0, out: len, speed: 1 };
-  if (s.color) f.color = { ...s.color };
+  if (s.color) f.color = { ...s.color }; if (s.key) f.key = { ...s.key };
   const k = pieceLook(s), L2 = { ...(k || {}) }; // it sits exactly like the moving picture did
   if (!s.src && !s.look && !hasKeys(s)) { const z = zoomWin(at), q = S.clip.w / (z.x1 - z.x0); if (q > 1.001) Object.assign(L2, { scale: q, x: (0.5 - (z.x0 + z.x1) / 2 / S.clip.w) * q, y: (0.5 - (z.y0 + z.y1) / 2 / S.clip.h) * q }); }
   if (Object.keys(L2).length) f.look = L2;
@@ -5312,7 +5315,7 @@ document.addEventListener('keydown', (e) => {
   if (S.empty) { if (e.ctrlKey && ['o', 'i'].includes(keyOf(e))) { e.preventDefault(); if (keyOf(e) === 'o') projOpen(''); else emptyStart(); } return; }
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range';
   if (!$('popMenu').hidden && menuKey(e)) return;
-  if (e.key === 'Escape') { if (S.histOpen) { toggleHistory(false); return; } if ($('modal').classList.contains('on') && !S.exp.running) closeModal(false); else if (!typing) select(null); return; }
+  if (e.key === 'Escape') { if (S12.pick) { pickEnd(); return; } if (S.histOpen) { toggleHistory(false); return; } if ($('modal').classList.contains('on') && !S.exp.running) closeModal(false); else if (!typing) select(null); return; }
   if (typing || $('modal').classList.contains('on')) return;
   const k = keyOf(e);
   if (!S.trim) {

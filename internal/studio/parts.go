@@ -175,7 +175,7 @@ func CardFits(p *Project, o ExportOpts, zoom []ZoomPart) bool {
 			return false
 		}
 		s := p.Segments[pc.seg]
-		if !s.Look.plain() || len(s.Keys) > 0 || s.FadeIn > 0 || s.FadeOut > 0 || o.Luts[s.ID] != "" {
+		if !s.Look.plain() || len(s.Keys) > 0 || s.FadeIn > 0 || s.FadeOut > 0 || o.Luts[s.ID] != "" || s.Key != nil {
 			return false
 		}
 	}

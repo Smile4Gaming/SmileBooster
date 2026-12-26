@@ -914,6 +914,12 @@ func (a *app) export(job string, p *Project, presetName string, m ExportMedia) {
 		}
 		o.Overlays = append(o.Overlays, om)
 	}
+	o.Backs = map[string]string{}
+	for id, f := range m.Backs {
+		if q := filepath.Join(dir, safeFile(f)); fileOK(q) {
+			o.Backs[id] = q
+		}
+	}
 	o.Luts = map[string]string{}
 	for id, key := range m.LutOf {
 		path := filepath.Join(dir, "lut_"+safeFile(key)+".cube")
@@ -1558,6 +1564,17 @@ func (a *app) bind() {
 			ctx, stop := context.WithTimeout(context.Background(), 8*time.Second)
 			defer stop()
 			a.emit("st_suggest", map[string]any{"id": id, "lists": Suggest(ctx, suggestURL, qs)})
+		}()
+	})
+	b("stTrends", func(id int, geo string) {
+		go func() {
+			ctx, stop := context.WithTimeout(context.Background(), 8*time.Second)
+			defer stop()
+			l, err := Trends(ctx, trendsURL, geo)
+			if err != nil {
+				config.Logf("trends: %v", err)
+			}
+			a.emit("st_trends", map[string]any{"id": id, "list": l})
 		}()
 	})
 	b("stTitles", func(js string) {
