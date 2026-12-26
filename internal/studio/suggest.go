@@ -178,7 +178,7 @@ func ParseTrendsAll(b []byte) ([]Trend, error) {
 		sort.SliceStable(out, func(i, j int) bool { return out[i].n > out[j].n })
 		return out[:min(len(out), 300)], nil
 	}
-	return nil, errors.New("not a list of trends")
+	return nil, fmt.Errorf("not a list of trends: %.400q", b)
 }
 
 // TrendsAll asks for a country's whole list.
@@ -200,23 +200,19 @@ func TrendsAll(ctx context.Context, base, geo string) ([]Trend, error) {
 }
 
 // The games that sell most on Steam now: Steam's own free list, no key.
-const steamTopURL = "https://store.steampowered.com/api/featuredcategories/?cc=us&l=english"
+const steamTopURL = "https://store.steampowered.com/search/results/?json=1&filter=topsellers&category1=998&count=50&cc=us&l=english"
 
 // ParseSteamTop reads their names.
 func ParseSteamTop(b []byte) []string {
-	type list struct {
+	var v struct {
 		Items []struct {
 			Name string `json:"name"`
 		} `json:"items"`
 	}
-	var v struct {
-		Top list `json:"top_sellers"`
-		New list `json:"new_releases"`
-	}
 	_ = json.Unmarshal(b, &v)
 	var out []string
 	seen := map[string]bool{}
-	for _, it := range append(v.Top.Items, v.New.Items...) {
+	for _, it := range v.Items {
 		n := strings.Join(strings.Fields(strings.NewReplacer("™", "", "®", "").Replace(it.Name)), " ")
 		if n == "" || seen[n] || len([]rune(n)) > 45 || strings.HasPrefix(n, "Steam ") || strings.HasPrefix(n, "Valve ") {
 			continue

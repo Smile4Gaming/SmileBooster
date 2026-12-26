@@ -71,7 +71,7 @@ func TestParseTrendsAll(t *testing.T) {
 	if _, err := ParseTrendsAll([]byte("<html>")); err == nil {
 		t.Fatal("a page taken as a list")
 	}
-	g := ParseSteamTop([]byte(`{"top_sellers":{"items":[{"name":"Some Game™"},{"name":"Steam Deck"},{"name":"Some Game"}]},"new_releases":{"items":[{"name":"Other"}]},"0":{"x":1}}`))
+	g := ParseSteamTop([]byte(`{"desc":"","items":[{"name":"Some Game™","logo":"x"},{"name":"Steam Deck"},{"name":"Some Game"},{"name":"Other"}]}`))
 	if len(g) != 2 || g[0] != "Some Game" {
 		t.Fatalf("%q", g)
 	}
