@@ -193,9 +193,9 @@ function pubTitles(n) {
   return out.sort(() => Math.random() - 0.5).map((x) => x.t);
 }
 // what people search for, most asked first
-function pubRank() {
+function pubRank(lists = S12.lists) {
   const g = pubGame(), score = new Map(), names = [g.en, g.ar].filter(Boolean).map(plain), parts = [...new Set(names.flatMap((x) => x.split(' ')).filter((x) => x.length > 3))];
-  (S12.lists || []).forEach((l, k) => (l || []).forEach((s, i) => { const t = s.toLowerCase().trim(), p = plain(t); if (PUB_BAD.test(t) || t.length > 45 || !(names.some((x) => p.includes(x)) || parts.filter((x) => p.includes(x)).length >= (pubIsGame() || parts.length < 2 ? 1 : 2))) return; const own = new Set(names.flatMap((x) => x.split(' '))); if (pubIsGame() && !p.split(/[\s:،,.\-]+/).every((w) => !w || own.has(w) || pubWords().has(w) || /^\d{1,4}$/.test(w))) return; score.set(t, (score.get(t) || 0) + 12 - i + (k < 2 ? 6 : 0)); }));
+  (lists || []).forEach((l, k) => (l || []).forEach((s, i) => { const t = s.toLowerCase().trim(), p = plain(t); if (PUB_BAD.test(t) || t.length > 45 || !(names.some((x) => p.includes(x)) || parts.filter((x) => p.includes(x)).length >= (pubIsGame() || parts.length < 2 ? 1 : 2))) return; const own = new Set(names.flatMap((x) => x.split(' '))); if (pubIsGame() && !p.split(/[\s:،,.\-]+/).every((w) => !w || own.has(w) || pubWords().has(w) || /^\d{1,4}$/.test(w))) return; score.set(t, (score.get(t) || 0) + 12 - i + (k < 2 ? 6 : 0)); }));
   return [...score].sort((a, b) => b[1] - a[1]).map((x) => x[0]);
 }
 const hashOf = (s) => { const w = s.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean); return w.length && w.length < 5 ? '#' + w.join(hasArabic(s) ? '_' : '') : ''; };
@@ -221,7 +221,14 @@ function pubTags() {
   const all = [...new Set([g.en.toLowerCase(), g.ar, ...R, ...add, ...(pubIsGame() ? ['gaming', 'قيمنق', 'العاب'] : pubHashes().map((x) => x.slice(1).replace(/_/g, ' ')).filter((x) => !/^(fyp|foryou|shorts)$/.test(x)))].filter((x) => x && x.length <= 30))], out = []; let n = 0;
   for (const t of turned(all, 8, 40, S12.turn)) { const c = t.length + 3; if (n + c > 480) continue; n += c; out.push(t); } return out; // YouTube takes 500 letters in all
 }
+const pubKnown = (raw) => { const n = plain(raw.trim()); return n.length > 1 && (Object.keys(PUB_NICK).some((k) => plain(k) === n) || PUB_GAMES.some((x) => x[1].toLowerCase() === raw.trim().toLowerCase() || plain(x[2]) === n)); };
+// what people search for with "shorts" after the topic
+function shortsAsk() {
+  const g = pubGame(), k = '@' + g.en + '|' + g.ar; if (!g.en || S12.shKey === k) return; S12.shKey = k; S12.shLists = null; S12.seenAsk = S12.seenAsk || {}; const id = S12.seedN = (S12.seedN || 0) + 1; S12.seenAsk[id] = k;
+  call('stSearches', id, [...new Set([...(hasArabic(g.en) ? [] : [`${g.en} shorts`, `${g.en} clips`]), ...(hasArabic(g.ar) ? [`${g.ar} شورتس`, `${g.ar} مقاطع`] : [])])]).catch(() => {});
+}
 function pubAsk() {
+  shortsAsk();
   const g = pubGame(); if (!g.en) { S12.state = 'nogame'; return; } const m = { any: ['', ''], hype: ['highlights', 'لحظات'], fun: ['funny', 'مضحك'], scary: ['scary', 'رعب'], fail: ['fails', 'مقالب'], how: ['tips', 'شرح'], first: ['for beginners', 'للمبتدئين'], live: ['live', 'بث'] }[S12.mood];
   const q = [...new Set(pubIsGame() ? [g.en, g.ar, `${g.en} ${m[0] || 'gameplay'}`, `${g.ar} ${m[1] || 'مقاطع'}`, `${g.en} best`, `${g.ar} افضل`] : hasArabic(g.ar) ? [g.ar, `${g.ar} ${m[1] || 'شرح'}`, `${g.ar} طريقة`, g.ar.split(/\s+/).slice(0, 2).join(' ')] : [g.en, `${g.en} ${m[0] || 'ideas'}`, `how to ${g.en}`])], key = q.join('|'); if (S12.key === key && S12.state === 'live') return;
   S12.key = key; S12.lists = null; S12.state = 'busy'; call('stSuggest', ++S12.ask, q).catch(() => onSuggest({ id: S12.ask, lists: [] }));
@@ -230,8 +237,8 @@ function onSuggest(d) { if (d.id !== S12.ask) return; S12.lists = d.lists || [];
 const PUB_LANDS = [['KW', 'الكويت', 'Kuwait'], ['SA', 'السعودية', 'Saudi Arabia'], ['AE', 'الإمارات', 'UAE'], ['QA', 'قطر', 'Qatar'], ['BH', 'البحرين', 'Bahrain'], ['OM', 'عمان', 'Oman'], ['EG', 'مصر', 'Egypt'], ['IQ', 'العراق', 'Iraq'], ['US', 'أمريكا', 'USA']];
 const trendTag = (q) => { const w = q.normalize('NFKD').replace(/[\u0300-\u036f\u064b-\u0652]/g, '').normalize('NFC').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean); return w.length && w.length < 5 ? '#' + (hasArabic(q) ? w.join('_') : w.length < 2 ? w[0] : w.map((x) => (x === 'vs' ? x : x[0].toUpperCase() + x.slice(1))).join('')) : ''; };
 // the kinds a trend can be of: [id, ar, en, words that show it in the search or its news, what to ask YouTube, hashtags people know for it]
-const PUB_KINDS = [['all', 'الكل', 'All'],
-  ['game', 'ألعاب', 'Games', /بلايستيشن|بلاي ستيشن|اكسبوكس|إكسبوكس|نينتندو|لعبة فيديو|ألعاب الفيديو|العاب الفيديو|\bps5\b|xbox|nintendo|playstation|\bsteam\b|\bign\b|gamespot|video ?game|fortnite|minecraft|roblox|\bgta\b|esports|gameplay|wordle|nyt connections/gi],
+const PUB_KINDS = [['topic', 'موضوع فيديوك', 'Your video'], ['all', 'ترند البلد', 'The country'],
+  ['game', 'ألعاب', 'Games', /بلايستيشن|بلاي ستيشن|اكسبوكس|إكسبوكس|نينتندو|لعبة فيديو|ألعاب الفيديو|العاب الفيديو|\bps5\b|xbox|nintendo|playstation|\bsteam\b|\bign\b|gamespot|video ?game|fortnite|minecraft|roblox|\bgta\b|esports|gameplay|wordle|nyt connections/gi, ['العاب', 'gaming', 'لعبة'], ['#gaming', '#العاب', '#قيمنق', '#gamer', '#gameplay', '#videogames', '#gamingsetup', '#بث_مباشر']],
   ['sport', 'كرة ورياضة', 'Sports', /\bضد\b|(^|\s)ضد\s|مباراة|مباريات|الدوري|دوري |كأس|كاس |السوبر|منتخب|هدف|الهداف|لاعب|مدرب|الأهلي|الزمالك|الهلال|النصر |ليفربول|مدريد|برشلونة|تشيلسي|يلا ?كورة|kooora|365scores|\bvs?\b|premier league|champions league|\bepl\b|\bnba\b|\bnfl\b|\bufc\b|football|soccer|cricket|cricinfo|\bicc\b|\bt20|wicket|tennis|espn|\bfc\b|fixture|line-?ups?|kick-?off|formula 1|grand prix/gi],
   ['news', 'أخبار', 'News', null],
   ['show', 'أفلام ومشاهير', 'Movies and stars', /فنان|فنانة|ممثل|ممثلة|مطرب|أغنية|أغاني|البوم|ألبوم|حفل |مسرح|دراما|مسلسل|فيلم|أفلام|سينما|مشهور|نتفليكس|شاهد في رمضان|elfann|netflix|\bactor|actress|singer|\bmovie|\bfilm|trailer|box office|celebrity|\bseries finale|album|concert|bollywood|hollywood|anime/gi],
@@ -254,23 +261,51 @@ const trendSeeds = () => (PUB_KINDS.find((x) => x[0] === S12.tkind) || [])[4];
 function trendAsk() { S12.trends = null; trendDraw(); call('stTrends', ++S12.trendAsk0, S12.geo).catch(() => onTrends({ id: S12.trendAsk0, list: null })); }
 S12.trendAsk0 = 0; S12.seen = {};
 function onTrends(d) { if (d.id !== S12.trendAsk0) return; S12.trends = d.list || []; S12.steam = d.steam || []; trendDraw(); }
-function onSearches(d) { const k = S12.seenAsk && S12.seenAsk[d.id]; if (!k) return; S12.seen[k] = d.lists || []; if (S12.tkind === k) trendDraw(); }
+function onSearches(d) { const k = S12.seenAsk && S12.seenAsk[d.id]; if (!k) return; if (k[0] === '@') { if (k === S12.shKey) { S12.shLists = d.lists || []; trendDraw(); } return; } S12.seen[k] = d.lists || []; if (S12.tkind === k) trendDraw(); }
 function seedAsk() { const q = trendSeeds(), k = S12.tkind; if (!q || S12.seen[k]) return; S12.seen[k] = []; S12.seenAsk = S12.seenAsk || {}; const id = S12.seedN = (S12.seedN || 0) + 1; S12.seenAsk[id] = k; call('stSearches', id, q).catch(() => {}); }
 function trendList() {
-  const k = PUB_KINDS.find((x) => x[0] === S12.tkind) || PUB_KINDS[0], seen = new Set(), out = [], land = (g) => { const l = PUB_LANDS.find((x) => x[0] === g); return l ? T(l[1], l[2]) : g; };
+  const k = PUB_KINDS.find((x) => x[0] === S12.tkind) || PUB_KINDS[1], seen = new Set(), out = [], land = (g) => { const l = PUB_LANDS.find((x) => x[0] === g); return l ? T(l[1], l[2]) : g; };
   const add = (h, note) => { if (h && h.length < 45 && !PUB_BAD.test(h) && !seen.has(h.toLowerCase())) { seen.add(h.toLowerCase()); out.push({ h, note }); } };
   for (const t of S12.trends || []) {
     const near = t.g && t.g !== S12.geo, kind = trendKind(t); if (k[0] === 'all' ? near : kind !== k[0]) continue;
     if (near && kind === 'news' && !hasArabic(t.q)) continue;
     add(trendTag(t.q), (near ? T('ترند ', 'Trending in ') + land(t.g) + ': ' : '') + (t.news || t.q));
   }
-  if (k[0] === 'game') for (const n of S12.steam || []) add(trendTag(n.replace(/^Tom Clancy.s |^Marvel.s |^EA SPORTS |:.*$/g, (m) => (m[0] === ':' && n.indexOf(':') < 6 ? m : ''))), T('من الأكثر مبيعاً بستيم الحين', 'One of the best sellers on Steam now'));
+  if (k[0] === 'game') for (const n of (S12.steam || []).slice(0, 5)) add(trendTag(n.replace(/^Tom Clancy.s |^Marvel.s |^EA SPORTS |:.*$/g, (m) => (m[0] === ':' && n.indexOf(':') < 6 ? m : ''))), T('من الأكثر مبيعاً بستيم الحين', 'One of the best sellers on Steam now'));
   (S12.seen[k[0]] || []).forEach((l, i) => { const own = new Set(plain(k[4][i]).split(' ')); (l || []).forEach((s) => { const w = plain(s).split(/\s+/); if (w.length < 5 && new Set(w).size === w.length && w.every((x) => own.has(x) || pubPlain().has(x) || pubWords().has(x))) add(trendTag(s), T('من بحث الناس باليوتيوب', 'From what people search for on YouTube')); }); });
   (k[5] || []).forEach((h) => add(h, T('هاشتاق معروف لهالنوع', 'A well-known hashtag for this kind')));
   return out.slice(0, 24);
 }
+// the places a video goes to: [id, name ar, en, hashtags known there for games, for anything else]. YouTube's two rows are what people
+// search for now; the other places keep their lists behind an account, so theirs are the topic with what is known to be used there
+const PUB_SITES = [
+  ['tt', 'تيك توك', 'TikTok', ['#fyp', '#gamingontiktok', '#foryou', '#اكسبلور', '#gamer'], ['#fyp', '#foryou', '#اكسبلور', '#viral', '#ترند']],
+  ['ig', 'انستقرام', 'Instagram', ['#reels', '#gamersofinstagram', '#instagaming', '#explore', '#gamingcommunity'], ['#reels', '#explore', '#instagood', '#اكسبلور', '#reelsinstagram']],
+  ['x', 'تويتر (X)', 'X (Twitter)', ['#gaming', '#قيمنق', '#العاب', '#gamers', '#PS5Share'], ['#ترند', '#trending', '#viral', '#فيديو', '#الكويت']],
+  ['fb', 'فيسبوك', 'Facebook', ['#facebookgaming', '#gamingvideos', '#reels', '#fbreels', '#gaming'], ['#reels', '#fbreels', '#viralreels', '#facebookreels', '#viral']],
+  ['sc', 'سناب شات', 'Snapchat', ['#spotlight', '#snapchat', '#gaming', '#سناب', '#العاب'], ['#spotlight', '#snapchat', '#سناب', '#snap', '#اكسبلور']],
+  ['th', 'ثريدز', 'Threads', ['#gamingthreads', '#gaming', '#threads', '#gamers', '#videogames'], ['#threads', '#ثريدز', '#viral', '#explore', '#ترند']],
+  ['tw', 'تويتش', 'Twitch', ['#twitch', '#twitchclips', '#streamer', '#twitchstreamer', '#بث_مباشر'], null]];
+// five for each place, about this video
+function siteRows() {
+  const g = pubGame(), G = pubIsGame(), uniq = (l) => [...new Map(l.filter((x) => x && x.length > 2 && x.length < 32).map((x) => [x.toLowerCase(), x])).values()], turn = S12.siteTurn || 0, t = G ? { own: [], kin: [] } : topicTags(g.ar);
+  const own = G ? uniq([g.en, g.ar].map((x) => trendTag(x.replace(/\s\d$/, '')))) : uniq(t.own.slice(0, 1)), live = uniq(pubRank().map(hashOf)).filter((x) => !own.some((o) => o.toLowerCase() === x.toLowerCase())), sh = uniq(pubRank(S12.shLists).map(hashOf)).filter((x) => /short|clip|شورت|مقاطع/i.test(x) && !(hasArabic(x) && /[a-z]/i.test(x)));
+  const roll = (l, n, k) => (l.length <= n ? l : Array.from({ length: n }, (_, i) => l[(k * n + i) % l.length])), five = (fixed, a, b) => uniq([...fixed, ...roll(a.filter((x) => !fixed.includes(x)), 5 - fixed.length, turn), ...b]).slice(0, 5), rest = uniq([...t.own.slice(1), ...t.kin]), wide = G ? ['#gaming', '#gameplay', '#قيمنق', '#العاب', '#gamer'] : ['#اكسبلور', '#ترند', '#viral', '#explore', '#youtube'], out = [];
+  const hot = uniq((S12.trends || []).filter((x) => { const q = plain(x.q + ' ' + (x.a || '')); return [g.en, g.ar].filter(Boolean).some((n) => plain(n).length > 2 && (' ' + q + ' ').includes(' ' + plain(n) + ' ')); }).map((x) => trendTag(x.q))).slice(0, 5);
+  if (hot.length) out.push({ id: 'g', name: T('ترند قوقل عن موضوعك', 'Google trends about it'), live: true, l: hot });
+  out.push({ id: 'yt', name: T('يوتيوب', 'YouTube'), live: live.length > 0, l: five(own.slice(0, 1), live, [...own, ...rest, ...wide]) });
+  out.push({ id: 'sh', name: T('شورتس اليوتيوب', 'YouTube Shorts'), live: sh.length > 0, l: five(['#shorts', ...own.slice(0, 1)], sh, [...own, '#ytshorts', '#youtubeshorts', '#shortsvideo', ...rest]) });
+  PUB_SITES.forEach(([id, ar, en, game, any], n) => { const base = G ? game : any; if (!base) return; const mine = G ? own.slice(0, 2) : own.slice(0, 1), extra = roll(live.concat(rest), 1, turn + n); out.push({ id, name: T(ar, en), l: uniq([...mine, ...extra, ...roll(base, 5, 0).slice(turn % 2), ...base]).slice(0, 5) }); });
+  return out;
+}
+const chipOf = (h, note) => `<button class="chip${S12.took.has(h) ? ' on' : ''}" data-tn="${esc(h)}" aria-pressed="${S12.took.has(h)}" title="${esc(note)}"><bdi>${esc(h)}</bdi></button>`;
+function siteDraw(b) {
+  if (!pubGame().en) { b.innerHTML = `<span class="dim">${T('اكتب اسم اللعبة أو موضوع الفيديو فوق، ويطلع لك 5 هاشتاقات لكل موقع.', 'Type the game or the topic above to get 5 hashtags for each place.')}</span>`; return; }
+  const rows = S12.rows = siteRows(), L = T('من بحث الناس الحين', 'From what people search for now'), M = T('مقترحة لموضوعك', 'Suggested for your topic');
+  b.innerHTML = `<div class="site-rows">${rows.map((r, i) => `<div class="site-row"><div class="site-n"><b>${esc(r.name)}</b><small class="${r.live ? 'live' : ''}">${r.live ? L : M}</small></div><div class="chips">${r.l.map((h) => chipOf(h, r.live ? L : M)).join('')}</div><button class="btn small" data-sitecopy="${i}">${T('انسخ', 'Copy')}</button></div>`).join('')}</div>`;
+}
 function trendDraw() {
-  const b = $('pubN'); if (!b) return; seedAsk(); const l = trendList(), no = !(S12.trends || []).length;
+  const b = $('pubN'); if (!b) return; const y = S12.tkind === 'topic'; $('pubGeo').hidden = y; $('siteTurn').hidden = !y; $('pubWhy').textContent = y ? T('كل موقع له 5 هاشتاقات على موضوع فيديوك. «من بحث الناس الحين» يعني بيانات مباشرة من اليوتيوب أو قوقل. «مقترحة» يعني هاشتاقات معروفة بهالموقع، لأنه ما يفتح ترنده بدون حساب.', 'Five hashtags for each place, about your video. “From what people search for now” is live, from YouTube or Google. “Suggested” ones are well known there: that place doesn’t open its trends without an account.') : T('أكثر شي يبحث عنه الناس بقوقل اليوم، ومعه بحث اليوتيوب وهاشتاقات معروفة. حط الماوس على الهاشتاق وتعرف من وين. خذ اللي له علاقة بفيديوك بس.', 'What people search for most on Google today, with YouTube searches and well-known hashtags. Point at one to see where it is from. Take only what fits your video.'); if (y) { siteDraw(b); return; } seedAsk(); const l = trendList(), no = !(S12.trends || []).length;
   b.innerHTML = !S12.trends ? `<span class="dim">${T('نجيب الترند...', 'Getting the trends...')}</span>` : l.length ? l.map((t) => `<button class="chip${S12.took.has(t.h) ? ' on' : ''}" data-tn="${esc(t.h)}" aria-pressed="${S12.took.has(t.h)}" title="${esc(t.note)}"><bdi>${esc(t.h)}</bdi></button>`).join('')
     : `<span class="dim">${no ? T('ما وصلنا للترند الحين. تأكد من النت وجرّب بعد شوي.', "Couldn't get the trends now. Check the internet and try again shortly.") : T('ما فيه ترند من هالنوع اليوم. جرّب نوع ثاني.', 'Nothing of this kind is trending today. Try another kind.')}</span>`;
 }
@@ -279,7 +314,7 @@ function pubDraw(fresh) {
   const box = $('pub12'); if (!box) return; if (fresh) S12.titles = pubTitles(6);
   const H = pubHashes(), G = pubTags(), st = { busy: T('نشوف شنو يبحث عنه الناس الحين...', 'Checking what people search for now...'), live: T('من بحث الناس باليوتيوب الحين، والأكثر أول.', 'From what people search for on YouTube now, most asked first.'), off: T('ما وصلنا لبحث الناس الحين، فهذي قائمة عامة. تأكد من النت واضغط «غيّرها».', "We couldn't reach YouTube's searches now, so this is a general list. Check the internet and press “Change”."), nogame: pubIsGame() ? T('اكتب اسم اللعبة فوق عشان نجيب هاشتاقاتها.', 'Type the game above to get its hashtags.') : T('اكتب موضوع الفيديو فوق عشان نجيب هاشتاقاته.', 'Type what the video is about above to get its hashtags.') }[S12.state] || '';
   $('pubT').innerHTML = S12.titles.map((t, i) => `<div class="pub-row"><span dir="auto">${esc(t)}</span>${S12.inSave ? `<button class="btn small${S12.chosen === t ? ' primary' : ''}" data-pu="${i}" aria-pressed="${S12.chosen === t}">${S12.chosen === t ? T('اسم الفيديو ✓', 'The name ✓') : T('خله اسم الفيديو', 'Use as the name')}</button>` : ''}<button class="btn small" data-pc="${i}">${T('انسخ', 'Copy')}</button></div>`).join('');
-  $('pubH').textContent = H.join(' ') || '–'; $('pubG').textContent = G.join('، '); $('pubS').textContent = st; $('pubTagBox').hidden = S12.plat === 'tt';
+  $('pubH').textContent = H.join(' ') || '–'; $('pubG').textContent = G.join('، '); $('pubS').textContent = st; $('pubTagBox').hidden = S12.plat === 'tt'; if (S12.tkind === 'topic') trendDraw();
 }
 // the titles page: in the save window (inSave: a title can be the file's name) or in one of its own after a save
 function pubHtml(inSave) {
@@ -289,16 +324,16 @@ function pubHtml(inSave) {
     <div class="pub-segs">${seg('kind', S12.kind, [['game', 'فيديو لعبة', 'A game'], ['other', 'شي ثاني', 'Something else']])}${seg('plat', S12.plat, [['yt', 'يوتيوب', 'YouTube'], ['sh', 'شورتس', 'Shorts'], ['tt', 'تيك توك', 'TikTok']])}${seg('lang', S12.lang, [['ar', 'عناوين عربي', 'Arabic titles'], ['en', 'عناوين إنجليزي', 'English titles']])}</div>${seg('mood', S12.mood, PUB_MOODS)}
     <div class="pub-h"><b>${T('عناوين', 'Titles')}</b><button class="btn small" id="pubMore"><svg><use href="#i-magic"/></svg>${T('عناوين غيرها', 'Other titles')}</button></div><div id="pubT"></div>
     <div class="pub-h"><b>${T('هاشتاقات', 'Hashtags')}</b><button class="btn small ghost" id="pubTurn">${T('غيّرها', 'Change')}</button><button class="btn small" id="pubCH">${T('انسخ', 'Copy')}</button></div><p class="pub-txt" id="pubH" dir="auto"></p>
-    <div class="pub-h"><b>${T('ترند اليوم', "Today's trends")}</b><select id="pubGeo" aria-label="${T('البلد', 'Country')}">${PUB_LANDS.map(([v, ar, en]) => `<option value="${v}"${v === S12.geo ? ' selected' : ''}>${T(ar, en)}</option>`).join('')}</select></div>${seg('tkind', S12.tkind || (S12.tkind = S12.kind === 'game' ? 'game' : 'all'), PUB_KINDS)}<div class="chips" id="pubN"></div><div class="foot">${T('أكثر شي يبحث عنه الناس بقوقل اليوم. إذا اخترت نوع، نكمله من ترند الدول القريبة ومن ستيم واليوتيوب. حط الماوس على الهاشتاق وتعرف من وين. اضغط على اللي له علاقة بفيديوك وينضاف لهاشتاقاتك. إذا ما له علاقة لا تحطه، لأنه ممكن يضر فيديوك.', 'What people search for most on Google today. A kind is filled up from nearby countries, Steam and YouTube too: point at a hashtag to see where it is from. Press one that fits your video to add it. Leave out what has nothing to do with it: that can hurt your video.')}</div>
+    <div class="pub-h"><b>${T('ترند اليوم', "Today's trends")}</b><button class="btn small ghost" id="siteTurn">${T('غيّرها', 'Change')}</button><select id="pubGeo" aria-label="${T('البلد', 'Country')}">${PUB_LANDS.map(([v, ar, en]) => `<option value="${v}"${v === S12.geo ? ' selected' : ''}>${T(ar, en)}</option>`).join('')}</select></div>${seg('tkind', S12.tkind || (S12.tkind = 'topic'), PUB_KINDS)}<div class="chips" id="pubN"></div><div class="foot" id="pubWhy"></div>
     <div id="pubTagBox"><div class="pub-h"><b>${T('تاقات اليوتيوب', 'YouTube tags')}</b><button class="btn small" id="pubCG">${T('انسخ', 'Copy')}</button></div><p class="pub-txt" id="pubG" dir="auto"></p></div><div class="foot" id="pubS" role="status"></div>${inSave ? `<label class="chk"><input type="checkbox" id="pubNote" ${S10.note ? 'checked' : ''}> ${T('احفظ العناوين والهاشتاقات بملف نوتة جنب الفيديو', 'Save the titles and hashtags in a text file next to the video')}</label>` : ''}</div>`;
 }
 function pubBind(inSave) {
-  const box = $('pub12'), later = debounce(() => { pubAsk(); pubDraw(true); }, 500);
-  $('pubGame').oninput = (e) => { S12.game = e.target.value; S12.turn = 0; later(); }; $('pubWhat').oninput = (e) => { S12.what = e.target.value; later(); };
+  const box = $('pub12'), later = debounce(() => { if (!$('pub12')) return; if (S12.kind === 'other' && pubKnown(S12.game || '')) { S12.kind = 'game'; const m = $('mBody'), y = m.scrollTop, at = $('pubGame').selectionStart, had = document.activeElement === $('pubGame'); m.innerHTML = pubHtml(inSave); pubBind(inSave); m.scrollTop = y; if (had) { $('pubGame').focus({ preventScroll: true }); $('pubGame').setSelectionRange(at, at); } return; } pubAsk(); pubDraw(true); }, 500);
+  $('pubGame').oninput = (e) => { S12.game = e.target.value; S12.turn = S12.siteTurn = 0; later(); }; $('pubWhat').oninput = (e) => { S12.what = e.target.value; later(); };
   box.querySelectorAll('[data-pk]').forEach((g) => { g.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const k = g.dataset.pk; S12[k] = b.dataset.v; g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); if (k === 'kind') { const m = $('mBody'), y = m.scrollTop; m.innerHTML = pubHtml(inSave); pubBind(inSave); m.scrollTop = y; return; } if (k === 'tkind') { const z = S12.seen[S12.tkind]; if (z && !z.some((l) => (l || []).length)) delete S12.seen[S12.tkind]; trendDraw(); return; } if (k === 'mood') pubAsk(); pubDraw(k !== 'plat'); }; });
   $('pubMore').onclick = () => pubDraw(true); $('pubTurn').onclick = () => { S12.turn++; if (S12.state === 'off') { S12.key = ''; pubAsk(); } pubDraw(false); };
   $('pubT').onclick = (e) => { const u = e.target.closest('[data-pu]'); if (u) { pubPick(S12.titles[+u.dataset.pu]); return; } const b = e.target.closest('[data-pc]'); if (b) pubCopy(S12.titles[+b.dataset.pc], b); }; $('pubCH').onclick = (e) => pubCopy(pubHashes().join(' '), e.currentTarget); $('pubCG').onclick = (e) => pubCopy(pubTags().join(', '), e.currentTarget);
-  $('pubGeo').onchange = (e) => { S12.geo = e.target.value; trendAsk(); }; $('pubN').onclick = (e) => { const b = e.target.closest('[data-tn]'); if (!b) return; const h = b.dataset.tn; if (S12.took.has(h)) S12.took.delete(h); else S12.took.add(h); trendDraw(); pubDraw(false); };
+  $('pubGeo').onchange = (e) => { S12.geo = e.target.value; trendAsk(); }; $('siteTurn').onclick = () => { S12.siteTurn = (S12.siteTurn || 0) + 1; trendDraw(); }; $('pubN').onclick = (e) => { const c = e.target.closest('[data-sitecopy]'); if (c) { pubCopy(S12.rows[+c.dataset.sitecopy].l.join(' '), c); return; } const b = e.target.closest('[data-tn]'); if (!b) return; const h = b.dataset.tn; if (S12.took.has(h)) S12.took.delete(h); else S12.took.add(h); trendDraw(); pubDraw(false); };
   if ($('pubNote')) $('pubNote').onchange = (e) => { S10.note = e.target.checked; };
   pubAsk(); pubDraw(!S12.titles.length || S12.key !== S12.drawn); S12.drawn = S12.key; if (S12.trends && S12.trends.length) trendDraw(); else trendAsk();
 }
@@ -309,5 +344,5 @@ function pubPick(t) { if (!t) return; S12.chosen = t; S10.name = pubFile(t); S10
 // the text file that goes next to the video
 function pubNote() {
   if (!S10.note) return ''; if (!S12.titles.length) { pubHtml(true); S12.titles = pubTitles(6); } const t = S12.chosen || S12.titles[0], more = S12.titles.filter((x) => x !== t), part = (h, x) => (x ? h + '\n' + x + '\n\n' : '');
-  return (part(T('العنوان:', 'Title:'), t) + part(T('الهاشتاقات:', 'Hashtags:'), pubHashes().join(' ')) + (S12.plat === 'tt' ? '' : part(T('تاقات اليوتيوب:', 'YouTube tags:'), pubTags().join(', '))) + part(T('عناوين ثانية:', 'Other titles:'), more.join('\n'))).trim() + '\n';
+  return (part(T('العنوان:', 'Title:'), t) + part(T('الهاشتاقات:', 'Hashtags:'), pubHashes().join(' ')) + (S12.plat === 'tt' ? '' : part(T('تاقات اليوتيوب:', 'YouTube tags:'), pubTags().join(', '))) + part(T('هاشتاقات لكل موقع:', 'Hashtags for each place:'), pubGame().en ? siteRows().map((r) => r.name + ': ' + r.l.join(' ')).join('\n') : '') + part(T('عناوين ثانية:', 'Other titles:'), more.join('\n'))).trim() + '\n';
 }
