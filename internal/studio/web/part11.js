@@ -289,11 +289,11 @@ async function smartGo() {
       if ((P.captions.lines || []).length) P.captions.on = true;
       else {
         say(T('نكتب الكلام...', 'Writing the words...'), 0.25); const k = S.capTrack != null ? S.capTrack : Math.max(P.tracks.findIndex((t) => t.kind === 'mic'), 0), c = capOpt();
-        const d = await ask11(run, 'st_captions', () => call('stCaptions', P, k, P.captions.lang || 'ar', { model: c.model, words: c.words }), (q) => say(q.step === 'words' ? T('نكتب الكلام... ', 'Writing the words... ') + Math.round((q.pct || 0) * 100) + '%' : q.step === 'gulf' ? T('ننزّل نموذج اللهجة (مرة وحدة)...', 'Downloading the dialect model (once)...') : T('نجهّز الصوت...', 'Preparing the sound...'), 0.25 + 0.45 * (q.step === 'words' ? q.pct || 0 : 0)));
+        const d = await ask11(run, 'st_captions', () => call('stCaptions', P, k, P.captions.lang || 'ar', { model: c.model, words: c.words, all: !!c.all }), (q) => say(q.step === 'words' ? T('نكتب الكلام... ', 'Writing the words... ') + Math.round((q.pct || 0) * 100) + '%' : q.step === 'gulf' ? T('ننزّل نموذج اللهجة (مرة وحدة)...', 'Downloading the dialect model (once)...') : T('نجهّز الصوت...', 'Preparing the sound...'), 0.25 + 0.45 * (q.step === 'words' ? q.pct || 0 : 0)));
         if (run.stop || d.cancelled) { run.stop = true; return null; }
         if (d.need) { if (d.state) S.whisper = d.state; notes.push(T('الترجمة ما انحطت: تحتاج تنزّل أداة الكتابة مرة وحدة من «ترجمة الكلام».', 'No captions: the writing tool has to be downloaded once, from “Captions”.')); }
         else if (d.error) notes.push(T('الترجمة ما كملت: ', "The captions didn't finish: ") + d.error);
-        else { S8.capSrc = (d.source || []).filter((l) => l.text); applyCapFixes(S8.capSrc); applyCapFixes(d.lines || []); P.captions.lines = (d.lines || []).filter((l) => l.text); P.captions.track = k; P.captions.on = true; if (!P.captions.lines.length) notes.push(T('ما سمعنا كلام بالمقطع.', "We didn't hear any talking.")); }
+        else { S8.capSrc = (d.source || []).filter((l) => l.text); applyCapFixes(S8.capSrc); applyCapFixes(d.lines || []); P.captions.lines = (d.lines || []).filter((l) => l.text); P.captions.track = k; P.captions.on = true; if (!P.captions.lines.length) notes.push(d.left ? T('الكلام مو واضح، فما كتبناه.', "The talking isn't clear, so it wasn't written.") : T('ما سمعنا كلام بالمقطع.', "We didn't hear any talking.")); else if (d.left) notes.push(capLeft(d).trim()); }
       }
       if (!(sty && sty.p.cap)) { const l = CAP_LOOKS.find((x) => x.id === o.look); if (l) { const s0 = P.captions.style || {}; P.captions.style = { ...CAP_STYLE, ...l.style, size: l.style.size || (P.vertical.on ? 0.034 : 0.055), pos: s0.pos || (P.vertical.on ? 0.72 : 0.84) }; needFont(l.style.font); } }
     }

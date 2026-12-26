@@ -145,6 +145,10 @@
    {
     "ar": "زر الدسكورد بالقائمة الجانبية للمساعدة والتواصل، و«الدعم» و«عني» صاروا بالقائمة تحت الإعدادات.",
     "en": "A Discord button in the sidebar for help and contact, and Support and About me are now in the sidebar under Settings."
+   },
+   {
+    "ar": "بترجمة الكلام: الكلمة اللي ما سمعها زين ما يكتبها غلط، يحط مكانها نقط. والكلام العربي يسمعه نموذجين ويكتب اللي اتفقوا عليه.",
+    "en": "Captions: a word it didn't hear well becomes “…” instead of a wrong word. Arabic talk is heard by two models, and what both agree on is written."
    }
   ]
  },

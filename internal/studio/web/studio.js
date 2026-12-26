@@ -2376,6 +2376,8 @@ function renderTools(body) {
     <div class="fld" style="margin-top:8px"><label>${T('كلمات تبيها تنكتب صح', 'Words to spell right')}</label><input type="text" id="capWords" value="${esc(capOpt().words)}" placeholder="${T('مثال: سمايل، تاركوف، أبو فهد', 'e.g. Smile, Tarkov, Abu Fahad')}"></div>
     <div class="foot">${T('اكتبها صح مثل ما تبيها تطلع، مو الغلط، وافصل بينها بفاصلة.', 'Write them the right way, not the wrong one, separated by commas.')}</div>
     ${capOpt().fixes.length ? `<div class="fld" style="margin-top:8px"><label>${T('تصحيحات محفوظة', 'Saved fixes')}</label><div class="fix-chips">${capOpt().fixes.map(([f, w], i) => `<span class="fix-chip"><s>${esc(f)}</s>←<b>${esc(w) || T('(تنحذف)', '(removed)')}</b><button data-fixdel="${i}" title="${T('احذف التصحيح', 'Remove the fix')}">×</button></span>`).join('')}</div></div>` : ''}
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="capSure" ${capOpt().all ? '' : 'checked'}> ${T('اكتب اللي متأكد منه بس', 'Write only what it is sure of')}</label>
+    <div class="foot">${T('الكلمة اللي ما سمعها زين يحط مكانها نقط «…» بدل ما يكتبها غلط، والجملة اللي أغلبها مو واضح ما يكتبها. العربي يسمعه مرتين، فياخذ وقت أكثر.', 'A word it did not hear well becomes “…” instead of a wrong word, and a line that is mostly unclear is not written. Arabic is heard twice, so it takes longer.')}</div>
     ${S.capJob.need ? whisperPanel(W) : `<button class="btn small" style="margin-top:8px" ${S.capJob.busy ? 'disabled' : ''} onclick="runCaptions()">${S.capJob.busy ? T('جاري الكتابة...', 'Writing...') : (S.P.captions.lines || []).length ? T('اكتبها من جديد', 'Write them again') : T('اكتب الكلام', 'Write the words')}</button>`}
     ${S.capJob.busy || S.capJob.msg ? `<div class="prog"><i style="width:${Math.round(S.capJob.pct * 100)}%"></i></div><div class="foot">${esc(S.capJob.msg)}</div>` : ''}
     ${(S.P.captions.lines || []).length ? `<label class="chk"><input type="checkbox" id="capOn" ${S.P.captions.on ? 'checked' : ''}> ${T('اعرض الترجمة على الفيديو', 'Show captions on the video')}</label><button class="btn small ghost" onclick="select('cap', null, 0); $('insp').querySelector('[data-cline]').scrollIntoView({ block: 'center' })">${T('عدّل الكلمات والشكل', 'Edit the words and look')}</button>` : `<button class="btn small ghost" style="margin-top:8px" onclick="capAddLine()">${T('أو اكتبها بيدك: أضف سطر عند المؤشر', 'Or type it yourself: add a line at the playhead')}</button>`}
@@ -2404,6 +2406,7 @@ function renderTools(body) {
   q('capLang').onchange = (e) => { commit(() => { S.P.captions.lang = e.target.value; }); renderRail(); };
   if (q('capModel')) q('capModel').onclick = (e) => { const b = e.target.closest('button'); if (b) { capOpt().model = b.dataset.v; renderRail(); } };
   document.querySelectorAll('[data-fixdel]').forEach((b) => { b.onclick = () => delCapFix(+b.dataset.fixdel); });
+  q('capSure').onchange = (e) => { capOpt().all = !e.target.checked; };
   q('capWords').onchange = (e) => { capOpt().words = e.target.value.trim(); call('stCapWords', capOpt().words).catch(() => {}); };
   if (q('capOn')) q('capOn').onchange = (e) => commit(() => { S.P.captions.on = e.target.checked; });
   q('vOn').onchange = (e) => setVertical(e.target.checked);
@@ -2432,6 +2435,8 @@ function applyCuts() {
   commit(() => cutOut(cuts));
   toast(T(`انحذف ${fmt(before - outDur(), false)} من الفراغات ✓ تقدر ترجعها بزر التراجع.`, `Removed ${fmt(before - outDur(), false)} of dead time ✓ Undo brings it back.`));
 }
+// capLeft says how many words were left out for not being clear.
+function capLeft(d) { return d.left ? T(` كلمات مو واضحة تركناها: ${d.left}`, ` Unclear words left out: ${d.left}`) : ''; }
 function capOpt() {
   if (!S.capOpt) S.capOpt = {};
   if (S.capOpt.model !== 'normal') S.capOpt.model = 'gulf';
@@ -2481,7 +2486,7 @@ function runCaptions() {
   const k = S.capTrack != null ? S.capTrack : Math.max(S.P.tracks.findIndex((t) => t.kind === 'mic'), 0);
   renderRail();
   const o = capOpt();
-  call('stCaptions', S.P, k, S.P.captions.lang || 'ar', { model: o.model, words: o.words }).catch(() => {});
+  call('stCaptions', S.P, k, S.P.captions.lang || 'ar', { model: o.model, words: o.words, all: !!o.all }).catch(() => {});
   S.P.captions.track = k;
 }
 function defaultCam() { const w = Math.round(S.clip.w * 0.22), h = Math.round(w * 9 / 16); return { x: 20, y: 20, w, h }; }
@@ -3486,7 +3491,7 @@ window.stEvent = (name, d) => {
         const fixed = applyCapFixes(d.lines || []);
         commit(() => { S.P.captions.lines = (d.lines || []).filter((l) => l.text); S.P.captions.on = true; });
         if (fixed) setTimeout(() => toast(T(`تصحّحت ${fixed} كلمة من تصحيحاتك المحفوظة ✓`, `${fixed} words fixed from your saved fixes ✓`)), 2600);
-        toast((d.lines || []).length ? T(`انكتب ${d.lines.length} سطر ✓ راجعها وعدّل اللي تبيه.`, `${d.lines.length} lines written ✓ Check them and fix what you want.`) : T('ما سمعنا كلام بهالتراك.', "We didn't hear any talking on this track."));
+        toast((d.lines || []).length ? T(`انكتب ${d.lines.length} سطر ✓ راجعها وعدّل اللي تبيه.`, `${d.lines.length} lines written ✓ Check them and fix what you want.`) + capLeft(d) : d.left ? T('الكلام مو واضح بهالتراك، فما كتبناه.', "The talking on this track isn't clear, so it wasn't written.") : T('ما سمعنا كلام بهالتراك.', "We didn't hear any talking on this track."));
         if ((d.lines || []).length) select('cap', null, 0);
       } else if (d.error || d.cancelled) { S.capJob = { busy: false, msg: d.error || '', pct: 0 }; }
       else { S.capJob.busy = true; S.capJob.pct = d.pct || 0; S.capJob.msg = d.step === 'words' ? T('يكتب الكلام... ', 'Writing the words... ') + Math.round((d.pct || 0) * 100) + '%'

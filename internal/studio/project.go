@@ -376,9 +376,10 @@ type Captions struct {
 
 // Caption is one line on screen.
 type Caption struct {
-	From float64 `json:"from"`
-	To   float64 `json:"to"`
-	Text string  `json:"text"`
+	sure []float64 // how sure Whisper is of each word, while captions are made
+	From float64   `json:"from"`
+	To   float64   `json:"to"`
+	Text string    `json:"text"`
 	// Words is when each word starts, counted from the line's start (nil = not
 	// known: the page spreads the words over the line)
 	Words []float64 `json:"w,omitempty"`

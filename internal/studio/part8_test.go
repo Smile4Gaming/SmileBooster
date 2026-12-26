@@ -94,3 +94,56 @@ func TestFindBeats(t *testing.T) {
 		t.Fatal("silence has no beat")
 	}
 }
+
+func TestDropUnsure(t *testing.T) {
+	js := []byte(`{"transcription":[{"offsets":{"from":0,"to":3000},"tokens":[{"text":" one","p":0.9,"offsets":{"from":0,"to":1}},{"text":",","p":0.1,"offsets":{"from":1,"to":2}},` +
+		`{"text":" tw","p":0.2,"offsets":{"from":500,"to":600}},{"text":"o","p":0.4,"offsets":{"from":600,"to":700}},{"text":" three","p":0.95,"offsets":{"from":900,"to":999}},{"text":" four","p":0.9,"offsets":{"from":1200,"to":1300}}]},` +
+		`{"offsets":{"from":3000,"to":5000},"tokens":[{"text":" bad","p":0.2,"offsets":{"from":3000,"to":3100}},{"text":" luck","p":0.6,"offsets":{"from":3500,"to":3600}}]}]}`)
+	lines := []Caption{{From: 0, To: 3, Text: "one, two three four"}, {From: 3, To: 5, Text: "bad luck"}, {From: 6, To: 7, Text: "no word list"}}
+	AddWords(lines, ParseWordTimes(js))
+	out, left := dropUnsure(lines, nil, "")
+	if left != 2 || len(out) != 3 || out[0].Text != "one, … three four" || len(out[0].Words) != 4 || out[1].Text != "… luck" || out[2].Text != "no word list" {
+		t.Fatalf("%d %+v", left, out)
+	}
+	// an older program that doesn't say how sure it is: everything stays
+	lines = []Caption{{From: 0, To: 1, Text: "hi"}}
+	AddWords(lines, ParseWordTimes([]byte(`{"transcription":[{"offsets":{"from":0,"to":1000},"tokens":[{"text":" hi","offsets":{"from":0,"to":9}}]}]}`)))
+	if out, left := dropUnsure(lines, nil, ""); left != 0 || len(out) != 1 || len(out[0].Words) != 1 {
+		t.Fatalf("%d %+v", left, out)
+	}
+}
+
+func TestTwoListeners(t *testing.T) {
+	sure := func(n int, p float64) []float64 {
+		o := make([]float64, n)
+		for i := range o {
+			o[i] = p
+		}
+		return o
+	}
+	at := func(n int) []float64 {
+		o := make([]float64, n)
+		for i := range o {
+			o[i] = float64(i) * 0.4
+		}
+		return o
+	}
+	lines := []Caption{
+		{From: 0, To: 3, Text: "شوفوا شنو صار بالبيت، يلا", Words: at(5), sure: sure(5, 0.9)},
+		{From: 4, To: 6, Text: "الثانية هنيسة ويدليت داتا", Words: at(4), sure: sure(4, 0.8)},
+		{From: 7, To: 9, Text: "رحنا عند سمايل اليوم", Words: at(4), sure: sure(4, 0.9)},
+		{From: 10, To: 11, Text: "جذي زين", Words: at(2), sure: sure(2, 0.999)},
+	}
+	second := []Caption{{From: 0.2, To: 3, Text: "شوفو شنو صاير بالليل يلا"}, {From: 4, To: 6, Text: "الثانيه كانت بدون بيانات"},
+		{From: 7, To: 9, Text: "رحنا عند إسماعيل اليوم"}, {From: 10, To: 11, Text: "هكذا جيد"}}
+	out, left := dropUnsure(lines, second, "سمايل، تاركوف")
+	if len(out) != 3 || out[0].Text != "شوفوا شنو صار … يلا" || out[1].Text != "رحنا عند سمايل اليوم" || out[2].Text != "جذي زين" || left != 5 {
+		t.Fatalf("%d %+v", left, out)
+	}
+	if out, left := dropUnsure(lines, nil, ""); left != 0 || len(out) != 4 {
+		t.Fatalf("%d %+v", left, out)
+	}
+	if likeWords("abcd", "abcd") != 1 || likeWords("abcd", "xy") != 0 || likeWords("", "a") != 0 {
+		t.Fatal("likeWords")
+	}
+}

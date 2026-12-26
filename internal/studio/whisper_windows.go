@@ -428,15 +428,61 @@ func (a *app) captions(p *Project, track int, lang string, opt CapOpts) {
 			note = i18n.T("ما قدرنا ننزّل نموذج اللهجة، فكتبناها بالنموذج العادي. جرّب مرة ثانية بعدين.")
 		}
 	}
+	// the other model listens too, and only what both heard is written
+	other := ""
+	if lang == "ar" && !opt.All {
+		if gulf {
+			other = modelPath(a.dataDir)
+		} else if gp := gulfPath(a.dataDir); fileOK(gp) {
+			other = gp
+		}
+	}
+	part := 1.0
+	if other != "" {
+		part = 0.5
+	}
+	lines, prompt, err := a.listen(ctx, exe, &gpu, model, wav, lang, gulf, opt.Words, 0, part)
+	var second []Caption
+	if err == nil && other != "" {
+		var err2 error
+		if second, _, err2 = a.listen(ctx, exe, &gpu, other, wav, lang, !gulf, opt.Words, part, part); err2 != nil {
+			if ctx.Err() != nil {
+				err = err2
+			} else {
+				config.Logf("%s %v", i18n.T("النموذج الثاني ما كمل، فكتبنا الكلام من واحد:"), err2)
+			}
+		}
+	}
+	if err != nil {
+		if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+			a.emit("st_captions", map[string]any{"cancelled": true})
+			return
+		}
+		config.Logf("%s %v", i18n.T("الترجمة ما كملت:"), err)
+		a.emit("st_captions", map[string]any{"error": i18n.T("الترجمة ما كملت. التفاصيل بالسجل.")})
+		return
+	}
+	level, done := wavLevel(wav)
+	src, left := cleanCaptions(lines, prompt, level), 0
+	if !opt.All {
+		src, left = dropUnsure(src, second, opt.Words)
+	}
+	done()
+	a.emit("st_captions", map[string]any{"done": true, "source": src, "lines": p.CaptionsToOutput(src), "note": note, "gulf": gulf, "left": left})
+}
+
+// listen writes what is said in the sound with one model: the lines with the
+// time of each word, and the lead-in the model was given.
+func (a *app) listen(ctx context.Context, exe string, gpu *bool, model, wav, lang string, gulf bool, words string, from, part float64) ([]Caption, string, error) {
 	base := filepath.Join(a.cache, "captions")
 	_ = os.Remove(base + ".srt")
 	_ = os.Remove(base + ".json")
 	args := []string{"-m", model, "-f", wav, "-l", lang, "-osrt", "-of", base, "-pp", "-ml", "42", "-sow",
 		"-t", strconv.Itoa(max(2, min(8, runtime.NumCPU()-1)))}
-	if !gpu {
+	if !*gpu {
 		args = append(args, "-ng")
 	}
-	prompt := capPrompt(lang, gulf, opt.Words)
+	prompt := capPrompt(lang, gulf, words)
 	if prompt != "" {
 		if arg, ok := ansiArg(prompt); ok {
 			args = append(args, "--prompt", arg)
@@ -454,38 +500,29 @@ func (a *app) captions(p *Project, track int, lang string, opt CapOpts) {
 	if whisperKnows(exe, "--suppress-nst") {
 		args = append(args, "-sns")
 	}
-	a.emit("st_captions", map[string]any{"step": "words", "pct": 0})
+	a.emit("st_captions", map[string]any{"step": "words", "pct": from})
 	err := runTool(ctx, exe, args, func(line string) {
 		if m := reProgress.FindStringSubmatch(line); m != nil {
 			v, _ := strconv.Atoi(m[1])
-			a.emit("st_captions", map[string]any{"step": "words", "pct": float64(v) / 100})
+			a.emit("st_captions", map[string]any{"step": "words", "pct": from + part*float64(v)/100})
 		}
 	})
-	if err != nil && gpu && ctx.Err() == nil { // the GPU build failed on this card: try on the processor
+	if err != nil && *gpu && ctx.Err() == nil { // the GPU build failed on this card: try on the processor
+		*gpu = false
 		err = runTool(ctx, exe, append(args, "-ng"), nil)
 	}
 	if err != nil {
-		if errors.Is(err, context.Canceled) || ctx.Err() != nil {
-			a.emit("st_captions", map[string]any{"cancelled": true})
-			return
-		}
-		config.Logf("%s %v", i18n.T("الترجمة ما كملت:"), err)
-		a.emit("st_captions", map[string]any{"error": i18n.T("الترجمة ما كملت. التفاصيل بالسجل.")})
-		return
+		return nil, "", err
 	}
 	b, err := os.ReadFile(base + ".srt")
 	if err != nil {
-		a.emit("st_captions", map[string]any{"error": err.Error()})
-		return
+		return nil, "", err
 	}
-	level, done := wavLevel(wav)
 	lines := ParseSRT(string(b))
 	if j, err := os.ReadFile(base + ".json"); err == nil {
 		AddWords(lines, ParseWordTimes(j))
 	}
-	src := cleanCaptions(lines, prompt, level)
-	done()
-	a.emit("st_captions", map[string]any{"done": true, "source": src, "lines": p.CaptionsToOutput(src), "note": note, "gulf": gulf})
+	return lines, prompt, nil
 }
 
 // runTool runs a helper program hidden; onLine gets each line it prints.
