@@ -18,7 +18,7 @@ func TestMain(m *testing.M) {
 	Begin(dir, os.Getenv("CRASH_KIND"), "3.1.0", time.Now(), 1000)
 	switch os.Getenv("CRASH_HOW") {
 	case "panic":
-		go func() { var p *int; *p = 1 }()
+		go func() { panic("boom") }() // not a bad address: with the big registers of new processors Windows has no room on a small stack, and Go words that crash differently
 		time.Sleep(5 * time.Second)
 	case "caught":
 		func() {
@@ -50,7 +50,7 @@ func TestCrashes(t *testing.T) {
 	}
 	run("studio", "panic")
 	l := look(pc)
-	if len(l) != 1 || l[0].Kind != "studio" || !strings.Contains(l[0].Text, "nil pointer") || !strings.Contains(l[0].Text, "TestMain") {
+	if len(l) != 1 || l[0].Kind != "studio" || !strings.Contains(l[0].Text, "panic: boom") || !strings.Contains(l[0].Text, "TestMain") {
 		t.Fatalf("%+v", l)
 	}
 	first := l[0]
