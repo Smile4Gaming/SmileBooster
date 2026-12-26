@@ -1540,6 +1540,10 @@ func (a *app) bind() {
 		a.store.Update(func(s *config.Settings) { s.CapWords = words })
 	})
 	b("stPanels", func(p config.StudioPanels) {
+		p.Nav = max(0, min(p.Nav, 600))
+		if len(p.Open) > 40 {
+			p.Open = ""
+		}
 		p.Rail, p.Insp, p.TL = max(0, min(p.Rail, 2000)), max(0, min(p.Insp, 2000)), max(0, min(p.TL, 3000))
 		if len(p.Rows) > 100 {
 			p.Rows = nil
@@ -1568,7 +1572,7 @@ func (a *app) bind() {
 	})
 	b("stTrends", func(id int, geo string) {
 		go func() {
-			ctx, stop := context.WithTimeout(context.Background(), 14*time.Second)
+			ctx, stop := context.WithTimeout(context.Background(), 9*time.Second)
 			defer stop()
 			steam := make(chan []string, 1)
 			go func() {
@@ -1578,16 +1582,18 @@ func (a *app) bind() {
 				}
 				steam <- l
 			}()
-			first, end := context.WithTimeout(ctx, 7*time.Second)
-			l, err := TrendsAll(first, trendsAllURL, geo)
-			end()
-			if err != nil || len(l) == 0 {
-				config.Logf("trends list: %v", err)
-				if l, err = Trends(ctx, trendsURL, geo); err != nil {
-					config.Logf("trends: %v", err)
-				}
+			l, err := TrendsNear(ctx, trendsURL, geo)
+			if err != nil {
+				config.Logf("trends: %v", err)
 			}
 			a.emit("st_trends", map[string]any{"id": id, "list": l, "steam": <-steam})
+		}()
+	})
+	b("stSearches", func(id int, qs []string) { // what people search for about a kind of video
+		go func() {
+			ctx, stop := context.WithTimeout(context.Background(), 8*time.Second)
+			defer stop()
+			a.emit("st_searches", map[string]any{"id": id, "lists": Suggest(ctx, suggestURL, qs)})
 		}()
 	})
 	b("stTitles", func(js string) {

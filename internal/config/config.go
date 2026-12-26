@@ -193,6 +193,9 @@ type StudioPanels struct {
 	Insp   int  `json:"insp"`
 	Locked bool `json:"locked"`
 	Slim   bool `json:"slim"` // the tools list shows only its icons
+	Nav    int  `json:"nav"`  // the tools list's own width (0 = automatic)
+	// Open is which parts of the tools list are open: "base,auto,mine" ("" = the basics, "-" = none)
+	Open string `json:"open"`
 	// View is the preview's quality: "" (automatic) | "full" | "half" | "quarter"
 	View string `json:"view"`
 	// TL is the timeline's own height, Rows the height of each of its rows (0 / missing = automatic)

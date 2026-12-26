@@ -149,6 +149,10 @@
    {
     "ar": "بترجمة الكلام: الكلمة اللي ما سمعها زين ما يكتبها غلط، يحط مكانها نقط. والكلام العربي يسمعه نموذجين ويكتب اللي اتفقوا عليه.",
     "en": "Captions: a word it didn't hear well becomes “…” instead of a wrong word. Arabic talk is heard by two models, and what both agree on is written."
+   },
+   {
+    "ar": "قائمة أدوات الاستوديو أقسام تفتحها وتسكرها بضغطة، وتقدر توسعها بالسحب وتثبت عرضها.",
+    "en": "The studio's tools list is in sections that open and close with a press, and you can drag it wider and lock its width."
    }
   ]
  },

@@ -4,7 +4,7 @@
 /* ------------------------------------------------------------ the tools list */
 // [id, icon, ar, en, tab or what it does, other words people search for]
 const NAV = [
-  ['g', 'أساسي', 'Basics'],
+  ['g', 'أساسي', 'Basics', 'base'],
   ['media', 'bin', 'الملفات', 'Files', { tab: 'media' }, 'مشروع صور فيديو اضافة استيراد files import'],
   ['text', 'text', 'نصوص', 'Text', { tab: 'text' }, 'كتابة خطوط عنوان خط font title'],
   ['stickers', 'sticker', 'ملصقات', 'Stickers', { tab: 'stickers' }, 'ايموجي اعلام اسهم اشكال فقاعات emoji flags arrows'],
@@ -13,7 +13,7 @@ const NAV = [
   ['color', 'color', 'ألوان', 'Colours', { tab: 'color' }, 'فلتر اضاءة تباين lut فلاتر color filter'],
   ['hide', 'eyeoff', 'غطّ جزء', 'Hide a part', { tab: 'hide' }, 'تغطية اخفاء تمويه ضباب بلور بكسل اسم شات blur pixelate hide censor'],
   ['green', 'pip', 'شيل الخلفية', 'Remove background', { tab: 'green' }, 'خلفية خضرا كروما اخضر ازرق لون قماش chroma key green screen background'],
-  ['g', 'تلقائي', 'Automatic'],
+  ['g', 'تلقائي', 'Automatic', 'auto'],
   ['smart', 'magic', 'مونتاج ذكي', 'Smart edit', { tab: 'smart' }, 'تلقائي ذكاء منتج عني بضغطة لحظات auto edit ai'],
   ['captions', 'cc', 'ترجمة الكلام', 'Captions', { tool: 1 }, 'كلمة كلمة كابشن سبتايتل subtitles'],
   ['shorts', 'phone', 'شورتس', 'Shorts', { tab: 'shorts' }, 'مقاطع قصيرة تيك توك ريلز لحظات حماس tiktok reels'],
@@ -21,7 +21,7 @@ const NAV = [
   ['silence', 'silence', 'حذف الفراغات', 'Remove dead time', { tool: 0 }, 'سكوت صمت فراغ silence'],
   ['zoom', 'mouse', 'زوم مع الماوس', 'Zoom on the mouse', { tool: 3 }, 'تكبير زوم zoom'],
   ['vertical', 'phone', 'طولي للجوال', 'Vertical video', { tool: 2 }, '9:16 طولي كاميرا vertical'],
-  ['g', 'قناتي', 'My channel'],
+  ['g', 'قناتي', 'My channel', 'mine'],
   ['styles', 'save', 'قوالب المونتاج', 'My templates', { tab: 'styles' }, 'ستايل قالب حفظ نفس الشكل template style preset'],
   ['intro', 'film', 'مقدمة', 'Intro', { act: 'intro' }, 'انترو بداية قالب intro'],
   ['outro', 'film', 'خاتمة', 'Outro', { act: 'outro' }, 'نهاية اوترو حسابات end screen'],
@@ -34,6 +34,9 @@ const NAV_MORE = [
   ['افصل الصوت عن الفيديو', 'Detach the sound', 'detach', 'فصل'], ['اربط الصوت بالفيديو', 'Link sound to video', 'link', 'ربط'], ['قص هني', 'Split here', 'split', 'قص تقسيم cut'], ['أضف تراك فيديو', 'Add a video track', 'vtrack', 'تراك'], ['أضف تراك صوت', 'Add an audio track', 'atrack', 'تراك'], ['فيديو صغير فوق الفيديو', 'Picture in picture', 'pip', 'كاميرا pip'],
   ['حط علامة', 'Add a marker', 'marker', 'ماركر marker'], ['المكسر', 'Mixer', 'mixer', 'صوت مستوى'], ['سجل التعديلات', 'Edit history', 'history', 'تراجع history'], ['النسخ السابقة', 'Older versions', 'versions', 'نسخة قديمة'], ['احفظ المشروع', 'Save the project', 'save', 'مشروع'], ['افتح مشروع', 'Open a project', 'open', 'مشروع'], ['اختصارات الكيبورد', 'Keyboard shortcuts', 'keys', 'ازرار كيبورد'], ['ألوان الواجهة', 'Interface colours', 'theme', 'ثيم لون theme'], ['ثبّت عرض اللوحات', 'Lock the panel widths', 'lockpanels', 'تثبيت توسيع'],
 ];
+// the parts of the list open and close with a press; only the basics are open until the user opens another ('-' = all closed)
+const navOpen = () => { const o = panels().open || 'base'; return new Set(o.split(',').filter((x) => ['base', 'auto', 'mine'].includes(x))); };
+function navToggle(id) { const o = navOpen(); if (o.has(id)) o.delete(id); else o.add(id); panels().open = [...o].join(',') || '-'; savePanels(); navRender(); const b = $('navList').querySelector(`[data-navg="${id}"]`); if (b) { b.focus({ preventScroll: true }); if (o.has(id)) { let n = b; while (n.nextElementSibling && !n.nextElementSibling.dataset.navg) n = n.nextElementSibling; n.scrollIntoView({ block: 'nearest' }); } } }
 function navOn() { // which line is lit
   if (S.rail === 'tools') return (NAV.find((n) => n[4] && n[4].tool === (S.toolTab || 0)) || [])[0];
   if (S.rail === 'bumper') return S.bumpKind === 'outro' ? 'outro' : 'intro';
@@ -48,20 +51,37 @@ function navRender() {
   if (q) {
     const hit = (t) => q.split(/\s+/).every((w) => plain(t).includes(w)), a = NAV.filter((n) => n[4] && hit(n[2] + ' ' + n[3] + ' ' + n[5])), b = NAV_MORE.filter((n) => hit(n[0] + ' ' + n[1] + ' ' + n[3]));
     list = a.map(item).join('') + b.map((n) => `<button data-navact="${n[2]}"><svg><use href="#i-search9"/></svg><span>${T(n[0], n[1])}</span></button>`).join('') || `<div class="nav-none">${T('ما لقينا أداة بهالاسم.', 'No tool with that name.')}</div>`;
-  } else list = NAV.map((n) => (n[0] === 'g' ? `<h6>${T(n[1], n[2])}</h6>` : item(n))).join('');
+  } else {
+    const open = navOpen(); let g = '', has = {}; NAV.forEach((n) => { if (n[0] === 'g') g = n[3]; else if (n[0] === on) has[g] = true; });
+    list = NAV.map((n) => { if (n[0] !== 'g') return open.has(g) ? item(n) : ''; g = n[3]; const o = open.has(g), t = T(n[1], n[2]); return `<button class="nav-g${o ? ' open' : ''}${!o && has[g] ? ' in' : ''}" data-navg="${g}" aria-expanded="${o}" title="${o ? T('سكّر', 'Close') : T('افتح', 'Open')}: ${t}"><span>${t}</span><i aria-hidden="true"></i></button>`; }).join('');
+  }
   $('navList').innerHTML = list; box.classList.toggle('finding', !!q);
   const pin = $('navPin'); if (pin) { const L = !!panels().locked; pin.classList.toggle('on', L); pin.setAttribute('aria-pressed', L); pin.title = L ? T('العرض مثبّت. اضغط عشان تفكه', 'Widths are locked. Press to unlock') : T('ثبّت عرض اللوحات', 'Lock the panel widths'); }
   const f = $('navFold'); if (f) { f.title = slim ? T('وسّع القائمة', 'Widen the list') : T('صغّر القائمة', 'Shrink the list'); f.setAttribute('aria-label', f.title); }
 }
+// the list's own border: drag it to make the list wider, twice to put it back
+function navSplit(sp, box) {
+  sp.addEventListener('dblclick', () => { if (panels().locked) return; panels().nav = 0; applyPanels(); savePanels(); afterPanels(); });
+  sp.addEventListener('pointerdown', (e) => {
+    if (panels().locked || e.button !== 0) return; e.preventDefault(); sp.setPointerCapture(e.pointerId);
+    const r = box.getBoundingClientRect(), right = r.left > window.innerWidth / 2, most = Math.max(140, Math.min(340, window.innerWidth - $('rail').getBoundingClientRect().width - $('insp').getBoundingClientRect().width - 420));
+    sp.classList.add('drag'); document.body.classList.add('resizing');
+    const move = (ev) => { const w = Math.round(right ? r.right - ev.clientX : ev.clientX - r.left); panels().nav = Math.max(130, Math.min(most, w)); applyPanels(); if (!sp._raf) sp._raf = requestAnimationFrame(() => { sp._raf = 0; layoutStage(); }); };
+    const up = () => { ['pointermove', 'pointerup', 'pointercancel'].forEach((n, i) => sp.removeEventListener(n, i ? up : move)); sp.classList.remove('drag'); document.body.classList.remove('resizing'); savePanels(); afterPanels(); };
+    sp.addEventListener('pointermove', move); sp.addEventListener('pointerup', up); sp.addEventListener('pointercancel', up);
+  });
+}
 function navInit() {
   const box = $('railTabs');
   box.innerHTML = `<div class="nav-find"><svg><use href="#i-search9"/></svg><input type="search" id="navQ" placeholder="${T('دوّر على أداة...', 'Find a tool...')}" aria-label="${T('دوّر على أداة', 'Find a tool')}" autocomplete="off" spellcheck="false"></div><div class="nav-list" id="navList"></div>
-    <div class="nav-foot"><button id="navFold"><svg><use href="#i-fold9"/></svg></button><button id="navPin" aria-label="${T('ثبّت عرض اللوحات', 'Lock the panel widths')}"><svg><use href="#i-pin9"/></svg><span>${T('تثبيت', 'Lock')}</span></button></div>`;
+    <div class="nav-foot"><button id="navFold"><svg><use href="#i-fold9"/></svg></button><button id="navPin" aria-label="${T('ثبّت عرض اللوحات', 'Lock the panel widths')}"><svg><use href="#i-pin9"/></svg><span>${T('تثبيت', 'Lock')}</span></button></div><div class="nav-split" id="navSplit"></div>`;
+  navSplit($('navSplit'), box);
   $('navQ').oninput = (e) => { S9.q = e.target.value; navRender(); };
   $('navQ').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { const b = $('navList').querySelector('button'); if (b && S9.q) b.click(); } else if (e.key === 'Escape') { S9.q = ''; e.target.value = ''; navRender(); e.target.blur(); } };
   $('navFold').onclick = () => { panels().slim = !panels().slim; savePanels(); navRender(); afterPanels(); };
   $('navPin').onclick = () => { lockPanels(); navRender(); };
   box.addEventListener('click', (e) => {
+    const g = e.target.closest('[data-navg]'); if (g) { navToggle(g.dataset.navg); return; }
     const b = e.target.closest('[data-nav], [data-navact]'); if (!b) { if (e.target.closest('.nav-find') && panels().slim) { panels().slim = false; savePanels(); navRender(); afterPanels(); $('navQ').focus(); } return; }
     const { nav, navact } = b.dataset; if (S9.q) { S9.q = ''; $('navQ').value = ''; } if (nav) navGo(nav); else ACTS[navact](); navRender();
   });

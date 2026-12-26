@@ -2,6 +2,7 @@ package studio
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -46,31 +47,20 @@ func TestSuggestReal(t *testing.T) {
 	}
 	g, err := SteamTop(context.Background(), steamTopURL)
 	t.Logf("%v %q", err, g)
-	for _, geo := range []string{"KW", "SA", "AE", "QA", "BH", "OM", "EG", "IQ", "US"} {
-		l, err := Trends(context.Background(), trendsURL, geo)
-		t.Logf("%s short: %v %d", geo, err, len(l))
-		l, err = TrendsAll(context.Background(), trendsAllURL, geo)
-		kinds := map[int]int{}
-		for _, x := range l {
-			for _, c := range x.Cats {
-				kinds[c]++
-			}
-		}
-		t.Logf("%s all: %v %d %v", geo, err, len(l), kinds)
-		if geo == "KW" || geo == "SA" {
-			t.Logf("%+v", l[:min(len(l), 60)])
-		}
+	l, err := TrendsNear(context.Background(), trendsURL, "KW")
+	if err != nil || len(l) == 0 {
+		t.Fatal(err)
+	}
+	for _, x := range l {
+		b, _ := json.Marshal(x)
+		t.Logf("TREND %s", b)
+	}
+	for _, l := range Suggest(context.Background(), suggestURL, []string{"مسلسل", "وصفات", "سيارات", "ذكاء اصطناعي", "مكياج", "قطط", "وظائف", "عروض"}) {
+		t.Logf("%q", l)
 	}
 }
 
-func TestParseTrendsAll(t *testing.T) {
-	l, err := ParseTrendsAll([]byte(")]}'\n\n123\n" + `[["wrb.fr","i0OFE","[null,[[\"small one\",null,\"KW\",[1],null,null,200,null,50,[\"small one\",\"alike\"],[6,4],[],\"x\"],[\"كأس  الخليج\",null,\"KW\",[1],[2],null,5000,null,900,[],[17]],[\"short\"]]]",null,null,null,"generic"]]` + "\n25\n[[\"e\",4]]\n"))
-	if err != nil || len(l) != 2 || l[0].Q != "كأس الخليج" || l[0].Cats[0] != 17 || l[1].News != "alike" || len(l[1].Cats) != 2 {
-		t.Fatalf("%+v %v", l, err)
-	}
-	if _, err := ParseTrendsAll([]byte("<html>")); err == nil {
-		t.Fatal("a page taken as a list")
-	}
+func TestParseSteamTop(t *testing.T) {
 	g := ParseSteamTop([]byte(`{"desc":"","items":[{"name":"Some Game™","logo":"x"},{"name":"Steam Deck"},{"name":"Some Game"},{"name":"Other"}]}`))
 	if len(g) != 2 || g[0] != "Some Game" {
 		t.Fatalf("%q", g)
@@ -82,6 +72,19 @@ func TestParseTrends(t *testing.T) {
 <item><title>كأس  الخليج</title><ht:approx_traffic>2000+</ht:approx_traffic><ht:news_item><ht:news_item_title>خبر &amp; خبر</ht:news_item_title></ht:news_item></item><item><title></title></item></channel></rss>`))
 	if err != nil || len(l) != 1 || l[0].Q != "كأس الخليج" || l[0].News != "خبر & خبر" {
 		t.Fatalf("%+v %v", l, err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		g := r.URL.Query().Get("geo")
+		if g == "QA" {
+			http.Error(w, "no", 500)
+			return
+		}
+		fmt.Fprintf(w, `<rss><channel><item><title>both</title></item><item><title>only %s</title></item></channel></rss>`, g)
+	}))
+	defer srv.Close()
+	near, err := TrendsNear(context.Background(), srv.URL, "SA")
+	if err != nil || len(near) != 8 || near[0].Q != "both" || near[1].Q != "only SA" || near[1].Geo != "SA" || near[2].Geo != "KW" {
+		t.Fatalf("%+v %v", near, err)
 	}
 	if _, err := Trends(context.Background(), "http://127.0.0.1:1", "K&x"); err == nil {
 		t.Fatal("odd country taken")

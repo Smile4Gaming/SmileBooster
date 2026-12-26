@@ -5125,17 +5125,17 @@ function applyPanels() {
   const p = panels(), root = document.documentElement.style;
   ['rail', 'insp'].forEach((k) => { if (p[k] > 0) root.setProperty('--' + k + '-w', p[k] + 'px'); else root.removeProperty('--' + k + '-w'); });
   if (p.tl > 0) root.setProperty('--tl-h', p.tl + 'px'); else root.removeProperty('--tl-h');
-  document.querySelector('.app').classList.toggle('locked', !!p.locked);
-  document.querySelectorAll('.split').forEach((s) => { s.title = p.locked ? T('عرض اللوحات مثبّت. تفكه من قائمة «عرض».', 'Panel widths are locked. Unlock them from the View menu.') : T('اسحب عشان تغيّر العرض. ضغطتين ترجعه للأصلي.', 'Drag to change the width. Double-click to reset it.'); });
+  const app = document.querySelector('.app'); app.classList.toggle('locked', !!p.locked); app.classList.toggle('navw', p.nav > 0); if (p.nav > 0) root.setProperty('--nav-user', p.nav + 'px');
+  document.querySelectorAll('.split, .nav-split').forEach((s) => { s.title = p.locked ? T('عرض اللوحات مثبّت. تفكه من قائمة «عرض».', 'Panel widths are locked. Unlock them from the View menu.') : T('اسحب عشان تغيّر العرض. ضغطتين ترجعه للأصلي.', 'Drag to change the width. Double-click to reset it.'); });
 }
-function savePanels() { const p = panels(); call('stPanels', { rail: Math.round(p.rail || 0), insp: Math.round(p.insp || 0), locked: !!p.locked, slim: !!p.slim, view: p.view || '', tl: Math.round(p.tl || 0), rows: p.rows || {} }).catch(() => {}); }
+function savePanels() { const p = panels(); call('stPanels', { rail: Math.round(p.rail || 0), insp: Math.round(p.insp || 0), locked: !!p.locked, slim: !!p.slim, nav: Math.round(p.nav || 0), open: p.open || '', view: p.view || '', tl: Math.round(p.tl || 0), rows: p.rows || {} }).catch(() => {}); }
 function lockPanels() {
   const p = panels();
   p.locked = !p.locked;
   applyPanels(); savePanels(); navRender();
   toast(p.locked ? T('ثبّتنا عرض اللوحات ✓', 'Panel widths locked ✓') : T('تقدر تسحب الحدود الحين.', 'You can drag the borders now.'));
 }
-function resetPanels() { const p = panels(); p.rail = 0; p.insp = 0; p.tl = 0; p.rows = {}; if (S.P) renderTimeline(); applyPanels(); savePanels(); afterPanels(); }
+function resetPanels() { const p = panels(); p.rail = 0; p.insp = 0; p.nav = 0; p.tl = 0; p.rows = {}; if (S.P) renderTimeline(); applyPanels(); savePanels(); afterPanels(); }
 function afterPanels() { requestAnimationFrame(() => { window.dispatchEvent(new Event('resize')); }); }
 function bindSplit(id, key) {
   const sp = $(id), side = $(key);

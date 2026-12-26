@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -92,8 +91,8 @@ var country = regexp.MustCompile(`^[A-Z]{2}$`)
 type Trend struct {
 	Q    string `json:"q"`
 	News string `json:"news"`
-	Cats []int  `json:"c"` // Google's own kinds: 6 games, 17 sports, 4 entertainment... (empty = not known)
-	n    float64
+	All  string `json:"a"` // all its news and who wrote them: what kind of search it is shows there
+	Geo  string `json:"g"`
 }
 
 // ParseTrends reads the feed.
@@ -103,6 +102,7 @@ func ParseTrends(b []byte) ([]Trend, error) {
 			Title string `xml:"title"`
 			News  []struct {
 				Title string `xml:"news_item_title"`
+				From  string `xml:"news_item_source"`
 			} `xml:"news_item"`
 		} `xml:"channel>item"`
 	}
@@ -118,85 +118,48 @@ func ParseTrends(b []byte) ([]Trend, error) {
 		if len(it.News) > 0 {
 			t.News = strings.Join(strings.Fields(it.News[0].Title), " ")
 		}
+		for _, n := range it.News {
+			t.All += n.Title + " | " + n.From + " | "
+		}
 		out = append(out, t)
 	}
 	return out, nil
 }
 
-// The list behind Google's "Trending now" page: all of the last day's searches,
-// each with its kinds. When it doesn't answer, the short feed above does.
-const trendsAllURL = "https://trends.google.com/_/TrendsUi/data/batchexecute"
+// trendsNear are the countries whose lists fill a kind the chosen one has little of.
+var trendsNear = []string{"KW", "SA", "AE", "QA", "BH", "OM", "EG", "IQ"}
 
-// ParseTrendsAll reads the page's answer: a line that holds a list, inside it
-// text that is a list again. Each search is [words, _, country, start, end, _,
-// how many, _, growth, [alike searches], [kinds], ...].
-func ParseTrendsAll(b []byte) ([]Trend, error) {
-	for _, line := range strings.Split(string(b), "\n") {
-		if !strings.HasPrefix(line, "[") {
-			continue
+// TrendsNear asks for the country's list and its neighbours' at once: its own
+// comes first, and a search that is in two lists comes once.
+func TrendsNear(ctx context.Context, base, geo string) ([]Trend, error) {
+	geos := []string{geo}
+	for _, g := range trendsNear {
+		if g != geo {
+			geos = append(geos, g)
 		}
-		var v [][]any
-		if json.Unmarshal([]byte(line), &v) != nil || len(v) == 0 || len(v[0]) < 3 {
-			continue
-		}
-		in, ok := v[0][2].(string)
-		if !ok {
-			continue
-		}
-		var w []json.RawMessage
-		var items [][]any
-		if json.Unmarshal([]byte(in), &w) != nil || len(w) < 2 || json.Unmarshal(w[1], &items) != nil {
-			continue
-		}
-		var out []Trend
-		for _, it := range items {
-			if len(it) < 11 {
-				continue
-			}
-			q, _ := it[0].(string)
-			t := Trend{Q: strings.Join(strings.Fields(q), " ")}
-			if t.Q == "" || len([]rune(t.Q)) > 60 {
-				continue
-			}
-			t.n, _ = it[6].(float64)
-			like, _ := it[9].([]any)
-			var also []string
-			for _, x := range like {
-				if s, ok := x.(string); ok && s != q && len(also) < 3 {
-					also = append(also, s)
-				}
-			}
-			t.News = strings.Join(also, "، ")
-			kinds, _ := it[10].([]any)
-			for _, x := range kinds {
-				if n, ok := x.(float64); ok {
-					t.Cats = append(t.Cats, int(n))
-				}
-			}
-			out = append(out, t)
-		}
-		sort.SliceStable(out, func(i, j int) bool { return out[i].n > out[j].n })
-		return out[:min(len(out), 300)], nil
 	}
-	return nil, fmt.Errorf("not a list of trends: %.400q", b)
-}
-
-// TrendsAll asks for a country's whole list.
-func TrendsAll(ctx context.Context, base, geo string) ([]Trend, error) {
-	if !country.MatchString(geo) {
-		return nil, errors.New("not a country: " + geo)
+	lists, errs := make([][]Trend, len(geos)), make([]error, len(geos))
+	var wg sync.WaitGroup
+	for i, g := range geos {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			lists[i], errs[i] = Trends(ctx, base, g)
+		}()
 	}
-	body := url.Values{"f.req": {`[[["i0OFE","[null,null,\"` + geo + `\",0,\"ar\",24,1]"]]]`}}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base, strings.NewReader(body))
-	if err != nil {
-		return nil, err
+	wg.Wait()
+	var out []Trend
+	seen := map[string]bool{}
+	for i, l := range lists {
+		for _, t := range l {
+			if k := strings.ToLower(t.Q); !seen[k] {
+				seen[k] = true
+				t.Geo = geos[i]
+				out = append(out, t)
+			}
+		}
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded;charset=UTF-8")
-	b, err := fetch(req, 8<<20)
-	if err != nil {
-		return nil, err
-	}
-	return ParseTrendsAll(b)
+	return out, errs[0]
 }
 
 // The games that sell most on Steam now: Steam's own free list, no key.
