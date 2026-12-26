@@ -17,6 +17,17 @@ Smile Booster includes or uses the following software. Thank you to their author
    (https://github.com/LibreHardwareMonitor/LibreHardwareMonitor, MPL-2.0) and the
    Linux k10temp driver.
 
+4) Bergamot Translator (bergamot-translator-worker.wasm, bergamot-translator-worker.js, translator-worker.js)
+   From the npm package @browsermt/bergamot-translator 0.4.9, unmodified (compressed with gzip).
+   Source code: https://github.com/browsermt/bergamot-translator
+   License: Mozilla Public License 2.0 - https://www.mozilla.org/en-US/MPL/2.0/
+
+5) Firefox Translations, English to Arabic model (base-memory), by Mozilla.
+   Not included: the program downloads it when the user asks for screen translation, from
+   the npm package @langle/mt-en-ar, and checks it against Mozilla's own files.
+   Source: https://github.com/mozilla/firefox-translations-models
+   License: Mozilla Public License 2.0 - https://www.mozilla.org/en-US/MPL/2.0/
+
 ------------------------------------------------------------------------------
 go-webview2 (github.com/jchv/go-webview2)
 ------------------------------------------------------------------------------

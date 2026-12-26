@@ -131,6 +131,7 @@ type Settings struct {
 	NvPFID      int            `json:"nv_pfid,omitempty"`
 	Maint       MaintSettings  `json:"maint"`
 	Clips       ClipSettings   `json:"clips"`
+	ScreenTr    ScreenTr       `json:"screen_tr"`
 	Replay      ReplaySettings `json:"replay"`
 	Notify      bool           `json:"notify"`
 	PawnIOAsked bool           `json:"pawnio_asked"`
@@ -412,6 +413,7 @@ func Defaults(hasBattery bool) Settings {
 		Rec:                     DefaultRec(),
 		Maint:                   MaintSettings{Days: []int{5}, Time: "04:00", Tasks: []string{"clean", "guard", "network"}},
 		Clips:                   ClipSettings{Level: 2, Marks: true, ShotKey: true, ShotHotkey: "Ctrl+Alt+P"},
+		ScreenTr:                ScreenTr{Hotkey: "Ctrl+Alt+T"},
 		Replay:                  ReplaySettings{Seconds: 60, UseHotkey: true, Hotkey: "Ctrl+Alt+S", Sensitivity: 2},
 		HotkeysEnabled:          true,
 		MinimizeToTray:          true,
@@ -436,6 +438,12 @@ type MaintSettings struct {
 	Time  string   `json:"time"`           // "04:00"
 	Tasks []string `json:"tasks"`          // clean | guard | network | apps
 	Last  string   `json:"last,omitempty"` // when it last ran (RFC 3339)
+}
+
+// ScreenTr is the shortcut that shows the game's screen in Arabic.
+type ScreenTr struct {
+	On     bool   `json:"on"`
+	Hotkey string `json:"hotkey"`
 }
 
 // ClipSettings is what the program catches by itself while a game runs, and the
@@ -549,6 +557,9 @@ func (s *Settings) normalize() {
 	s.RecHotkey, s.MarkerHotkey = hotkey.Normalize(s.RecHotkey), hotkey.Normalize(s.MarkerHotkey)
 	s.Replay.normalize()
 	s.Clips.normalize()
+	if s.ScreenTr.Hotkey == "" {
+		s.ScreenTr.Hotkey = "Ctrl+Alt+T"
+	}
 	if s.ColorActive == nil {
 		s.ColorActive = map[string]string{}
 	}

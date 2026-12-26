@@ -276,8 +276,8 @@
 
     <section class="page" id="page-gtools">
       <h1>أدوات الألعاب</h1>
-      <p class="lead">مساحة ألعابك، ونسخ من تخزيناتها، وتحويل الحساسية من لعبة للثانية.</p>
-      <div class="seg" id="gtTabs" role="tablist"><button data-v="size" class="on">المساحة</button><button data-v="save">التخزينات</button><button data-v="sens">الحساسية</button></div>
+      <p class="lead">مساحة ألعابك، ونسخ من تخزيناتها، وتحويل الحساسية، وترجمة شاشة اللعبة للعربي.</p>
+      <div class="seg" id="gtTabs" role="tablist"><button data-v="size" class="on">المساحة</button><button data-v="save">التخزينات</button><button data-v="sens">الحساسية</button><button data-v="tr">ترجمة الشاشة</button></div>
       <div id="gtSize" style="margin-top:14px">
         <div class="gt-drives" id="gtDrives"></div>
         <div class="card"><div class="row"><h2 style="margin:0">كم تاخذ كل لعبة</h2><span class="spacer"></span><div class="seg" id="gtSort"><button data-v="big" class="on">الأكبر</button><button data-v="old">المنسية</button></div></div>
@@ -293,6 +293,12 @@
             <label>من لعبة<select id="snFrom"></select></label><label><span id="snValT">حساسيتك فيها</span><input type="number" id="snVal" min="0" step="any" value="10"></label><label>سرعة الماوس (DPI)<input type="number" id="snDpi" min="50" max="64000" step="50" value="800"></label>
             <label>إلى لعبة<select id="snTo"></select></label><div class="sn-out"><small id="snOutT">الحساسية الجديدة</small><b id="snOut" dir="ltr">–</b></div><div class="sn-out"><small>اللفة الكاملة</small><b id="snCm" dir="ltr">–</b></div>
           </div><div class="foot" id="snNote"></div></div>
+      </div>
+      <div id="gtTr" style="margin-top:14px" hidden>
+        <div class="card"><h2>ترجمة شاشة اللعبة</h2><div class="sub">اللعبة إنجليزي ومو فاهم المكتوب؟ اضغط الاختصار وانت باللعبة، وتطلع لك نفس الشاشة بالعربي. اضغطه مرة ثانية وترجع للعبة.</div>
+          <div id="trBody" style="margin-top:12px"></div>
+          <div class="foot hk-msg" id="trMsg" aria-live="polite"></div>
+          <div class="foot" style="margin-top:10px">ياخذ صورة للشاشة بس، وما يلمس ملفات اللعبة ولا يدخل عليها. كل شي يصير بجهازك وبدون إنترنت. الترجمة آلية، فممكن تغلط بأسماء الأغراض والأماكن. لا تستخدمها وسط القتال، لأنها تغطي الشاشة.</div></div>
       </div>
     </section>
 

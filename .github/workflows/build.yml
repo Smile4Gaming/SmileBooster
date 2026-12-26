@@ -56,6 +56,12 @@ jobs:
         run: go test -count=1 -v ./internal/fps
 
       # the reviews program of the site starts with the fewest rights
+      # the screen translation, from the picture to the Arabic on the screen
+      - name: Screen translation
+        run: go test -count=1 -v -timeout 10m -run "Screen" ./internal/screentr
+        env:
+          SB_TR_ALL: "1"
+
       - name: Reviews service
         shell: powershell
         run: |

@@ -19,6 +19,7 @@ import (
 	"gamebooster/internal/config"
 	"gamebooster/internal/crash"
 	"gamebooster/internal/install"
+	"gamebooster/internal/screentr"
 	"gamebooster/internal/studio"
 	"gamebooster/internal/ui"
 	"gamebooster/internal/w32"
@@ -87,6 +88,15 @@ func main() {
 		} else {
 			studio.Run(v, has(args, "--trim"))
 		}
+		crash.End()
+		return
+	}
+	// a picture of the screen, shown again in Arabic over it
+	if v, ok := flagValue(args, "--screen-tr"); ok {
+		place, _ := flagValue(args, v)
+		leaveFolder("")
+		ui.CrashBegin("translation")
+		screentr.Run(v, place)
 		crash.End()
 		return
 	}

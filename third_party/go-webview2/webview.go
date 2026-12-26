@@ -65,6 +65,10 @@ type WindowOptions struct {
 	Height uint
 	IconId uint
 	Center bool
+	// Over makes a bare window at X, Y that stays over everything and never
+	// takes the keyboard. It is made hidden.
+	Over bool
+	X, Y int
 }
 
 type WebViewOptions struct {
@@ -329,11 +333,16 @@ func (w *webview) CreateWithOptions(opts WindowOptions) bool {
 		posY = w32.CW_USEDEFAULT
 	}
 
+	style, ex := uintptr(0xCF0000), uintptr(0) // WS_OVERLAPPEDWINDOW
+	if opts.Over {
+		style, ex = 0x80000000, 0x08000000|0x8|0x80 // WS_POPUP; WS_EX_NOACTIVATE, TOPMOST, TOOLWINDOW
+		posX, posY = uint(uint32(int32(opts.X))), uint(uint32(int32(opts.Y)))
+	}
 	w.hwnd, _, _ = w32.User32CreateWindowExW.Call(
-		0,
+		ex,
 		uintptr(unsafe.Pointer(className)),
 		uintptr(unsafe.Pointer(windowName)),
-		0xCF0000, // WS_OVERLAPPEDWINDOW
+		style,
 		uintptr(posX),
 		uintptr(posY),
 		uintptr(windowWidth),
@@ -345,9 +354,11 @@ func (w *webview) CreateWithOptions(opts WindowOptions) bool {
 	)
 	setWindowContext(w.hwnd, w)
 
-	_, _, _ = w32.User32ShowWindow.Call(w.hwnd, w32.SWShow)
-	_, _, _ = w32.User32UpdateWindow.Call(w.hwnd)
-	_, _, _ = w32.User32SetFocus.Call(w.hwnd)
+	if !opts.Over {
+		_, _, _ = w32.User32ShowWindow.Call(w.hwnd, w32.SWShow)
+		_, _, _ = w32.User32UpdateWindow.Call(w.hwnd)
+		_, _, _ = w32.User32SetFocus.Call(w.hwnd)
+	}
 
 	if !w.browser.Embed(w.hwnd) {
 		return false

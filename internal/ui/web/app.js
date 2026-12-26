@@ -1012,13 +1012,14 @@ function hkCombo(which) {
   const s = S.settings || {};
   if (which === 'replay') return rpSettings().hotkey || 'Ctrl+Alt+S';
   if (which === 'shot') return (s.clips || {}).shot_hotkey || 'Ctrl+Alt+P';
+  if (which === 'tr') return (s.screen_tr || {}).hotkey || 'Ctrl+Alt+T';
   return which === 'marker' ? (s.marker_hotkey || 'Ctrl+Alt+B') : (s.rec_hotkey || 'Ctrl+Alt+R');
 }
-function hkEl(which) { return $({ marker: 'hkMarker', replay: 'hkReplay', shot: 'hkShot' }[which] || 'hkRec'); }
+function hkEl(which) { return $({ marker: 'hkMarker', replay: 'hkReplay', shot: 'hkShot', tr: 'hkTr' }[which] || 'hkRec'); }
 function renderHotkeys() {
   const r = hkCombo('rec');
   if ($('homeRecKey')) $('homeRecKey').textContent = T(`أو اضغط ${r}`, `or press ${r}`);
-  for (const w of ['rec', 'marker', 'shot']) {
+  for (const w of ['rec', 'marker', 'shot', 'tr']) {
     const el = hkEl(w);
     if (el && HK.which !== w) { el.textContent = hkCombo(w); el.classList.remove('capturing'); }
   }
@@ -1028,7 +1029,7 @@ function hkMsg(text, cls) { const m = $(HK.msg || 'hkMsg'); m.className = 'foot 
 function hkCapture(which) {
   if (HK.which && HK.which !== which) { const old = hkEl(HK.which); old.textContent = hkCombo(HK.which); old.classList.remove('capturing'); hkMsg(''); }
   HK.which = which;
-  HK.msg = which === 'replay' ? 'rpMsg' : which === 'shot' ? 'mmMsg' : 'hkMsg';
+  HK.msg = which === 'replay' ? 'rpMsg' : which === 'shot' ? 'mmMsg' : which === 'tr' ? 'trMsg' : 'hkMsg';
   renderHotkeys();
   const el = hkEl(which);
   el.textContent = T('اضغط الأزرار الحين...', 'Press the keys now...');
@@ -1060,7 +1061,7 @@ document.addEventListener('keydown', (e) => {
   call('gbSetHotkey', which, combo).then((r) => {
     r = r || {};
     if (r.ok) {
-      S.settings = r.settings; mmRender();
+      S.settings = r.settings; mmRender(); if (which === 'tr') trRender();
       if (S.rec) S.rec.hotkeys = true;
       renderHotkeys();
       const now = hkCombo(which);
@@ -1070,7 +1071,7 @@ document.addEventListener('keydown', (e) => {
     }
     renderHotkeys();
     const other = (S.rp && rpSettings().use_hotkey && combo.toLowerCase() === (rpSettings().hotkey || '').toLowerCase()) ? T('الإعادة الفورية', 'instant replay')
-      : ['rec', 'marker', 'shot'].filter((w) => w !== which && hkCombo(w).toLowerCase() === combo.toLowerCase()).map((w) => ({ rec: T('التسجيل', 'recording'), marker: T('العلامة', 'the marker'), shot: T('صورة الشاشة', 'the screenshot') }[w]))[0] || '';
+      : ['rec', 'marker', 'shot', 'tr'].filter((w) => w !== which && hkCombo(w).toLowerCase() === combo.toLowerCase()).map((w) => ({ rec: T('التسجيل', 'recording'), marker: T('العلامة', 'the marker'), shot: T('صورة الشاشة', 'the screenshot'), tr: T('ترجمة الشاشة', 'screen translation') }[w]))[0] || '';
     hkMsg({
       invalid: T(`الأزرار ${combo} ما تنفع. حط Ctrl أو Alt مع الحرف أو الرقم، مثلاً Ctrl+Alt+R.`, `${combo} can't be used. Add Ctrl or Alt to the letter or number, for example Ctrl+Alt+R.`),
       same: T(`${combo} هو نفس اختصار ${other}. اختار أزرار ثانية.`, `${combo} is already the shortcut for ${other}. Pick other keys.`),
@@ -2815,6 +2816,7 @@ window.gbEvent = (name, data) => {
     case 'tt_state': renderTT(data); break;
     case 'ready_done': onReadyDone(data || {}); break;
     case 'play_end': onPlayEnd(data || {}); break;
+    case 'tr_get': trGet(data || {}); break;
     case 'gt_sizes': S.gt.sizes = data || {}; if (S.page === 'gtools') gtSizes(); break;
     case 'gt_saves': S.gt.saves = data || {}; if (S.page === 'gtools') gtSaves(); break;
     case 'gt_save_done': gtSaveDone(data || {}); break;
@@ -3050,12 +3052,35 @@ function onPlayEnd(d) {
 /* ------------------------------------------------------------ game tools: space, saves, sensitivity, upgrades */
 S.gt = { tab: 'size', sizes: null, saves: null };
 function gtOpen() {
-  for (const [k, id] of [['size', 'gtSize'], ['save', 'gtSave'], ['sens', 'gtSens']]) $(id).hidden = S.gt.tab !== k;
+  for (const [k, id] of [['size', 'gtSize'], ['save', 'gtSave'], ['sens', 'gtSens'], ['tr', 'gtTr']]) $(id).hidden = S.gt.tab !== k;
   segSet('gtTabs', S.gt.tab);
   if (S.gt.tab === 'size') { if (!S.gt.sizes) $('gtList').innerHTML = `<div class="empty">${T('نحسب المساحة...', 'Adding up the space...')}</div>`; call('gbGtSizes').catch(() => {}); }
   if (S.gt.tab === 'save') { if (!S.gt.saves) $('gtSaves').innerHTML = `<div class="empty">${T('ندوّر على تخزينات ألعابك...', 'Looking for your saves...')}</div>`; call('gbSaves').catch(() => {}); }
   if (S.gt.tab === 'sens') snInit();
+  if (S.gt.tab === 'tr') call('gbTrState').then((d) => { S.tr = d || {}; trRender(); }).catch(() => {});
 }
+// the game's screen in Arabic: what it needs, then its shortcut
+function trRender() {
+  const d = S.tr || {}, c = (S.settings || {}).screen_tr || {}, box = $('trBody'); if (!box) return;
+  if (!d.ready) {
+    const p = d.total ? Math.round((d.done || 0) / d.total * 100) : 0;
+    box.innerHTML = d.busy ? `<div class="row"><b>${T('ننزّل الترجمة...', 'Downloading the translation...')} ${L(p + '%')}</b><span class="spacer"></span><button class="btn small ghost" data-tr="stop">${T('وقّف', 'Stop')}</button></div><div class="bar" style="margin-top:8px"><i style="width:${p}%"></i></div>`
+      : `<div class="row"><div class="o-text">${T('تحتاج تنزّلها مرة وحدة، حجمها', 'It has to be downloaded once,')} ${L(humanSize(d.size || 0))}${T('، وبعدها تشتغل بدون إنترنت. مجانية.', ', and then works without the internet. Free.')}</div><button class="btn primary" data-tr="get">${T('نزّل الترجمة', 'Download')}</button></div>`;
+    return;
+  }
+  box.innerHTML = `<div class="opt hk-row"><div class="o-text"><div class="o-title">${T('اختصار الترجمة', 'Translation shortcut')}</div><div class="o-desc">${T('يشتغل وانت داخل اللعبة. إذا لعبتك «ملء الشاشة» وما طلعت الترجمة، خلها «نافذة بدون إطار» من إعدادات اللعبة.', 'Works inside the game. If the game is full screen and nothing shows, set it to borderless window.')}</div></div>
+      <span class="kbd hk-key" id="hkTr" translate="no">${esc(hkCombo('tr'))}</span><button class="btn small" onclick="hkCapture('tr')">${T('غيّر', 'Change')}</button><label class="switch"><input type="checkbox" id="trOn" ${c.on ? 'checked' : ''}><span class="knob"></span></label></div>
+    <div class="row" style="margin-top:12px"><button class="btn" data-tr="now">${T('جربها: بعد 4 ثواني', 'Try it: in 4 seconds')}</button><span class="spacer"></span><button class="btn small ghost" data-tr="remove">${T('احذف ملفات الترجمة', 'Delete its files')}</button></div>`;
+  $('trOn').onchange = () => call('gbTrKey', $('trOn').checked).then((r) => { if (r && r.settings) S.settings = r.settings; $('trMsg').textContent = r && r.ok ? '' : T('الاختصار ماخذه برنامج ثاني. اضغط «غيّر» واختار غيره.', 'Another program has that shortcut. Press Change and pick another.'); trRender(); }).catch(() => {});
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tr]'); if (!b) return; const k = b.dataset.tr;
+  if (k === 'get') { S.tr = { ...S.tr, busy: true, done: 0, total: S.tr.size }; $('trMsg').textContent = ''; call('gbTrGet').catch(() => {}); trRender(); }
+  else if (k === 'stop') call('gbTrStop').catch(() => {});
+  else if (k === 'now') { call('gbTrNow').catch(() => {}); $('trMsg').textContent = T('روح للعبة أو أي صفحة إنجليزية الحين...', 'Go to the game or any English page now...'); setTimeout(() => { if ($('trMsg')) $('trMsg').textContent = ''; }, 9000); }
+  else if (k === 'remove') call('gbTrRemove').then((d) => { S.tr = d; if (S.settings && S.settings.screen_tr) S.settings.screen_tr.on = false; trRender(); }).catch(() => {});
+});
+function trGet(d) { if (d.state) { S.tr = d.state; $('trMsg').textContent = d.error || ''; } else S.tr = { ...S.tr, busy: true, done: d.done, total: d.total }; if (S.page === 'gtools' && S.gt.tab === 'tr') trRender(); }
 const gtIcon = (g) => g.icon ? `<img class="gt-ic" alt="" src="${esc(g.icon)}">` : '<span class="gt-ic"></span>';
 const gtDays = (g) => g.last ? Math.floor((Date.now() / 1000 - g.last) / 86400) : g.sure ? 1e6 : -1; // -1: nobody knows
 function gtSizes() {
@@ -3286,7 +3311,7 @@ const HELP = {
   record: H('تصوّر اللعب بكرت الشاشة بدون OBS، وكل صوت بتراك. وفيها المعاينة والكاميرا والإعادة الفورية.', 'Record your games on the graphics card without OBS, with each sound on its own track. Preview, camera and instant replay are here too.',
     ['اختار مجلد الحفظ، واضغط «ابدأ التسجيل» أو Ctrl+Alt+R من داخل اللعبة.', 'المعاينة توريك بالضبط اللي بيتصوّر.', 'الإعادة الفورية تحفظ آخر دقائق من اللعب بكلمة أو اختصار.'],
     ['Pick a folder, then press “Start recording” or Ctrl+Alt+R from inside the game.', 'The preview shows exactly what gets recorded.', 'Instant replay saves the last minutes of play with a word or a shortcut.']),
-  gtools: H('مساحة ألعابك، ونسخ من تخزيناتها، وتحويل الحساسية من لعبة للثانية.', 'The space your games take, copies of their saves, and your sensitivity turned from one game to another.',
+  gtools: H('مساحة ألعابك، ونسخ من تخزيناتها، وتحويل الحساسية من لعبة للثانية، وترجمة شاشة اللعبة للعربي.', 'The space your games take, copies of their saves, your sensitivity turned from one game to another, and the game’s screen in Arabic.',
     ['«المنسية» توريك الألعاب اللي ما لعبتها من زمان وكم تاخذ.', 'قبل لا ترجّع نسخة تخزين، سكّر اللعبة.', 'محوّل الحساسية للتصويب العادي، مو للمنظار.'],
     ['“Forgotten” shows games you have not played for long and the space they take.', 'Close the game before you put a copy of its saves back.', 'The sensitivity is for normal aim, not for scopes.']),
   reports: H('كم لعبت، والفريمات، والحرارة بعد كل لعبة، وأي قطعة تفرق لو بترقّي جهازك.', 'How long you played, the frame rate and the temperatures after each game, and which part would help if you upgrade.',

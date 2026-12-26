@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Smile Booster</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; font-family: "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif; cursor: pointer; user-select: none; }
+#pic { position: absolute; inset: 0; width: 100%; height: 100%; filter: brightness(.72); }
+.b { position: absolute; box-sizing: border-box; display: flex; align-items: center; border-radius: 6px; background: #0d0b11; color: #fff; font-weight: 600; line-height: 1.35; direction: rtl; text-align: start; box-shadow: 0 0 0 1px rgba(255, 255, 255, .1); overflow: hidden; }
+.b bdi { display: block; width: 100%; }
+#bar { position: absolute; inset-inline: 0; bottom: 18px; margin: auto; width: max-content; max-width: 90%; padding: 9px 18px; border-radius: 99px; background: rgba(12, 10, 16, .95); border: 1px solid rgba(255, 255, 255, .16); font-size: 15px; }
+#bar.err { border-color: #e01426; }
+</style></head><body><img id="pic" src="pic" alt=""><div id="out"></div><div id="bar" role="status"></div>
+<script>
+'use strict';
+const EN = document.documentElement.lang === 'en', T = (ar, en) => (EN ? en : ar), $ = (id) => document.getElementById(id), go = (n, ...a) => (window[n] ? Promise.resolve(window[n](...a)).catch(() => {}) : Promise.resolve());
+// words games use in their own way: the whole text of a button or a label
+const WORDS = Object.fromEntries(`play:العب|start:ابدأ|start game:ابدأ اللعبة|new game:لعبة جديدة|continue:كمّل|resume:كمّل|load game:حمّل تقدمك|save game:احفظ تقدمك|save:احفظ|load:تحميل|loading:جاري التحميل|loading...:جاري التحميل...|options:الخيارات|settings:الإعدادات|graphics:الرسومات|audio:الصوت|sound:الصوت|video:العرض|controls:أزرار التحكم|gameplay:طريقة اللعب|quit:اخرج|exit:اخرج|quit game:اخرج من اللعبة|exit game:اخرج من اللعبة|back:رجوع|next:التالي|previous:السابق|apply:طبّق|cancel:إلغاء|confirm:تأكيد|accept:موافق|decline:رفض|yes:نعم|no:لا|ok:تمام|on:مفعّل|off:مطفي|enabled:مفعّل|disabled:مطفي|low:منخفض|medium:متوسط|high:عالي|ultra:أعلى شي|loot:الأغراض|looting:جمع الأغراض|reload:عبّي السلاح|reloading:يعبّي السلاح|inventory:الحقيبة|stash:المخزن|equipment:العتاد|weapons:الأسلحة|weapon:السلاح|ammo:الذخيرة|armor:الدرع|health:الصحة|stamina:اللياقة|hunger:الجوع|thirst:العطش|craft:اصنع|crafting:الصناعة|build:ابنِ|repair:صلّح|upgrade:طوّر|trade:تبادل|buy:اشترِ|sell:بيع|sell all:بيع الكل|shop:المتجر|store:المتجر|market:السوق|flea market:سوق اللاعبين|trader:التاجر|traders:التجار|quest:المهمة|quests:المهمات|mission:المهمة|missions:المهمات|task:المهمة|tasks:المهمات|objective:الهدف|objectives:الأهداف|quest completed:اكتملت المهمة|quest complete:اكتملت المهمة|mission complete:اكتملت المهمة|mission failed:فشلت المهمة|task completed:اكتملت المهمة|side quest:مهمة جانبية|main quest:المهمة الرئيسية|raid:الجولة|find in raid:تلقاه داخل الجولة|found in raid:لقيته داخل الجولة|survived:نجوت|killed in action:انقتلت بالمعركة|missing in action:ما لحقت تطلع|extraction:مكان الخروج|extract:اطلع|you died:متّ|you are dead:متّ|game over:انتهت اللعبة|victory:فوز|defeat:خسارة|win:فوز|draw:تعادل|round:الجولة|round won:فزت بالجولة|round lost:خسرت الجولة|match:المباراة|matchmaking:البحث عن مباراة|searching for match:ندوّر على مباراة|ranked:لعب التصنيف|unranked:بدون تصنيف|casual:لعب عادي|quick match:مباراة سريعة|custom game:لعبة خاصة|training:التدريب|tutorial:الشرح|lobby:غرفة الانتظار|party:مجموعتك|squad:فريقك|team:الفريق|friends:الأصدقاء|invite:ادعُ|ready:جاهز|not ready:مو جاهز|respawn:ارجع للعب|spectate:تابع|spectating:تتابع|attack:هجوم|attackers:المهاجمين|defend:دفاع|defenders:المدافعين|operator:العميل|operators:العملاء|skins:الأشكال|skin:الشكل|level:المستوى|level up:ارتفع مستواك|rank:التصنيف|reward:الجائزة|rewards:الجوائز|claim:استلم|claimed:استلمته|unlock:افتح|unlocked:مفتوح|locked:مقفل|equip:البس|unequip:انزع|use:استخدم|drop:ارمِ|take:خذ|take all:خذ الكل|pick up:التقط|open:افتح|close:سكّر|search:فتّش|sprint:اركض|crouch:انزل|prone:انبطح|jump:نط|aim:صوّب|fire:اطلق|melee:ضربة باليد|map:الخريطة|minimap:الخريطة الصغيرة|checkpoint:نقطة حفظ|difficulty:الصعوبة|easy:سهل|normal:عادي|hard:صعب|nightmare:كابوس|multiplayer:لعب جماعي|singleplayer:لعب فردي|single player:لعب فردي|co-op:لعب تعاوني|campaign:القصة|story:القصة|credits:فريق العمل|achievements:الإنجازات|statistics:الإحصائيات|stats:الإحصائيات|profile:ملفك|news:الأخبار|events:الفعاليات|battle pass:باتل باس|season:الموسم|daily challenges:تحديات اليوم|weekly challenges:تحديات الأسبوع|kills:القتلات|deaths:الموتات|assists:المساعدات|score:النقاط|ping:البنق|disconnect:افصل|reconnect:ارجع للاتصال|connecting:يتصل|server:السيرفر|servers:السيرفرات|insufficient funds:فلوسك ما تكفي|not enough money:فلوسك ما تكفي|inventory full:الحقيبة مليانة|headshot:ضربة راس`.split('|').map((x) => { const i = x.lastIndexOf(':'); return [x.slice(0, i), x.slice(i + 1)]; }));
+// words the model mixes up inside sentences: said in a plainer way first
+const PLAIN = [[/\bside quests?\b/gi, 'side mission'], [/\bquests\b/gi, 'missions'], [/\bquest\b/gi, 'mission'], [/\bstash\b/gi, 'storage'], [/\bdefuser\b/gi, 'bomb disposal device'], [/\bdormitor(?:y|ies)\b/gi, 'dormitory building'], [/\bloot(?:ing)?\b/gi, 'items'], [/\brespawn(?:ing)?\b/gi, 'return to life'], [/\bquit\b/gi, 'leave the game'], [/\bunsaved progress\b/gi, 'progress that was not saved'], [/\bheadshots?\b/gi, 'shot to the head'], [/\bammo\b/gi, 'ammunition'], [/\bxp\b/gi, 'experience points'], [/\bmags?\b/gi, 'magazine'], [/\bcraft\b/gi, 'make'], [/\bfound in raid\b/gi, 'found during the raid'], [/\bhand over\b/gi, 'give']];
+const key = (s) => s.toLowerCase().replace(/[\s.!:]+$/g, '').replace(/\s+/g, ' ').trim();
+// "FIND THE KEY" is read as names; as a normal sentence it is understood
+function sentence(s) { const L = s.replace(/[^A-Za-z]/g, ''), up = s.replace(/[^A-Z]/g, '').length; if (L.length > 3 && up / L.length > 0.7) s = s.toLowerCase().replace(/(^|[.!?]\s+)([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\bi\b/g, 'I'); for (const [a, b] of PLAIN) s = s.replace(a, b); return s; }
+const worth = (t) => { const L = (t.match(/[A-Za-z]/g) || []).length; return L >= 2 && L / t.replace(/\s/g, '').length > 0.45 && !/^(?:https?:|www\.)/i.test(t) && !/^[A-Z]?\d|^[A-Za-z]{1,2}\d*$/.test(t.trim()); };
+// lines of one paragraph are read together: the same size, one under the other
+function groups(lines) {
+  const L = lines.filter((l) => l.t && worth(l.t)).sort((a, b) => a.y - b.y || a.x - b.x), out = [];
+  for (const l of L) {
+    const g = out.find((q) => { const p = q.last, gap = l.y - (p.y + p.h), hh = Math.max(l.h, p.h); return gap > -hh * 0.35 && gap < hh * 0.85 && Math.min(l.h, p.h) / hh > 0.62 && (Math.abs(l.x - p.x) < hh * 1.3 || Math.abs(l.x + l.w / 2 - p.x - p.w / 2) < hh * 1.3) && !WORDS[key(l.t)] && !WORDS[key(p.t)] && p.w > l.h * 5; });
+    if (g) { g.lines.push(l); g.last = l; } else out.push({ lines: [l], last: l });
+  }
+  return out.map((g) => { const x = Math.min(...g.lines.map((l) => l.x)), y = Math.min(...g.lines.map((l) => l.y)); return { x, y, w: Math.max(...g.lines.map((l) => l.x + l.w)) - x, h: Math.max(...g.lines.map((l) => l.y + l.h)) - y, lh: g.lines.reduce((s, l) => s + l.h, 0) / g.lines.length, t: g.lines.map((l) => l.t.trim()).join(' ').replace(/-\s+(?=[a-z])/g, '') }; });
+}
+let worker = null, seq = 0; const wait = {};
+const ask = (name, ...args) => new Promise((ok, no) => { wait[++seq] = [ok, no]; worker.postMessage({ id: seq, name, args }); });
+const buf = (f) => fetch(f).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.arrayBuffer(); });
+async function start() {
+  worker = new Worker('translator-worker.js'); worker.onmessage = (e) => { const p = wait[e.data.id]; if (!p) return; delete wait[e.data.id]; if (e.data.error) p[1](new Error(e.data.error.message)); else p[0](e.data.result); }; worker.onerror = (e) => { for (const k in wait) { wait[k][1](new Error(e.message || 'worker')); delete wait[k]; } };
+  await ask('initialize', { cacheSize: 0 }); const [model, shortlist, vocab] = await Promise.all(['model.bin', 'lex.bin', 'vocab.spm'].map(buf)); await ask('loadTranslationModel', { from: 'en', to: 'ar' }, { model, shortlist, vocabs: [vocab] });
+}
+const ready = start(); ready.catch(() => {});
+function bar(t, bad) { $('bar').textContent = t; $('bar').className = bad ? 'err' : ''; }
+async function trText(d) {
+  try {
+    if (d.error === 'lang') { bar(T('ويندوز عندك ما فيه قارئ إنجليزي. من إعدادات ويندوز: الوقت واللغة، ثم اللغة، وأضف الإنجليزية.', 'Windows has no English text reader. In Windows Settings, under Time & language, add English.'), true); await go('trShow', $('bar').textContent + '\n' + [...document.querySelectorAll('.b')].map((e) => e.textContent).join('\n')); return; }
+    if (d.error) { bar(T('ما قدرنا نقرأ الشاشة. جرّب مرة ثانية.', "Couldn't read the screen. Try again."), true); await go('trShow', $('bar').textContent + '\n' + [...document.querySelectorAll('.b')].map((e) => e.textContent).join('\n')); return; }
+    const G = groups(d.lines || []); if (!G.length) { bar(T('ما لقينا كلام إنجليزي بالشاشة. اضغط الاختصار مرة ثانية ترجع.', 'No English text found on the screen. Press the shortcut again to go back.')); await go('trShow', $('bar').textContent + '\n' + [...document.querySelectorAll('.b')].map((e) => e.textContent).join('\n')); return; }
+    const need = []; for (const g of G) { const w = WORDS[key(g.t)]; if (w) g.ar = w; else need.push(g); }
+    if (need.length) { await ready; const r = await ask('translate', { models: [{ from: 'en', to: 'ar' }], texts: need.map((g) => ({ text: sentence(g.t), html: false })) }); need.forEach((g, i) => { g.ar = r[i].target.text.trim(); }); }
+    draw(G); bar(T('اضغط الاختصار مرة ثانية، أو اضغط بالماوس، وترجع للعبة', 'Press the shortcut again, or click, to go back to the game')); await go('trShow', $('bar').textContent + '\n' + [...document.querySelectorAll('.b')].map((e) => e.textContent).join('\n'));
+  } catch (e) { go('trLog', String(e && e.message)); bar(T('ما قدرنا نترجم. جرّب مرة ثانية.', "Couldn't translate. Try again."), true); await go('trShow', $('bar').textContent + '\n' + [...document.querySelectorAll('.b')].map((e) => e.textContent).join('\n')); }
+  if (worker) worker.terminate();
+}
+function draw(G) {
+  const im = $('pic'), k = innerWidth / (im.naturalWidth || innerWidth), out = $('out'), W = innerWidth, H = innerHeight, put = []; out.textContent = '';
+  for (const g of G) {
+    if (!/[\u0600-\u06ff]/.test(g.ar || '')) continue; // a name or a number: left as it is
+     const e = document.createElement('div'), t = document.createElement('bdi'); e.className = 'b'; t.textContent = g.ar; e.appendChild(t); out.appendChild(e);
+    const pad = Math.max(3, g.lh * k * 0.22); let fs = Math.max(13, Math.min(40, g.lh * k * 0.86)), w = Math.max(g.w * k + pad * 2, 40), h = g.h * k + pad * 2, x = g.x * k - pad, y = g.y * k - pad;
+    Object.assign(e.style, { padding: `${pad * 0.5}px ${pad}px`, width: w + 'px', fontSize: fs + 'px' });
+    // smaller letters first, then a wider and taller box, never cut
+    h *= 1.18; while (e.scrollHeight > h + 2 && fs > 15) { fs -= 1; e.style.fontSize = fs + 'px'; }
+    for (let i = 0; i < 12 && (e.scrollHeight > h + 2 || e.scrollWidth > w + 1) && w < W * 0.6; i++) { w *= 1.12; e.style.width = w + 'px'; }
+    h = Math.max(h, e.scrollHeight); x = Math.min(Math.max(4, x - (w - g.w * k - pad * 2) / 2), W - w - 4); y = Math.min(Math.max(4, y), H - h - 4);
+    for (const p of put) if (x < p[0] + p[2] && x + w > p[0] && y < p[1] + p[3] && y + h > p[1] && y >= p[1]) y = Math.min(H - h - 4, p[1] + p[3] + 2); // not on top of another
+    put.push([x, y, w, h]); Object.assign(e.style, { left: x + 'px', top: y + 'px', height: h + 'px' });
+  }
+}
+document.addEventListener('pointerdown', () => go('trClose')); document.addEventListener('contextmenu', (e) => e.preventDefault());
+bar(T('نترجم...', 'Translating...')); go('trReady');
+</script></body></html>

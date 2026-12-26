@@ -244,6 +244,8 @@ h2 { font-size: 15px; margin: 0 0 4px; font-weight: 650; }
 .tile .t-label svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; }
 .tile .t-value { font: 600 30px/1.2 var(--display); text-shadow: var(--neon-text); margin-top: 4px; direction: ltr; text-align: end; font-variant-numeric: tabular-nums; }
 .tile .t-sub { color: var(--muted); font-size: 12px; min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#trBody .bar { height: 6px; border-radius: 6px; background: var(--surface3); overflow: hidden; }
+#trBody .bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 .tile .bar { height: 4px; border-radius: 4px; background: var(--surface3); margin-top: 10px; overflow: hidden; }
 .tile .bar i { display: block; height: 100%; width: 0; background: var(--ok); border-radius: 4px; transition: width .6s ease, background .3s; }
 
