@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/windows"
+
 	"gamebooster/internal/config"
 )
 
@@ -59,6 +61,7 @@ func TestTranslateScreen(t *testing.T) {
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	_ = windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED) // the program's own main thread has it
 	pic := drawn(t)
 	dir := Dir(config.Dir())
 	if !Ready(dir) {
