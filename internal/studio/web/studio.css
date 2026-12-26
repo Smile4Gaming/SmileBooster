@@ -818,3 +818,9 @@ body.rowing, body.rowing * { cursor: ns-resize !important; user-select: none; }
 .chk.off { opacity: .55; }
 .work11 { min-width: min(380px, 70vw); }
 .work11 b { display: block; margin-bottom: 10px; }
+.need11 { display: grid; gap: 7px; padding: 10px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 12.5px; }
+.need11 > div { display: flex; align-items: center; gap: 8px; }
+.need11 span { flex: 1; min-width: 0; line-height: 1.5; }
+.need11 svg { width: 16px; height: 16px; flex: none; color: #ffb347; }
+.need11 .ok { color: var(--muted); }
+.need11 .ok svg { color: #35c46a; }
