@@ -30,6 +30,7 @@ type reportIn struct {
 	Version string `json:"version"`
 	Note    string `json:"note"` // the user's own words
 	Text    string `json:"text"`
+	Seen    *seen  `json:"seen,omitempty"` // set here, never by the sender
 }
 
 const (
@@ -83,6 +84,11 @@ func (r *reports) add(in reportIn, who string, now time.Time) string {
 	}
 	if r.by[who] >= reportsPerWho || r.n >= reportsPerDay {
 		return "limit"
+	}
+	in.Seen = nil
+	if b := summarize(in); b.sig != "" {
+		n := r.count(b.sig, who, now)
+		in.Seen = &seen{N: n.N, Who: make([]string, len(n.Who))} // how many people, not who
 	}
 	id := make([]byte, 4)
 	_, _ = rand.Read(id)
@@ -144,10 +150,19 @@ func (r *reports) sendAll() {
 }
 
 func (r *reports) send(link, id string, in reportIn) error {
-	title := map[string]string{"app": "البرنامج انقفل بروحه", "studio": "الاستوديو انقفل بروحه", "user": "بلاغ من مستخدم"}[in.Kind]
-	msg := fmt.Sprintf("**%s** · نسخة %s · `%s`", title, in.Version, id)
-	if in.Note != "" {
-		msg += "\n> " + strings.ReplaceAll(in.Note, "\n", "\n> ")
+	n := seen{N: 1}
+	if in.Seen != nil {
+		n = *in.Seen
+	}
+	title, rows := summarize(in).lines(in, n)
+	msg := fmt.Sprintf("**%s** · نسخة %s", title, in.Version)
+	top := title + " · نسخة " + in.Version + "\n\n"
+	for _, l := range rows {
+		if !strings.HasSuffix(l[0], "؟") {
+			l[0] += ":"
+		}
+		msg += "\n> **" + l[0] + "** " + strings.ReplaceAll(l[1], "\n", "\n> ")
+		top += l[0] + " " + l[1] + "\n"
 	}
 	// nothing in a report may call anyone or open a preview
 	p, _ := json.Marshal(map[string]any{"content": msg, "flags": 4, "allowed_mentions": map[string]any{"parse": []string{}}})
@@ -159,7 +174,7 @@ func (r *reports) send(link, id string, in reportIn) error {
 		h.Set("Content-Disposition", `form-data; name="files[0]"; filename="report-`+id+`.txt"`)
 		h.Set("Content-Type", "text/plain; charset=utf-8")
 		if f, err := w.CreatePart(h); err == nil {
-			_, _ = io.WriteString(f, "\ufeff"+in.Text)
+			_, _ = io.WriteString(f, "\ufeff"+strings.ReplaceAll(top+"\n──────── للمبرمج (ما تحتاج تقرا اللي تحت) ────────\n\n"+in.Text, "\n", "\r\n"))
 		}
 	}
 	_ = w.Close()

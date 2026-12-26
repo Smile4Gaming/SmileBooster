@@ -74,6 +74,10 @@ jobs:
           $q = Invoke-RestMethod http://127.0.0.1:8787/api/report -Method Post -ContentType application/json -Body '{"kind":"user","version":"3.1.0","note":"test","text":"log"}'
           if (-not $q.ok -or @(Get-ChildItem C:\S4G-APP\reviews\reports\*.json).Count -ne 1) { throw 'the report was not kept' }
           if (-not $r.id) { throw 'a review could not be saved' }
+          Set-Content C:\S4G-APP\reviews\report-webhook.txt 'https://discord.com/api/webhooks/1/test' -NoNewline
+          $t = powershell -NoProfile -ExecutionPolicy Bypass -File server/report-setup.ps1 | Out-String
+          Remove-Item C:\S4G-APP\reviews\report-webhook.txt
+          if ($t -notmatch 'already saved') { throw "the link was asked for again: $t" }
           icacls C:\S4G-APP\reviews
           icacls C:\S4G-APP\tools
           powershell -NoProfile -ExecutionPolicy Bypass -File server/check.ps1 | Out-Null

@@ -29,7 +29,7 @@ func TestReports(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		return rec.Code
 	}
-	good := `{"kind":"studio","version":"3.1.0","note":"@everyone طفى وأنا أحفظ\nمرتين","text":"panic: x"}`
+	good := `{"kind":"studio","version":"3.1.0","note":"@everyone طفى وأنا أحفظ\nمرتين","text":"=== closed by itself (studio) ===\npanic: x\n\n=== PC ===\nWindows\n","seen":{"n":99}}`
 	for body, want := range map[string]int{
 		`{"kind":"x","version":"3.1.0","note":"a"}`: 400, `{"kind":"user","version":"@everyone","note":"a"}`: 400,
 		`{"kind":"user","version":"3.1.0"}`: 400, `not json`: 400,
@@ -62,7 +62,7 @@ func TestReports(t *testing.T) {
 			Content  string                   `json:"content"`
 			Mentions struct{ Parse []string } `json:"allowed_mentions"`
 		}
-		if json.Unmarshal([]byte(r.FormValue("payload_json")), &p) != nil || p.Mentions.Parse == nil || len(p.Mentions.Parse) != 0 || !strings.Contains(p.Content, "الاستوديو") || !strings.Contains(p.Content, "> مرتين") {
+		if json.Unmarshal([]byte(r.FormValue("payload_json")), &p) != nil || p.Mentions.Parse == nil || len(p.Mentions.Parse) != 0 || !strings.Contains(p.Content, "الاستوديو") || !strings.Contains(p.Content, "> مرتين") || !strings.Contains(p.Content, "خطأ داخل البرنامج") || !strings.Contains(p.Content, "تكررت:**") || strings.Contains(p.Content, "99") {
 			t.Errorf("%+v", p)
 		}
 		f, _, err := r.FormFile("files[0]")
@@ -70,7 +70,7 @@ func TestReports(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		if b, _ := io.ReadAll(f); !strings.Contains(string(b), "panic: x") {
+		if b, _ := io.ReadAll(f); !strings.Contains(string(b), "panic: x") || !strings.Contains(string(b), "المستخدم كتب: @everyone") {
 			t.Errorf("%s", b)
 		}
 		got++
