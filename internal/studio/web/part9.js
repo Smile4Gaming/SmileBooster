@@ -11,7 +11,9 @@ const NAV = [
   ['audio', 'music', 'أصوات', 'Sounds', { tab: 'audio' }, 'موسيقى مؤثرات اغنية صوت music effects'],
   ['trans', 'trans', 'انتقالات', 'Transitions', { tab: 'trans' }, 'انتقال بين القطع transition'],
   ['color', 'color', 'ألوان', 'Colours', { tab: 'color' }, 'فلتر اضاءة تباين lut فلاتر color filter'],
+  ['hide', 'eyeoff', 'غطّ جزء', 'Hide a part', { tab: 'hide' }, 'تغطية اخفاء تمويه ضباب بلور بكسل اسم شات blur pixelate hide censor'],
   ['g', 'تلقائي', 'Automatic'],
+  ['smart', 'magic', 'مونتاج ذكي', 'Smart edit', { tab: 'smart' }, 'تلقائي ذكاء منتج عني بضغطة لحظات auto edit ai'],
   ['captions', 'cc', 'ترجمة الكلام', 'Captions', { tool: 1 }, 'كلمة كلمة كابشن سبتايتل subtitles'],
   ['shorts', 'phone', 'شورتس', 'Shorts', { tab: 'shorts' }, 'مقاطع قصيرة تيك توك ريلز لحظات حماس tiktok reels'],
   ['beat', 'wave', 'قص على الدقة', 'Cut to the beat', { tab: 'beat' }, 'موسيقى دقات ايقاع مونتاج beat montage'],
@@ -19,6 +21,7 @@ const NAV = [
   ['zoom', 'mouse', 'زوم مع الماوس', 'Zoom on the mouse', { tool: 3 }, 'تكبير زوم zoom'],
   ['vertical', 'phone', 'طولي للجوال', 'Vertical video', { tool: 2 }, '9:16 طولي كاميرا vertical'],
   ['g', 'قناتي', 'My channel'],
+  ['styles', 'save', 'قوالب المونتاج', 'My templates', { tab: 'styles' }, 'ستايل قالب حفظ نفس الشكل template style preset'],
   ['intro', 'film', 'مقدمة', 'Intro', { act: 'intro' }, 'انترو بداية قالب intro'],
   ['outro', 'film', 'خاتمة', 'Outro', { act: 'outro' }, 'نهاية اوترو حسابات end screen'],
   ['thumb', 'photo', 'صورة مصغرة', 'Thumbnail', { act: 'cover' }, 'غلاف ثمبنيل thumbnail cover'],
@@ -285,7 +288,7 @@ function expWay(id) { const x = fmtOf(id); return x ? 'fmt:' + JSON.stringify({ 
    wherever the playhead is. For tools about one thing (a text, a sound, a piece) that thing is "soft"
    selected: its settings show at once, and it becomes the real selection when they are touched. */
 const isSticker = (o) => ['emoji', 'sticker', 'image'].includes(o.kind);
-const TOOL_OWN = { text: (s, i) => s.kind === 'ov' && i.kind === 'text', stickers: (s, i) => s.kind === 'ov' && isSticker(i), audio: (s) => s.kind === 'au', beat: (s) => s.kind === 'au', trans: (s) => s.kind === 'trans', captions: (s) => s.kind === 'cap', color: (s, i) => s.kind === 'seg' || (s.kind === 'ov' && i.kind === 'video') };
+const TOOL_OWN = { hide: (s, i) => s.kind === 'ov' && isCover(i), text: (s, i) => s.kind === 'ov' && i.kind === 'text', stickers: (s, i) => s.kind === 'ov' && isSticker(i), audio: (s) => s.kind === 'au', beat: (s) => s.kind === 'au', trans: (s) => s.kind === 'trans', captions: (s) => s.kind === 'cap', color: (s, i) => s.kind === 'seg' || (s.kind === 'ov' && i.kind === 'video') };
 function toolDrop() { // another tool was picked: what is selected stays only if it belongs to it
   $('insp').scrollTop = 0;
   const own = TOOL_OWN[navOn()], it = S.sel && S.sel.kind !== 'trans' ? selItem() : null;
@@ -303,7 +306,7 @@ function cutNear() { // the piece whose start (its transition) is nearest the pl
 }
 function softFor(on) {
   const ov = (f) => { const o = nearOne(S.P.overlays.filter(f), (x) => x.start, (x) => x.end, softIs('ov')); return o ? { kind: 'ov', id: o.id } : null; };
-  if (on === 'text') return ov((o) => o.kind === 'text'); if (on === 'stickers') return ov(isSticker);
+  if (on === 'text') return ov((o) => o.kind === 'text'); if (on === 'stickers') return ov(isSticker); if (on === 'hide') return ov(isCover);
   if (on === 'audio') { const a = nearOne(S.P.audio, (x) => x.start, (x) => x.start + x.len, softIs('au')); return a ? { kind: 'au', id: a.id } : null; }
   if (on === 'beat') { const a = S.P.audio.find((x) => x.id === S9.beatId) || S.P.audio.find((x) => x.kind === 'music'); return a ? { kind: 'au', id: a.id } : null; }
   if (on === 'color') { const L = locate(S.t), g = !L.gap && S.P.segments[L.i]; return g ? { kind: 'seg', id: g.id } : null; }
@@ -326,7 +329,7 @@ function inspTool(box) {
   if (on === 'captions') { box.innerHTML = inspCaptions(); bindCaptions(box); return; }
   if (soft) {
     S.sel = soft; // only while its settings are drawn
-    try { const it = selItem(); if (soft.kind === 'ov') { box.innerHTML = inspOv(it); bindOv(box, it); } else if (soft.kind === 'au') { box.innerHTML = inspAu(it); bindAu(box, it); } else { box.innerHTML = inspSeg(it); bindSeg(box, it); } foldInsp(box); } finally { S.sel = null; }
+    try { const it = selItem(); if (soft.kind === 'ov' && isCover(it)) { box.innerHTML = inspCover(it); bindCover(box, it); } else if (soft.kind === 'ov') { box.innerHTML = inspOv(it); bindOv(box, it); } else if (soft.kind === 'au') { box.innerHTML = inspAu(it); bindAu(box, it); } else { box.innerHTML = inspSeg(it); bindSeg(box, it); } foldInsp(box); } finally { S.sel = null; }
     const top = document.createElement('div'); top.innerHTML = (on === 'text' ? p9Add('text', T('أضف نص عند المؤشر', 'Add text at the playhead')) : '') + p9List(on, soft); box.prepend(top);
   } else if (on === 'text') box.innerHTML = p9Head(T('نصوص', 'Text'), T('ما فيه نص بالفيديو للحين. أضف واحد وتطلع إعداداته هني.', 'No text in the video yet. Add one and its settings show here.')) + p9Add('text', T('أضف نص عند المؤشر', 'Add text at the playhead'));
   else if (on === 'stickers') box.innerHTML = p9Head(T('ملصقات', 'Stickers'), T('اضغط على ملصق من القائمة، وتطلع إعداداته هني: الحجم والميلان والحركة والوقت.', 'Click a sticker in the list and its settings show here: size, rotation, movement and time.')) + p9Add('image', T('أضف صورة من جهازك', 'Add a picture from your PC'));

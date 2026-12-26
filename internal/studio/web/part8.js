@@ -306,6 +306,7 @@ function shortProject(m) {
   P.segments = [seg]; P.audio = []; P.markers = []; P.vtracks = []; P.fade = { in: 0, out: 0 }; P.overlays = []; delete P.thumb;
   P.zoom.regions = P.zoom.regions.filter((r) => r.to > m.from && r.from < m.to); P.vertical.on = q.tall; if (P.vertical.layout === 'split' && !P.vertical.cam) P.vertical.layout = 'blur';
   if (q.tall && !P.vertical.game) P.vertical.game = { x: Math.round(S.clip.w / 4), y: 0, w: Math.round(S.clip.w / 2), h: S.clip.h };
+  P.overlays = coversFor(m, P, !!S.P.vertical.on); // what is hidden stays hidden
   if ((m.title || '').trim()) { const t = TEMPLATES.find((x) => x.id === q.look) || TEMPLATES[0]; P.overlays.push({ id: uid('o'), kind: 'text', text: titleLines(m.title.trim(), q.tall ? 16 : 30), start: 0, end: Math.min(d, 4), x: 0.5, y: q.tall ? 0.15 : 0.14, rot: 0, in: 'pop', out: 'fade', style: { ...t.style, size: q.tall ? 0.042 : 0.085 } }); }
   const st = P.captions.style || {}; if (!P.captions.lines.length && !st.word) P.captions.style = { ...CAP_STYLE, ...CAP_LOOKS[2].style, size: q.tall ? 0.034 : 0.055, pos: q.tall ? 0.72 : 0.84 };
   else if (q.tall && !S.P.vertical.on) P.captions.style = { ...CAP_STYLE, ...st, size: (st.size || CAP_STYLE.size) * 0.62, pos: 0.72 };

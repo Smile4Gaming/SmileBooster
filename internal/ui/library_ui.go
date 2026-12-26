@@ -76,7 +76,7 @@ func (a *App) clipThumb(file string) {
 }
 
 // openStudio opens a clip in the studio (its own window and process).
-// mode is "" (full studio) or "trim" (quick trim).
+// mode is "" (full studio), "smart" (on the smart edit) or "trim" (quick trim).
 func (a *App) openStudio(file, mode string) bool {
 	if c, ok := a.rec.Library().Get(file); !ok || c.Shot {
 		if i, ok := monFile(file); !ok || i.Kind != "video" {
@@ -84,8 +84,8 @@ func (a *App) openStudio(file, mode string) bool {
 		}
 	}
 	args := []string{"--studio", file}
-	if mode == "trim" {
-		args = append(args, "--trim")
+	if mode == "trim" || mode == "smart" {
+		args = append(args, "--"+mode)
 	}
 	if err := projlist.StartStudio(args...); err != nil {
 		config.Logf("%s %v", i18n.T("ما قدرنا نفتح الاستوديو:"), err)

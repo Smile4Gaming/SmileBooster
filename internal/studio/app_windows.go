@@ -56,6 +56,8 @@ var (
 	part9JS string
 	//go:embed web/part10.js
 	part10JS string
+	//go:embed web/part11.js
+	part11JS string
 	//go:embed web/part8.js
 	part8JS string
 	//go:embed web/stickers.js
@@ -111,6 +113,14 @@ type app struct {
 
 // Run opens the studio for a clip and returns when its window is closed.
 func Run(file string, trim bool) { runStudio(file, trim, "") }
+
+// RunSmart opens the studio for a clip on the smart edit's page.
+func RunSmart(file string) {
+	openSmart = true
+	runStudio(file, false, "")
+}
+
+var openSmart bool
 
 // RunEmpty opens the studio with nothing in it, every time: the user adds
 // videos from anywhere on the PC, or opens a saved project.
@@ -348,7 +358,7 @@ func (a *app) page() []byte {
 	html := strings.Replace(pageHTML, "/*LOGO*/", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(logoPNG), 1)
 	css := strings.Replace(pageCSS, "/*FONT*/", "data:font/ttf;base64,"+base64.StdEncoding.EncodeToString(fontTTF), 1)
 	html = strings.Replace(html, "/*CSS*/", css, 1)
-	js := "window.THEME = " + strconv.Quote(a.store.Get().Theme) + ";\n" + theme.JS + "\n" + packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + bumpersJS + "\n" + bumpers2JS + "\n" + part8JS + "\n" + part9JS + "\n" + part10JS + "\n" + pageJS
+	js := "window.THEME = " + strconv.Quote(a.store.Get().Theme) + ";\n" + theme.JS + "\n" + packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + bumpersJS + "\n" + bumpers2JS + "\n" + part8JS + "\n" + part9JS + "\n" + part10JS + "\n" + part11JS + "\n" + pageJS
 	if i18n.English() {
 		html = strings.Replace(html, `<html lang="ar" dir="rtl">`, `<html lang="en" dir="ltr">`, 1)
 		dict := strings.ReplaceAll(string(i18n.DictJSON()), "</", `<\/`)
@@ -1271,13 +1281,13 @@ func (a *app) bind() {
 		}
 		cam := a.info.Cam
 		return map[string]any{
-			"project": p, "trim": a.trimMode, "urls": urls, "empty": a.empty, "fresh": a.fresh,
+			"project": p, "trim": a.trimMode, "smart": openSmart, "urls": urls, "empty": a.empty, "fresh": a.fresh,
 			"clip": map[string]any{"file": a.info.File, "title": a.clip.Title, "game": a.clip.Game, "duration": a.info.Duration,
 				"w": a.info.Width, "h": a.info.Height, "fps": a.info.FPS, "codec": a.probe.VCodec, "tracks": a.info.Tracks,
 				"cam": cam, "markers": a.clip.Markers, "src": a.srv.Base() + "f/src"},
 			"cursor": a.trail != nil, "folder": a.outFolder(), "whisper": whisperState(a.dataDir),
 			"capOpt": CapOpts{Model: a.store.Get().CapModel, Words: a.store.Get().CapWords, Fixes: a.store.Get().CapFixes},
-			"panels": a.store.Get().StudioPanels, "brand": a.store.Get().StudioBrand, "formats": a.store.Get().StudioFormats,
+			"panels": a.store.Get().StudioPanels, "brand": a.store.Get().StudioBrand, "formats": a.store.Get().StudioFormats, "styles": a.store.Get().StudioStyles,
 			"keys": a.store.Get().StudioKeys, "view": a.loadView(),
 			"cpus": runtime.NumCPU(), "projectPath": a.projPath,
 		}
@@ -1540,6 +1550,13 @@ func (a *app) bind() {
 		if len(js) < 256<<10 && json.Valid([]byte(js)) {
 			a.store.Update(func(s *config.Settings) { s.StudioFormats = js })
 		}
+	})
+	b("stStyles", func(js string) bool {
+		if len(js) >= 512<<10 || !json.Valid([]byte(js)) {
+			return false
+		}
+		a.store.Update(func(s *config.Settings) { s.StudioStyles = js })
+		return true
 	})
 	b("stBrand", func(js string) {
 		if len(js) < 64<<10 && json.Valid([]byte(js)) {

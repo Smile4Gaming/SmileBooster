@@ -2427,7 +2427,7 @@ function renderLib() {
         <div class="lib-meta">${meta2.join(' · ')}</div>
         <div class="lib-acts">
           ${c.shot ? '' : `<button class="btn primary small" data-act="studio"><svg><use href="#i-layers"/></svg>${T('عدّل', 'Edit')}</button>
-          <button class="btn small" data-act="trim"><svg><use href="#i-cut"/></svg>${T('قص سريع', 'Quick trim')}</button>`}
+          ${c.auto ? `<button class="btn small" data-act="smart"><svg><use href="#i-bolt"/></svg>${T('مونتاج ذكي', 'Smart edit')}</button>` : `<button class="btn small" data-act="trim"><svg><use href="#i-cut"/></svg>${T('قص سريع', 'Quick trim')}</button>`}`}
           ${c.auto ? `<button class="btn small${c.kept ? ' on' : ''}" data-act="keep" aria-pressed="${!!c.kept}"><svg><use href="#i-star"/></svg>${c.kept ? T('محفوظة', 'Kept') : T('احتفظ', 'Keep')}</button>` : ''}
           <span class="spacer"></span>
           <button class="btn ghost small icon" data-act="phone" title="${T('أرسله لتلفونك', 'Send it to your phone')}" aria-label="${T('أرسله لتلفونك', 'Send it to your phone')}"><svg><use href="#i-phone"/></svg></button>
@@ -2490,6 +2490,7 @@ document.addEventListener('click', (e) => {
     case 'play': call(mon ? 'gbMonOpen' : 'gbRecOpen', file); break;
     case 'studio': libStudio(file, ''); break;
     case 'trim': libStudio(file, 'trim'); break;
+    case 'smart': libStudio(file, 'smart'); break;
     case 'rename': libRename(file); break;
     case 'reveal': call(mon ? 'gbMonReveal' : 'gbRecReveal', file); break;
     case 'delete': recDelete(file); break;

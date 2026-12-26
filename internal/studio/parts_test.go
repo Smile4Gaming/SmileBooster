@@ -117,7 +117,8 @@ func TestPartsSameFrames(t *testing.T) {
 	}
 	ov := cases["overlays"]
 	ov.Overlays = []Overlay{{ID: "logo", Kind: "image", Start: 0, End: 50, X: 0.5, Y: 0.5, W: 0.25, In: "fade", Out: "slide-up"},
-		{ID: "txt", Kind: "text", Start: 14, End: 22, X: 0.3, Y: 0.2, W: 0.25, In: "slide-left", Out: "fade"}}
+		{ID: "txt", Kind: "text", Start: 14, End: 22, X: 0.3, Y: 0.2, W: 0.25, In: "slide-left", Out: "fade"},
+		{ID: "cv", Kind: "cover", Start: 0, End: 51, X: 0.8, Y: 0.8, W: 0.3, H: 0.3, Style: map[string]any{"mode": "blur", "amt": 40.0}}}
 	ov.Captions = Captions{On: true, Lines: []Caption{{From: 5, To: 20, Text: "x"}, {From: 30, To: 45, Text: "y"}}}
 	ov.Fade = EdgeFade{In: 1, Out: 2}
 	for name, p := range cases {

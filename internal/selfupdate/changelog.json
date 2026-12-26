@@ -3,6 +3,18 @@
   "version": "3.1.0",
   "items": [
    {
+    "ar": "بالاستوديو «مونتاج ذكي»: بضغطة وحدة يختار أحلى اللحظات، ويشيل الأوقات الميتة، ويكتب الكلام، ويحط موسيقى ومقدمة وخاتمة. وتقدر تفتحه من أي لقطة بالمكتبة.",
+    "en": "In the studio, “Smart edit”: one press picks the best moments, takes out dead time, writes the words, and adds music, an intro and an outro. You can open it from any moment in the library."
+   },
+   {
+    "ar": "«غطّ جزء» من الشاشة: اخف اسم أو شات أو أي شي، ضبابي أو مربعات أو بلون.",
+    "en": "“Hide a part” of the screen: cover a name, the chat or anything, blurred, in squares or in one colour."
+   },
+   {
+    "ar": "قوالب المونتاج: احفظ ستايل فيديوك (الترجمة والنصوص والموسيقى والألوان) واستخدمه على فيديو ثاني.",
+    "en": "Editing templates: save your video's style (captions, texts, music, colours) and use it on another video."
+   },
+   {
     "ar": "خانة المونتاج: فيديوهاتك الجاهزة من الاستوديو، وأي ملف تحطه بالمجلد اللي تختاره، وترسله لتلفونك بالرمز.",
     "en": "The Montage page: your finished videos from the studio, and any file you put in the folder you choose, sent to your phone with a code."
    },

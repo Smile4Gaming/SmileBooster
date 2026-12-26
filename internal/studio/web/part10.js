@@ -33,6 +33,15 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'svName') S10.name = e.target.value; });
 document.addEventListener('change', (e) => { if (e.target.id === 'svRange') { S10.range = e.target.checked; roomShow(); } });
+// takes the time x..y of the final video out, with what is over it
+function dropRange(x, y, kill = new Set()) {
+  if (y - x < 0.02) return;
+  const st = starts(), cuts = [];
+  S.P.segments.forEach((s, i) => { const s0 = st[i]; if (kill.has(s.id)) { cuts.push({ id: s.id, from: s.in - 1, to: s.out + 1 }); return; } const x0 = Math.max(x, s0), x1 = Math.min(y, s0 + segDur(s)); if (x1 - x0 > 0.01) cuts.push({ id: s.id, from: s.in + (x0 - s0) * s.speed, to: s.in + (x1 - s0) * s.speed }); });
+  // a gap that is left out is shorter by that much
+  S.P.segments.forEach((s, i) => { if (s.gap > 0) { const g0 = st[i] - s.gap, n = Math.min(y, st[i]) - Math.max(x, g0); if (n > 0) s.gap = Math.max(0, s.gap - n); } });
+  cutOut(cuts, true); rippleOut(x, y);
+}
 // the project cut down to the marked range (the project itself is not touched)
 function rangeProject(P0, a, b) {
   const keep = S.P, rip = S.ripple, end = (S.P = JSON.parse(JSON.stringify(P0)), outDur());
@@ -40,15 +49,7 @@ function rangeProject(P0, a, b) {
     // starting or ending inside a transition: only the piece that comes in, or goes out, is kept
     const st0 = starts(), segs0 = S.P.segments;
     const killA = new Set(), killB = new Set(); segs0.forEach((s, i) => { if (!i || !s.trans) return; const t0 = st0[i], t1 = t0 + s.trans.dur; if (a > t0 && a < t1) killA.add(segs0[i - 1].id); if (b > t0 && b < t1 && !(a > t0)) killB.add(s.id); });
-    const drop = (x, y, kill) => {
-      if (y - x < 0.02) return;
-      const st = starts(), cuts = [];
-      S.P.segments.forEach((s, i) => { const s0 = st[i]; if (kill.has(s.id)) { cuts.push({ id: s.id, from: s.in - 1, to: s.out + 1 }); return; } const x0 = Math.max(x, s0), x1 = Math.min(y, s0 + segDur(s)); if (x1 - x0 > 0.01) cuts.push({ id: s.id, from: s.in + (x0 - s0) * s.speed, to: s.in + (x1 - s0) * s.speed }); });
-      // a gap that is left out is shorter by that much
-      S.P.segments.forEach((s, i) => { if (s.gap > 0) { const g0 = st[i] - s.gap, n = Math.min(y, st[i]) - Math.max(x, g0); if (n > 0) s.gap = Math.max(0, s.gap - n); } });
-      cutOut(cuts, true); rippleOut(x, y);
-    };
-    drop(b, end, killB); drop(0, a, killA);
+    dropRange(b, end, killB); dropRange(0, a, killA);
     if (!S.P.segments.length) return null;
     const len = b - a;
     if (S.P.segments[0]) delete S.P.segments[0].trans;

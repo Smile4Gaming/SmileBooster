@@ -231,12 +231,13 @@ type Track struct {
 // page draws it; the export gets the drawn picture.
 type Overlay struct {
 	ID    string         `json:"id"`
-	Kind  string         `json:"kind"` // text | sticker | emoji | image | video
+	Kind  string         `json:"kind"` // text | sticker | emoji | image | video | cover
 	Start float64        `json:"start"`
 	End   float64        `json:"end"`
 	X     float64        `json:"x"` // centre, 0..1 of the frame
 	Y     float64        `json:"y"`
-	W     float64        `json:"w"` // width, 0..1 of the frame width
+	W     float64        `json:"w"`           // width, 0..1 of the frame width
+	H     float64        `json:"h,omitempty"` // kind "cover": height, 0..1 of the frame height
 	Rot   float64        `json:"rot"`
 	In    string         `json:"in"` // none | fade | pop | slide-up | slide-down | slide-left | slide-right
 	Out   string         `json:"out"`
@@ -600,6 +601,9 @@ func (p *Project) Normalize() {
 		}
 		o.W = clamp(o.W, 0.02, 1.5)
 		o.Keys = normKeys(o.Keys, -0.5, 1.5, 10)
+		if o.Kind == "cover" {
+			o.normCover()
+		}
 		if o.End-o.Start >= 0.1 {
 			ovs = append(ovs, o)
 		}
@@ -735,7 +739,10 @@ func (p *Project) normVideos() {
 		if o.Kind == "video" && o.VT > 0 {
 			return o.VT
 		}
-		return MaxVideoTracks + 1
+		if o.Kind == "cover" { // over the videos, under the texts
+			return MaxVideoTracks + 1
+		}
+		return MaxVideoTracks + 2
 	}
 	sort.SliceStable(keep, func(i, j int) bool { return rank(keep[i]) < rank(keep[j]) })
 	p.Overlays = keep

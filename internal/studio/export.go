@@ -235,6 +235,12 @@ func BuildExport(p *Project, o ExportOpts, zoom []ZoomPart) ([]string, error) {
 			}
 			continue
 		}
+		if ov.Kind == "cover" {
+			next := fmt.Sprintf("[vo%d]", j)
+			g = append(g, coverFilters(ov, o.OW, o.OH, j, cur, next)...)
+			cur = next
+			continue
+		}
 		if !ok || (m.List == "" && m.GIF == "") {
 			continue
 		}

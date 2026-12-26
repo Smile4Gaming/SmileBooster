@@ -82,7 +82,11 @@ func main() {
 	if v, ok := flagValue(args, "--studio"); ok {
 		v = leaveFolder(v)
 		ui.CrashBegin("studio")
-		studio.Run(v, has(args, "--trim"))
+		if has(args, "--smart") {
+			studio.RunSmart(v)
+		} else {
+			studio.Run(v, has(args, "--trim"))
+		}
 		crash.End()
 		return
 	}

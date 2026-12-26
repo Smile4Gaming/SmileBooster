@@ -178,7 +178,7 @@ function normalize() {
     if (f.in + f.out > od && f.in + f.out > 0) { const k = od / (f.in + f.out); f.in *= k; f.out *= k; }
     f.in = Math.round(f.in * 100) / 100; f.out = Math.round(f.out * 100) / 100;
   }
-  P.overlays.forEach((o) => { if (o.kind !== 'video' || !o.vt) { o.start = clamp(o.start, 0, od); o.end = clamp(o.end, o.start, od); } });
+  P.overlays.forEach((o) => { if (isCover(o)) coverNorm(o); if (o.kind !== 'video' || !o.vt) { o.start = clamp(o.start, 0, od); o.end = clamp(o.end, o.start, od); } });
   linkSync(true);
   P.overlays = P.overlays.filter((o) => o.end - o.start >= 0.1);
   P.audio.forEach((a) => { a.start = Math.max(0, a.start); a.len = Math.min(a.len, od - a.start); });
@@ -258,7 +258,7 @@ function afterHistory() { projDefaults(); normalize(); saveSoon(); refreshZoom()
 function stepName(b, a) {
   const J = JSON.stringify, byId = (l) => new Map((l || []).map((x) => [x.id, x]));
   const first = (x, y, keys) => keys.find((k) => J(x[k]) !== J(y[k]));
-  const ovName = (o) => (o.kind === 'text' ? T('نص', 'text') : o.kind === 'image' ? T('صورة', 'picture') : o.kind === 'video' ? T('فيديو فوق الفيديو', 'video on top') : T('ملصق', 'sticker'));
+  const ovName = (o) => (o.kind === 'text' ? T('نص', 'text') : o.kind === 'image' ? T('صورة', 'picture') : o.kind === 'video' ? T('فيديو فوق الفيديو', 'video on top') : isCover(o) ? T('تغطية', 'cover') : T('ملصق', 'sticker'));
   const move = T('الحركة مع الوقت', 'Movement over time');
   if (J(b.segments) !== J(a.segments)) {
     const B = byId(b.segments), A = byId(a.segments);
@@ -1185,9 +1185,10 @@ function renderOverlaysAt(t, force) {
     // moving over time: drawn straight, then placed, sized and turned with CSS
     const pip = o.kind === 'video';
     const kv = hasKeys(o) || pip ? ovNow(o, t) : null, rend = kv ? { ...o, rot: 0 } : o;
-    if (pip) { const z = pipSize(o, S.view.w); e.w = z.w; e.h = z.h; e.key = 'pip'; pipPaint(o, e.el.querySelector('canvas')); }
+    if (isCover(o)) { e.key = 'cover'; e.w = Math.round(o.w * S.view.w); e.h = Math.round(o.h * S.view.h); if (inCover(o, t)) coverPaint(o, e.el.querySelector('canvas'), t); }
+    else if (pip) { const z = pipSize(o, S.view.w); e.w = z.w; e.h = z.h; e.key = 'pip'; pipPaint(o, e.el.querySelector('canvas')); }
     const key = JSON.stringify([o.kind, o.text, o.style, o.w, kv ? 'k' : o.rot, o.src, fs.w, fs.h, S.view.w, a.type < 1 ? Math.round(a.type * 40) : 1, imgReady(o)]);
-    if (!pip && (force || e.key !== key)) {
+    if (!pip && !isCover(o) && (force || e.key !== key)) {
       e.key = key;
       const c = renderOverlay(rend, fs.w * k, fs.h * k, a.type);
       const cv = e.el.querySelector('canvas'); cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0);
@@ -1197,9 +1198,9 @@ function renderOverlaysAt(t, force) {
     const inTime = (t >= o.start && t < o.end);
     Object.assign(e.el.style, {
       width: e.w + 'px', height: e.h + 'px', left: ((kv ? kv.x : o.x) * S.view.w - e.w / 2) + 'px', top: ((kv ? kv.y : o.y) * S.view.h - e.h / 2) + 'px',
-      zIndex: pip && o.vt ? o.vt : 30, opacity: inTime ? a.op * (pip ? ovFadeK(o, t) : 1) : 0.35, transform: `translate(${a.dx * S.view.w + (a.jx || 0) * S.view.h}px, ${(a.dy + (a.jy || 0)) * S.view.h}px) scale(${a.sc * (kv ? kv.scale : 1)}) rotate(${(kv ? kv.rot : 0) + (a.rot || 0)}deg)`,
+      zIndex: pip && o.vt ? o.vt : isCover(o) ? 20 : 30, opacity: inTime ? a.op * (pip ? ovFadeK(o, t) : 1) : 0.35, transform: `translate(${a.dx * S.view.w + (a.jx || 0) * S.view.h}px, ${(a.dy + (a.jy || 0)) * S.view.h}px) scale(${a.sc * (kv ? kv.scale : 1)}) rotate(${(kv ? kv.rot : 0) + (a.rot || 0)}deg)`,
     });
-    e.el.classList.toggle('sel', !!sel);
+    e.el.classList.toggle('sel', !!sel); e.el.classList.toggle('cover', isCover(o));
   }
   t = now;
   for (const id of Object.keys(OV.els)) if (!keep.has(id)) { OV.els[id].el.remove(); delete OV.els[id]; }
@@ -1268,7 +1269,7 @@ function bindOverlayDrag(el) {
   el.addEventListener('pointerdown', (ev) => {
     ev.stopPropagation();
     const id = el.dataset.id, o = S.P.overlays.find((x) => x.id === id); if (!o) return;
-    select('ov', id);
+    select('ov', id); if (isCover(o)) { coverDrag(o, ev, el); return; }
     const mode = ev.target.classList.contains('scale') ? 'scale' : ev.target.classList.contains('rot') ? 'rot' : 'move';
     const before = JSON.stringify(S.P);
     const r0 = $('ovLayer').getBoundingClientRect();
@@ -1412,7 +1413,7 @@ function renderTimeline() {
       hh = `<div class="tl-head" style="height:${r.h}px"><span class="nm">${esc(r.name)}</span></div>`;
       for (const o of flat) {
         const sel = S.sel && S.sel.kind === 'ov' && S.sel.id === o.id ? ' sel' : '';
-        const name = o.kind === 'text' ? (o.text || '').split('\n')[0] : o.kind === 'emoji' ? o.src : o.kind === 'sticker' ? ((stickerById(o.src) || {}).name || T('ملصق', 'Sticker')) : o.kind === 'video' ? (mediaOf(o.src) || {}).name || T('فيديو', 'Video') : T('صورة', 'Picture');
+        const name = o.kind === 'text' ? (o.text || '').split('\n')[0] : isCover(o) ? T('تغطية', 'Cover') : o.kind === 'emoji' ? o.src : o.kind === 'sticker' ? ((stickerById(o.src) || {}).name || T('ملصق', 'Sticker')) : o.kind === 'video' ? (mediaOf(o.src) || {}).name || T('فيديو', 'Video') : T('صورة', 'Picture');
         html += `<div class="blk ovb${o.kind === 'video' ? ' pip' : ''}${sel}" data-ov="${o.id}" style="left:${o.start * S.px}px;width:${(o.end - o.start) * S.px}px;top:${4 + L.lane[o.id] * u}px;height:${u - 2}px;bottom:auto">${esc(name)}${keyMarks(o, 'ov', (o.end - o.start) * S.px)}<i class="edge l" data-edge="l"></i><i class="edge r" data-edge="r"></i></div>`;
       }
     } else if (r.kind === 'cap') {
@@ -1972,6 +1973,9 @@ function renderRail() {
   else if (S.rail === 'bumper') renderBumperRail(body);
   else if (S.rail === 'shorts') renderShorts(body);
   else if (S.rail === 'beat') renderBeat9(body);
+  else if (S.rail === 'smart') renderSmart(body);
+  else if (S.rail === 'hide') renderHide(body);
+  else if (S.rail === 'styles') renderStyles(body);
   else { renderTools(body); body.querySelectorAll('.tool').forEach((t, i) => { if (i !== (S.toolTab || 0)) t.remove(); }); }
 }
 // searching the sound effects (the list follows each letter; the box keeps the focus)
@@ -2043,7 +2047,7 @@ function mvBind(cv, o) {
 }
 /* the move of the selected text or sticker on the big preview, without moving the playhead */
 function fxPlay(o, part) {
-  if (!o || o.kind === 'video' || S.playing || S.trim) return;
+  if (!o || o.kind === 'video' || isCover(o) || S.playing || S.trim) return;
   const len = o.end - o.start, inn = o.in === 'type' ? typeDur(o) : o.in === 'words' ? wordsDur(o, (o.text || '').split(/\s+/).length) : o.in === 'drop' ? 0.7 : o.in && o.in !== 'none' ? animDur(o) : 0;
   const parts = [];
   if (part !== 'out') parts.push([0, Math.min(len, inn + (o.loop ? 1.8 : 0.35))]);
@@ -2553,7 +2557,7 @@ function renderInspector0(light) {
       return;
     }
   }
-  if (s.kind === 'ov') { const o = S.P.overlays.find((x) => x.id === s.id); if (o) { box.innerHTML = inspOv(o); bindOv(box, o); return; } }
+  if (s.kind === 'ov') { const o = S.P.overlays.find((x) => x.id === s.id); if (o && isCover(o)) { box.innerHTML = inspCover(o); bindCover(box, o); return; } if (o) { box.innerHTML = inspOv(o); bindOv(box, o); return; } }
   if (s.kind === 'au') { const a = S.P.audio.find((x) => x.id === s.id); if (a) { box.innerHTML = inspAu(a); bindAu(box, a); return; } }
   if (s.kind === 'trk') { box.innerHTML = inspTrack(s.idx); bindTrack(box, s.idx); return; }
   if (s.kind === 'cap') { box.innerHTML = inspCaptions(); bindCaptions(box); return; }
@@ -3007,6 +3011,7 @@ async function drawForExport(job, W, H, progress) {
   const tasks = [], fps = 30;
   await lutsForExport(media); await textFontsReady();
   for (const o of S.P.overlays) {
+    if (isCover(o)) continue; // the program makes it from the picture itself
     if (o.kind === 'video') { pipForExport(o, W, media, tasks, job); continue; }
     if (o.kind === 'image' && /\.gif$/i.test(o.src)) continue;
     const full = renderOverlay(o, W, H, 1), files = [], durs = [];
@@ -3303,10 +3308,16 @@ function snapTo(t, pts) {
   for (const p of pts) { const d = Math.abs(p - t); if (d < bd) { bd = d; best = p; } }
   return best;
 }
+// the movement points of something that loses the time a..b: the ones after come earlier, and it goes on from where it would be at b
+function keysCut(o, a, b) {
+  const was = { ...o }, n0 = o.start > a ? a : o.start, at = (t) => (t >= b ? t - (b - a) : t) - n0, L = o.keys.filter((k) => o.start + k.at <= a - 0.06 || o.start + k.at >= b + 0.02).map((k) => ({ ...k, at: at(o.start + k.at) })), put = (t, src) => { const v = ovNow(was, src); L.push({ at: Math.max(0, t - n0), x: v.x, y: v.y, scale: v.scale, rot: v.rot }); };
+  if (o.start < a - 0.05) put(a - 0.05, a); if (o.end > b) put(a, b); o.keys = L.sort((x, y) => x.at - y.at); if (!o.keys.length) put(a, b);
+}
 // "no gaps": when the video from a to b is cut out, what sits after it moves back with it
 function rippleOut(a, b) {
   const d = b - a; if (d <= 0.01) return;
   for (const o of S.P.overlays) {
+    if (hasKeys(o) && o.start < b && o.end > a) keysCut(o, a, b);
     if (o.start >= b) { o.start -= d; o.end -= d; } else if (o.start > a) { if (o.kind === 'video') o.from = (o.from || 0) + (b - o.start) * (o.speed || 1); o.end = Math.max(a + 0.1, o.end - d); o.start = a; } else if (o.end > b) o.end -= d; else if (o.end > a) o.end = Math.max(o.start + 0.1, a);
   }
   for (const x of S.P.audio) {
@@ -3410,6 +3421,7 @@ function recSaved(d) {
 
 /* ------------------------------------------------------------ messages from Go */
 window.stEvent = (name, d) => {
+  if (event11(name, d)) return;
   d = d || {};
   switch (name) {
     case 'st_fxprev': fxPrevReady(d); break;
@@ -4378,7 +4390,7 @@ function vidNorm(P) {
     colorNorm(o);
     return d >= 0.1;
   });
-  const rank = (o) => (o.vt ? o.vt : 9); // the drawing order: the lowest track first, texts last
+  const rank = (o) => (o.vt ? o.vt : isCover(o) ? 8 : 9); // the drawing order: the lowest track first, texts last
   P.overlays = P.overlays.map((o, i) => [o, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
 }
 // the free place on a track nearest to time a (pieces on one track do not overlap)
@@ -4759,9 +4771,9 @@ function bumpSounds(t, o) {
   return t.cues.map(([id, at, vol]) => { const s = (S.sfx || []).find((x) => x.id === id); return s && at < o.dur ? { file: s.file, at, vol } : null; }).filter(Boolean);
 }
 // every frame is drawn here, sent over, and made into a video
-async function bumpMake(kind, t, b, W, H) {
+async function bumpMake(kind, t, b, W, H, then) {
   const o = b[kind], fps = S.clip.fps >= 50 ? 60 : 30, n = Math.round(o.dur * fps), say = (p) => stageMsg((kind === 'intro' ? T('نجهّز المقدمة... ', 'Making the intro... ') : T('نجهّز الخاتمة... ', 'Making the outro... ')) + Math.round(p * 100) + '%');
-  const job = S.bump = { kind, made: { ...b, kind }, vert: S.P.vertical.on, name: (kind === 'intro' ? T('مقدمة · ', 'Intro · ') : T('خاتمة · ', 'Outro · ')) + T(t.ar, t.en) }; say(0);
+  const job = S.bump = { kind, then, made: { ...b, kind }, vert: S.P.vertical.on, name: (kind === 'intro' ? T('مقدمة · ', 'Intro · ') : T('خاتمة · ', 'Outro · ')) + T(t.ar, t.en) }; say(0);
   try {
     const c = await bumpCfg(b), plan = await call('stExportPlan', 'copy', false); job.id = plan.job;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const pen = bumperPen(cv, t, c, o.dur), out = new Set();
@@ -4775,28 +4787,35 @@ async function bumpMake(kind, t, b, W, H) {
     await call('stBumper', job.id, { kind, fps, frames: n, h: H, sounds: bumpSounds(t, o) });
   } catch (e) { if (job.id) call('stJobEnd', job.id).catch(() => {}); onBumper({ job: job.id, error: true }); }
 }
+// puts a finished intro or outro at its end of the video, in place of the one there
+function bumpPut(m, j) {
+  const seg = { id: uid('s'), src: m.file, in: 0, out: m.len, speed: 1 }, intro = j.kind === 'intro'; let was = false;
+  mediaFrom(m, j.name);
+  const segs = S.P.segments, k = intro ? 0 : segs.length - 1, old = segs.length > 1 && bumpKindOf(segs[k].src) === j.kind ? segs[k] : null; was = !!old;
+  if (old) S.P.overlays = S.P.overlays.filter((x) => !(x.kind === 'video' && x.src === old.src)); // its upright copy
+  if (intro) { // everything after it moves on
+    const from = old ? (old.gap || 0) + segDur(old) - 0.01 : -1, by = m.len - (old ? segDur(old) : 0), tr = old && segs[1] && segs[1].trans ? segs[1].trans : null;
+    for (const x of S.P.overlays) if (x.start >= from) { x.start += by; x.end += by; }
+    for (const a of S.P.audio) if (!(a.link && segs.some((g) => g.id === a.link)) && a.start >= from) a.start += by;
+    for (const c of S.P.captions.lines || []) if (c.from >= from) { c.from += by; c.to += by; }
+    S.P.markers = (S.P.markers || []).map((q) => (q >= from ? q + by : q));
+    if (old) { if (old.gap) seg.gap = old.gap; segs[0] = seg; if (tr) segs[1].trans = tr; } else segs.unshift(seg);
+  } else if (old) { if (old.gap) seg.gap = old.gap; if (old.trans) seg.trans = old.trans; segs[k] = seg; } else segs.push(seg);
+  if (j.vert) { const a = starts()[S.P.segments.indexOf(seg)]; S.P.overlays.push({ id: uid('o'), kind: 'video', src: m.file, from: 0, speed: 1, start: a, end: a + m.len, x: 0.5, y: 0.5, w: 1, rot: 0, in: 'none', out: 'none', vol: 0, style: { shape: 'rect', bw: 0 } }); }
+  normalize(); return { seg, was };
+}
 function onBumper(d) {
   const j = S.bump; if (!j || j.id !== d.job) return;
   if (d.pct != null) { stageMsg((j.kind === 'intro' ? T('نجهّز المقدمة... ', 'Making the intro... ') : T('نجهّز الخاتمة... ', 'Making the outro... ')) + Math.round(75 + d.pct * 25) + '%'); return; }
   S.bump = null; stageMsg('');
+  if (j.then && (d.error || !d.media)) { j.then(null); return; }
   if (d.error || !d.media) { toast(T('ما قدرنا نجهّزها. جرّب مرة ثانية.', "Couldn't make it. Try again."), 'err'); return; }
   const m = d.media, B = brand(), keys = Object.keys(B.made); if (keys.length >= 20) delete B.made[keys[0]];
   B.made[baseName(m.file)] = j.made; brandKeep();
-  const seg = { id: uid('s'), src: m.file, in: 0, out: m.len, speed: 1 }, intro = j.kind === 'intro'; let was = false;
-  commit(() => {
-    mediaFrom(m, j.name);
-    const segs = S.P.segments, k = intro ? 0 : segs.length - 1, old = segs.length > 1 && bumpKindOf(segs[k].src) === j.kind ? segs[k] : null; was = !!old;
-    if (old) S.P.overlays = S.P.overlays.filter((x) => !(x.kind === 'video' && x.src === old.src)); // its upright copy
-    if (intro) { // everything after it moves on
-      const from = old ? (old.gap || 0) + segDur(old) - 0.01 : -1, by = m.len - (old ? segDur(old) : 0), tr = old && segs[1] && segs[1].trans ? segs[1].trans : null;
-      for (const x of S.P.overlays) if (x.start >= from) { x.start += by; x.end += by; }
-      for (const a of S.P.audio) if (!(a.link && segs.some((g) => g.id === a.link)) && a.start >= from) a.start += by;
-      for (const c of S.P.captions.lines || []) if (c.from >= from) { c.from += by; c.to += by; }
-      S.P.markers = (S.P.markers || []).map((q) => (q >= from ? q + by : q));
-      if (old) { if (old.gap) seg.gap = old.gap; segs[0] = seg; if (tr) segs[1].trans = tr; } else segs.unshift(seg);
-    } else if (old) { if (old.gap) seg.gap = old.gap; if (old.trans) seg.trans = old.trans; segs[k] = seg; } else segs.push(seg);
-    if (j.vert) { const a = starts()[S.P.segments.indexOf(seg)]; S.P.overlays.push({ id: uid('o'), kind: 'video', src: m.file, from: 0, speed: 1, start: a, end: a + m.len, x: 0.5, y: 0.5, w: 1, rot: 0, in: 'none', out: 'none', vol: 0, style: { shape: 'rect', bw: 0 } }); }
-  }, intro ? T('حطيت مقدمة', 'Added an intro') : T('حطيت خاتمة', 'Added an outro'));
+  if (j.then) { j.then(m, j); return; }
+  const intro = j.kind === 'intro'; let r = null;
+  commit(() => { r = bumpPut(m, j); }, intro ? T('حطيت مقدمة', 'Added an intro') : T('حطيت خاتمة', 'Added an outro'));
+  const { seg, was } = r;
   select('seg', seg.id); seek(starts()[S.P.segments.indexOf(seg)] + 0.01);
   toast(was ? T('تبدلت بالجديدة ✓', 'Replaced with the new one ✓') : intro ? T('انحطت المقدمة بأول الفيديو ✓', 'The intro is at the start of the video ✓') : T('انحطت الخاتمة بآخر الفيديو ✓', 'The outro is at the end of the video ✓'));
 }
@@ -5345,7 +5364,7 @@ function renderAll() {
   if (S.batch) return;
   if (S.trim) { renderTrim(); requestDraw(); return; }
   renderTimeline(); renderInspector(); renderMixer();
-  if (S.rail === 'tools' || S.rail === 'trans' || S.rail === 'color' || (S.rail === 'shorts' && !S.sel)) renderRail();
+  if (S.rail === 'tools' || S.rail === 'trans' || S.rail === 'color' || S.rail === 'hide' || (S.rail === 'shorts' && !S.sel)) renderRail();
   capShown = null;
   renderOverlaysAt(S.t); requestDraw();
 }
@@ -5368,7 +5387,7 @@ async function init() {
   try { d = await call('stInit'); } catch (e) { document.body.innerHTML = '<p style="padding:30px">' + esc(String(e)) + '</p>'; return; }
   const lb = $('langBtn'); if (lb) { lb.querySelector('span').textContent = EN ? 'عربي' : 'English'; lb.title = T('لغة الاستوديو بس (البرنامج يظل على لغته)', 'The studio’s language only (the program keeps its own)'); }
   togUI();
-  S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {}; S.capOpt = d.capOpt || {}; S.panels = d.panels || {}; navRender(); S.brandRaw = d.brand || ''; S9.fmRaw = d.formats || ''; applyPanels();
+  S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {}; S.capOpt = d.capOpt || {}; S.panels = d.panels || {}; navRender(); S.brandRaw = d.brand || ''; S9.fmRaw = d.formats || ''; S11.raw = d.styles || ''; applyPanels();
   const P = S.P;
   P.overlays = P.overlays || []; P.audio = P.audio || []; P.tracks = P.tracks || []; P.segments = P.segments || [];
   P.captions = P.captions || { on: false, lines: [] }; P.captions.lines = P.captions.lines || [];
@@ -5384,6 +5403,7 @@ async function init() {
   else { S.mustLight = true; stageMsg(T('نجهّز نسخة معاينة خفيفة على كرت الشاشة...', 'Making a light preview copy on the graphics card...')); lightAsk(); }
   viewBtn();
   if (!S.trim) setTimeout(lightWanted, 1500); // the window first
+  if (d.smart && !d.trim) S.rail = 'smart'; // opened from a moment's «smart edit»
   document.querySelectorAll('#aspectSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '9') === !!P.vertical.on));
   if (d.trim) { S.trim = true; setupTrim(); }
   else {
