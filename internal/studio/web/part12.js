@@ -93,6 +93,9 @@ const PUB_LINES = {
 const PUB_TAIL = { ar: ['', '', ' 😳', ' 🔥', ' (للنهاية)', ' 💀', ' 😂', ' 👀'], en: ['', '', ' 😳', ' 🔥', ' (watch to the end)', ' 💀', ' 😂', ' 👀'] };
 const PUB_TAIL_OK = { fun: [0, 1, 6, 4, 5], how: [0, 1, 7], first: [0, 1, 7, 6], scary: [0, 1, 2, 5, 4], hype: [0, 1, 3, 2, 4], fail: [0, 1, 5, 6], live: [0, 1, 2, 3, 6], any: [0, 1, 2, 4, 7] };
 const PUB_BAD = /hack|cheat|aimbot|wallhack|crack|apk|\bmod\b|free download|download|leak|nude|sex|porn|18\+|هاك|تهكير|مهكر|تحميل|كراك|سكس/i;
+// words that say what a video is about. People also search for other channels' names with a game: those are left out, YouTube counts them as misleading
+const pubWords = () => S12.words || (S12.words = new Set(('gameplay game games gaming guide guides tips tricks tip tutorial beginner beginners for how to in the a of and best top new update patch season event live stream funny moments moment highlights highlight clips clip fails fail wins win clutch clutches ace montage edit edits meme memes trailer review story ending boss fight fights pvp pve solo duo squad team ranked rank raid raids loot quest quests mission missions map maps weapon weapons gun guns loadout loadouts class build builds base house farm survival hardcore creative horror scary challenge days day mod mods shaders music song soundtrack settings sensitivity fps pc ps5 ps4 xbox mobile console controller keyboard mouse aim training cheap money level levels leveling xp skin skins crosshair server servers co-op coop multiplayer campaign walkthrough part full episode first time playthrough no commentary 2024 2025 2026 2027 easter eggs secrets secret hidden locations location keys key traders wipe extraction extracts armor ammo operator operators attack defense strats castle city village seed seeds redstone tutorials ideas speedrun world record vs shorts tiktok strategy tier list beta alpha demo dlc zombies battle royale '
+  + 'شرح شروحات طريقة كيف كيفية تعلم للمبتدئين المبتدئين احترف احتراف بث مباشر بثوث مقاطع مقطع مضحك مضحكة لحظات لحظة ضحك طقطقه طقطقة تحدي تحديات رعب مرعب قصة قصه نهاية بداية البداية حلقة الحلقة جزء الجزء الاول الأول يوم ايام أيام هاردكور سرفايفل بناء بيت بيوت قلعة مدينة قرية خريطة ماب مابات سلاح اسلحة أسلحة افضل أفضل اقوى أقوى احسن أحسن اسرع أسرع اعدادات إعدادات حساسية تحديث التحديث الجديد جديد جديدة موسم الموسم رانك تصنيف سولو سكواد فريق ثنائي مهمة مهمات المهمات رشات كلاش كلتش قتال فوز خسارة لعب العاب ألعاب لعبة نصايح نصائح اسرار أسرار حيل مزرعة ذهب فلوس لفل مستوى جوال موبايل كمبيوتر بي سي بلايستيشن اكسبوكس سوني عربي بالعربي مترجم اونلاين تجربة تجميع زومبي وحوش زعيم الزعيم باتل رويال').split(' ').map((w) => plain(w))));
 const strHash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h; };
 function pubUsed() { if (!S12.used) { let l = null; try { l = JSON.parse(S12.raw || '[]'); } catch (e) { l = null; } S12.used = Array.isArray(l) ? l.filter(Number.isFinite) : []; } return S12.used; }
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
@@ -120,7 +123,7 @@ function pubTitles(n) {
 // what people search for, most asked first
 function pubRank() {
   const g = pubGame(), score = new Map(), names = [g.en, g.ar].filter(Boolean).map(plain), parts = [...new Set(names.flatMap((x) => x.split(' ')).filter((x) => x.length > 3))];
-  (S12.lists || []).forEach((l, k) => (l || []).forEach((s, i) => { const t = s.toLowerCase().trim(), p = plain(t); if (PUB_BAD.test(t) || t.length > 45 || !(names.some((x) => p.includes(x)) || parts.some((x) => p.includes(x)))) return; score.set(t, (score.get(t) || 0) + 12 - i + (k < 2 ? 6 : 0)); }));
+  (S12.lists || []).forEach((l, k) => (l || []).forEach((s, i) => { const t = s.toLowerCase().trim(), p = plain(t); if (PUB_BAD.test(t) || t.length > 45 || !(names.some((x) => p.includes(x)) || parts.some((x) => p.includes(x)))) return; const own = new Set(names.flatMap((x) => x.split(' '))); if (!p.split(/[\s:،,.\-]+/).every((w) => !w || own.has(w) || pubWords().has(w) || /^\d{1,4}$/.test(w))) return; score.set(t, (score.get(t) || 0) + 12 - i + (k < 2 ? 6 : 0)); }));
   return [...score].sort((a, b) => b[1] - a[1]).map((x) => x[0]);
 }
 const hashOf = (s) => { const w = s.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean); return w.length && w.length < 4 ? '#' + w.join(hasArabic(s) ? '_' : '') : ''; };
@@ -132,7 +135,7 @@ function pubHashes() {
   const all = [...new Map([...(p === 'yt' ? base : top.slice(0, 1)), ...(p === 'yt' ? top.slice(0, 1) : base), ...more, ...top.slice(1)].map((x) => [x.toLowerCase(), x])).values()]; return turned(all, 3, p === 'tt' ? 6 : 8, S12.turn);
 }
 function pubTags() {
-  const g = pubGame(), R = pubRank(), add = S12.lists && R.length ? [] : ['gameplay', 'highlights', 'funny moments', 'tips', 'live'].map((x) => g.en.toLowerCase() + ' ' + x).concat(['شرح', 'لحظات', 'للمبتدئين', 'بث', 'مقاطع'].map((x) => g.ar + ' ' + x));
+  const g = pubGame(), R = pubRank(), add = S12.lists && R.length > 9 ? [] : ['gameplay', 'highlights', 'funny moments', 'tips', 'live'].map((x) => g.en.toLowerCase() + ' ' + x).concat(['شرح', 'لحظات', 'للمبتدئين', 'بث', 'مقاطع'].map((x) => g.ar + ' ' + x));
   const all = [...new Set([g.en.toLowerCase(), g.ar, ...R, ...add, 'gaming', 'قيمنق', 'العاب'].filter((x) => x && x.length <= 30))], out = []; let n = 0;
   for (const t of turned(all, 8, 40, S12.turn)) { const c = t.length + 3; if (n + c > 480) continue; n += c; out.push(t); } return out; // YouTube takes 500 letters in all
 }
