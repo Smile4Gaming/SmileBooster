@@ -1,0 +1,14 @@
+name: caption-check
+on: {push: {branches: [caption-check]}}
+permissions: {contents: read}
+jobs:
+  cal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q >/dev/null; sudo apt-get install -yq ffmpeg >/dev/null
+          git clone -q --depth 1 https://github.com/ggml-org/whisper.cpp w
+          cmake -S w -B w/build -DCMAKE_BUILD_TYPE=Release >/dev/null; cmake --build w/build -j4 --target whisper-cli >/dev/null 2>&1
+          python3 -u cal.py
