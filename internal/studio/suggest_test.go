@@ -44,9 +44,36 @@ func TestSuggestReal(t *testing.T) {
 	if len(got[0]) == 0 || len(got[1]) == 0 {
 		t.Fatal("nothing came")
 	}
+	g, err := SteamTop(context.Background(), steamTopURL)
+	t.Logf("%v %q", err, g)
 	for _, geo := range []string{"KW", "SA", "AE", "QA", "BH", "OM", "EG", "IQ", "US"} {
 		l, err := Trends(context.Background(), trendsURL, geo)
-		t.Logf("%s %v %+v", geo, err, l)
+		t.Logf("%s short: %v %d", geo, err, len(l))
+		l, err = TrendsAll(context.Background(), trendsAllURL, geo)
+		kinds := map[int]int{}
+		for _, x := range l {
+			for _, c := range x.Cats {
+				kinds[c]++
+			}
+		}
+		t.Logf("%s all: %v %d %v", geo, err, len(l), kinds)
+		if geo == "KW" || geo == "SA" {
+			t.Logf("%+v", l[:min(len(l), 60)])
+		}
+	}
+}
+
+func TestParseTrendsAll(t *testing.T) {
+	l, err := ParseTrendsAll([]byte(")]}'\n\n123\n" + `[["wrb.fr","i0OFE","[null,[[\"small one\",null,\"KW\",[1],null,null,200,null,50,[\"small one\",\"alike\"],[6,4],[],\"x\"],[\"كأس  الخليج\",null,\"KW\",[1],[2],null,5000,null,900,[],[17]],[\"short\"]]]",null,null,null,"generic"]]` + "\n25\n[[\"e\",4]]\n"))
+	if err != nil || len(l) != 2 || l[0].Q != "كأس الخليج" || l[0].Cats[0] != 17 || l[1].News != "alike" || len(l[1].Cats) != 2 {
+		t.Fatalf("%+v %v", l, err)
+	}
+	if _, err := ParseTrendsAll([]byte("<html>")); err == nil {
+		t.Fatal("a page taken as a list")
+	}
+	g := ParseSteamTop([]byte(`{"top_sellers":{"items":[{"name":"Some Game™"},{"name":"Steam Deck"},{"name":"Some Game"}]},"new_releases":{"items":[{"name":"Other"}]},"0":{"x":1}}`))
+	if len(g) != 2 || g[0] != "Some Game" {
+		t.Fatalf("%q", g)
 	}
 }
 

@@ -1568,13 +1568,26 @@ func (a *app) bind() {
 	})
 	b("stTrends", func(id int, geo string) {
 		go func() {
-			ctx, stop := context.WithTimeout(context.Background(), 8*time.Second)
+			ctx, stop := context.WithTimeout(context.Background(), 14*time.Second)
 			defer stop()
-			l, err := Trends(ctx, trendsURL, geo)
-			if err != nil {
-				config.Logf("trends: %v", err)
+			steam := make(chan []string, 1)
+			go func() {
+				l, err := SteamTop(ctx, steamTopURL)
+				if err != nil {
+					config.Logf("steam list: %v", err)
+				}
+				steam <- l
+			}()
+			first, end := context.WithTimeout(ctx, 7*time.Second)
+			l, err := TrendsAll(first, trendsAllURL, geo)
+			end()
+			if err != nil || len(l) == 0 {
+				config.Logf("trends list: %v", err)
+				if l, err = Trends(ctx, trendsURL, geo); err != nil {
+					config.Logf("trends: %v", err)
+				}
 			}
-			a.emit("st_trends", map[string]any{"id": id, "list": l})
+			a.emit("st_trends", map[string]any{"id": id, "list": l, "steam": <-steam})
 		}()
 	})
 	b("stTitles", func(js string) {
