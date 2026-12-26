@@ -58,6 +58,8 @@ var (
 	part10JS string
 	//go:embed web/part11.js
 	part11JS string
+	//go:embed web/part12.js
+	part12JS string
 	//go:embed web/part8.js
 	part8JS string
 	//go:embed web/stickers.js
@@ -358,7 +360,7 @@ func (a *app) page() []byte {
 	html := strings.Replace(pageHTML, "/*LOGO*/", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(logoPNG), 1)
 	css := strings.Replace(pageCSS, "/*FONT*/", "data:font/ttf;base64,"+base64.StdEncoding.EncodeToString(fontTTF), 1)
 	html = strings.Replace(html, "/*CSS*/", css, 1)
-	js := "window.THEME = " + strconv.Quote(a.store.Get().Theme) + ";\n" + theme.JS + "\n" + packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + bumpersJS + "\n" + bumpers2JS + "\n" + part8JS + "\n" + part9JS + "\n" + part10JS + "\n" + part11JS + "\n" + pageJS
+	js := "window.THEME = " + strconv.Quote(a.store.Get().Theme) + ";\n" + theme.JS + "\n" + packsJS + "\n" + stickersJS + "\n" + stickers2JS + "\n" + bumpersJS + "\n" + bumpers2JS + "\n" + part8JS + "\n" + part9JS + "\n" + part10JS + "\n" + part11JS + "\n" + part12JS + "\n" + pageJS
 	if i18n.English() {
 		html = strings.Replace(html, `<html lang="ar" dir="rtl">`, `<html lang="en" dir="ltr">`, 1)
 		dict := strings.ReplaceAll(string(i18n.DictJSON()), "</", `<\/`)
@@ -1287,7 +1289,7 @@ func (a *app) bind() {
 				"cam": cam, "markers": a.clip.Markers, "src": a.srv.Base() + "f/src"},
 			"cursor": a.trail != nil, "folder": a.outFolder(), "whisper": whisperState(a.dataDir),
 			"capOpt": CapOpts{Model: a.store.Get().CapModel, Words: a.store.Get().CapWords, Fixes: a.store.Get().CapFixes},
-			"panels": a.store.Get().StudioPanels, "brand": a.store.Get().StudioBrand, "formats": a.store.Get().StudioFormats, "styles": a.store.Get().StudioStyles,
+			"panels": a.store.Get().StudioPanels, "brand": a.store.Get().StudioBrand, "formats": a.store.Get().StudioFormats, "styles": a.store.Get().StudioStyles, "titles": a.store.Get().StudioTitles,
 			"keys": a.store.Get().StudioKeys, "view": a.loadView(),
 			"cpus": runtime.NumCPU(), "projectPath": a.projPath,
 		}
@@ -1549,6 +1551,18 @@ func (a *app) bind() {
 	b("stFormats", func(js string) {
 		if len(js) < 256<<10 && json.Valid([]byte(js)) {
 			a.store.Update(func(s *config.Settings) { s.StudioFormats = js })
+		}
+	})
+	b("stSuggest", func(id int, qs []string) {
+		go func() {
+			ctx, stop := context.WithTimeout(context.Background(), 8*time.Second)
+			defer stop()
+			a.emit("st_suggest", map[string]any{"id": id, "lists": Suggest(ctx, suggestURL, qs)})
+		}()
+	})
+	b("stTitles", func(js string) {
+		if len(js) < 128<<10 && json.Valid([]byte(js)) {
+			a.store.Update(func(s *config.Settings) { s.StudioTitles = js })
 		}
 	})
 	b("stStyles", func(js string) bool {

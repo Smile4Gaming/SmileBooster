@@ -824,3 +824,13 @@ body.rowing, body.rowing * { cursor: ns-resize !important; user-select: none; }
 .need11 svg { width: 16px; height: 16px; flex: none; color: #ffb347; }
 .need11 .ok { color: var(--muted); }
 .need11 .ok svg { color: #35c46a; }
+.key12 { padding: 8px 10px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.key12 .row { margin: 4px 0 10px; }
+.pub12 { display: grid; gap: 10px; }
+.pub12 .fld { margin: 0; }
+.pub-segs { display: flex; flex-wrap: wrap; gap: 10px; }
+.pub-h { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.pub-h b { flex: 1; }
+.pub-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); margin-bottom: 5px; }
+.pub-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pub-txt { margin: 0; padding: 9px 11px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); line-height: 1.8; overflow-wrap: anywhere; user-select: text; }

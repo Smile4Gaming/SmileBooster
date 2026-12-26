@@ -168,6 +168,8 @@ type Settings struct {
 	StudioBrand string `json:"studio_brand"`
 	// StudioFormats are the user's own ways of saving a video and his favourites (JSON made by the studio page)
 	StudioFormats string `json:"studio_formats"`
+	// StudioTitles are the video titles already given, so they don't come again (JSON made by the studio page)
+	StudioTitles string `json:"studio_titles,omitempty"`
 	// StudioStyles are the editing templates the user saved (JSON made by the studio page)
 	StudioStyles string `json:"studio_styles,omitempty"`
 	// UIScale is the size of texts and buttons: 0.9 to 1.5 (1 = normal)

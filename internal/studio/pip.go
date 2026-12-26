@@ -16,6 +16,9 @@ func PipSize(ov Overlay, m MediaItem, ow int) (w, h int) {
 	return w, h
 }
 
+// MatteID names the table that takes a video's green (or blue) background away.
+func MatteID(id string) string { return id + ":m" }
+
 // pipOverlay puts a video over the video: sized, coloured, cut to its shape,
 // with its border, turned and moved like any overlay. It gives the picture's
 // next label and its sound's ("" when silent).
@@ -40,7 +43,16 @@ func pipOverlay(p *Project, o ExportOpts, ov Overlay, m OverlayMedia, j, fps int
 		crop = "crop='min(iw,ih)':'min(iw,ih)',"
 	}
 	lbl := fmt.Sprintf("[pip%d]", j)
-	*g = append(*g, fmt.Sprintf("[%d:v:0]setpts=(PTS-STARTPTS)/%s,fps=%d,%sscale=%d:%d:flags=bicubic%s,setsar=1,format=yuva420p%s", in, f3(ov.Speed), fps, crop, w, h, lutStep(o.Luts[ov.ID]), lbl))
+	head := fmt.Sprintf("[%d:v:0]setpts=(PTS-STARTPTS)/%s,fps=%d,%sscale=%d:%d:flags=bicubic", in, f3(ov.Speed), fps, crop, w, h)
+	if matte := o.Luts[MatteID(ov.ID)]; matte != "" { // its background goes: a second table says how much of each colour stays
+		*g = append(*g, fmt.Sprintf("%s,split[ka%d][kb%d]", head, j, j),
+			fmt.Sprintf("[ka%d]null%s,setsar=1,format=yuva420p[kc%d]", j, lutStep(o.Luts[ov.ID]), j),
+			fmt.Sprintf("[kb%d]scale=in_color_matrix=bt709,format=gbrp,lut3d=file=%s,extractplanes=g,setsar=1[km%d]", j, FilterPath(matte), j),
+			fmt.Sprintf("[kc%d][km%d]alphamerge%s", j, j, lbl))
+		m.Mask = "" // no shape around someone cut out
+	} else {
+		*g = append(*g, fmt.Sprintf("%s%s,setsar=1,format=yuva420p%s", head, lutStep(o.Luts[ov.ID]), lbl))
+	}
 	if m.Mask != "" {
 		*args = append(*args, "-i", m.Mask)
 		*g = append(*g, fmt.Sprintf("[%d:v]format=gray,scale=%d:%d[pm%d]", *nextIn, w, h, j), fmt.Sprintf("%s[pm%d]alphamerge[pa%d]", lbl, j, j))

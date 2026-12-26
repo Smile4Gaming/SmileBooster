@@ -1976,6 +1976,7 @@ function renderRail() {
   else if (S.rail === 'smart') renderSmart(body);
   else if (S.rail === 'hide') renderHide(body);
   else if (S.rail === 'styles') renderStyles(body);
+  else if (S.rail === 'green') renderGreen(body);
   else { renderTools(body); body.querySelectorAll('.tool').forEach((t, i) => { if (i !== (S.toolTab || 0)) t.remove(); }); }
 }
 // searching the sound effects (the list follows each letter; the box keeps the focus)
@@ -3173,7 +3174,7 @@ function onExport(d) {
     const c = d.clip || {};
     closeModal(true); savedPing((c.file || '').split(/[\\/]/).pop());
     modal(T('انحفظ الفيديو ✓', 'Video saved ✓'), `<div><b translate="no" dir="auto">${esc((c.file || '').split(/[\\/]/).pop())}</b></div><div class="foot" style="margin-top:6px">${T('ياخذته', 'Took')} ${fmt(d.secs || 0, false)} · ${T('تلقاه بخانة «المونتاج»، وتقدر ترسله لتلفونك منها', 'It is on the Montage page, and you can send it to your phone from there')}</div>
-      <div class="row" style="margin-top:14px"><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stOpen', this.dataset.f)"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stReveal', this.dataset.f)"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button></div>`,
+      <div class="row" style="margin-top:14px"><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stOpen', this.dataset.f)"><svg><use href="#i-play"/></svg>${T('شغّله', 'Play it')}</button><button class="btn" data-f="${esc(c.file || '')}" onclick="call('stReveal', this.dataset.f)"><svg><use href="#i-folder"/></svg>${T('افتح مكانه', 'Show in folder')}</button><button class="btn" onclick="closeModal(true); pubOpen()"><svg><use href="#i-text"/></svg>${T('عناوين وهاشتاقات', 'Titles and hashtags')}</button></div>`,
     T('تمام', 'OK'), { noCancel: true });
   }
 }
@@ -3438,6 +3439,7 @@ window.stEvent = (name, d) => {
     case 'st_reverse': onReverse(d); break;
     case 'st_bumper': onBumper(d); break;
     case 'st_beats': onBeats(d); break;
+    case 'st_suggest': onSuggest(d); break;
     case 'st_size': onSizeTest(d); break;
     case 'st_mproxy': { // another video's light copy
       const must = (S.mustM || {})[d.file];
@@ -4079,7 +4081,7 @@ function colorNorm(it) {
   for (const [k] of CSETS) { const v = Math.round(clamp(+c[k] || 0, -100, 100)); if (v) n[k] = v; }
   if (Object.keys(n).length) it.color = n; else delete it.color;
 }
-const colorKey = (c) => JSON.stringify([c.look, c.file, c.amount, c.bright, c.con, c.sat, c.warm]);
+const colorKey = (c) => JSON.stringify([c.look, c.file, c.amount, c.bright, c.con, c.sat, c.warm, ...(c.spill ? [c.spill] : [])]);
 const LUTS = new Map(), LUTF = {}; // tables made, and the owner's files that were read
 const b64bytes = (d) => { const bin = atob(d || ''), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; };
 async function lutFile(file) {
@@ -4102,7 +4104,8 @@ function lutFor(c) {
   };
   let i = 0;
   for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i += 3) {
-    let r = one(x / (N - 1)), g = one(y / (N - 1)), b = one(z / (N - 1));
+    let R = x / (N - 1), G = y / (N - 1), B = z / (N - 1); if (c.spill === 'g') G = Math.min(G, Math.max(R, B)); else if (c.spill === 'b') B = Math.min(B, Math.max(R, G)); // the background's light on the edges
+    let r = one(R), g = one(G), b = one(B);
     if (wa) { r *= 1 + wa * 0.16; g *= 1 + wa * 0.02; b *= 1 - wa * 0.2; }
     if (sa) [r, g, b] = satv(r, g, b, sa > 0 ? 1 + sa : 1 + sa);
     r = clamp(r, 0, 1); g = clamp(g, 0, 1); b = clamp(b, 0, 1);
@@ -4130,7 +4133,7 @@ function lutAt(tab, r, g, b) { // between the table's steps
 const GR = { cv: document.createElement('canvas'), gl: undefined, tex: new Map() };
 function gradeInit() {
   GR.gl = null; GR.tex = new Map();
-  let gl; try { gl = GR.cv.getContext('webgl2', { alpha: false, antialias: false, depth: false }); } catch (e) { gl = null; }
+  let gl; try { gl = GR.cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false }); } catch (e) { gl = null; }
   if (!gl) return;
   const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return x; };
   const pr = gl.createProgram();
@@ -4138,7 +4141,7 @@ function gradeInit() {
   gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `#version 300 es
 precision highp float; precision highp sampler3D;
 in vec2 v; uniform sampler2D im; uniform sampler3D lut; out vec4 o;
-void main() { vec3 c = texture(im, v).rgb; o = vec4(texture(lut, c * (${LUT_N - 1}.0 / ${LUT_N}.0) + 0.5 / ${LUT_N}.0).rgb, 1.0); }`));
+void main() { vec3 c = texture(im, v).rgb; vec4 q = texture(lut, c * (${LUT_N - 1}.0 / ${LUT_N}.0) + 0.5 / ${LUT_N}.0); o = vec4(q.rgb * q.a, q.a); }`));
   gl.linkProgram(pr);
   if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return;
   gl.useProgram(pr);
@@ -4154,15 +4157,15 @@ void main() { vec3 c = texture(im, v).rgb; o = vec4(texture(lut, c * (${LUT_N - 
 }
 GR.cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); GR.gl = null; });
 GR.cv.addEventListener('webglcontextrestored', () => { GR.gl = undefined; requestDraw(); });
-function gradeImg(im, w0, h0, color, max = 1600) {
-  const lut = lutFor(color); if (!lut) return null;
+function gradeImg(im, w0, h0, color, max = 1600, key = null) {
+  let lut = lutFor(color); if (!lut) return null; if (key) lut = keyLut(lut, key); const al = !!key;
   if (GR.gl === undefined) gradeInit();
   const gl = GR.gl, lim = gl ? max : Math.min(max, 480), k = Math.min(1, lim / w0), w = Math.max(2, Math.round(w0 * k)), h = Math.max(2, Math.round(h0 * k));
   if (!gl) {
     const c = GR.slow = GR.slow || document.createElement('canvas'), x = trFit(c, w, h);
     x.drawImage(im, 0, 0, w, h);
     const d = x.getImageData(0, 0, w, h), a = d.data, N = LUT_N;
-    for (let i = 0; i < a.length; i += 4) { const p = (Math.round(a[i + 2] / 255 * (N - 1)) * N * N + Math.round(a[i + 1] / 255 * (N - 1)) * N + Math.round(a[i] / 255 * (N - 1))) * 3; a[i] = lut[p]; a[i + 1] = lut[p + 1]; a[i + 2] = lut[p + 2]; }
+    for (let i = 0; i < a.length; i += 4) { const p = (Math.round(a[i + 2] / 255 * (N - 1)) * N * N + Math.round(a[i + 1] / 255 * (N - 1)) * N + Math.round(a[i] / 255 * (N - 1))) * 3; const p4 = al ? p / 3 * 4 : p; a[i] = lut[p4]; a[i + 1] = lut[p4 + 1]; a[i + 2] = lut[p4 + 2]; if (al) a[i + 3] = lut[p4 + 3]; }
     x.putImageData(d, 0, 0);
     return c;
   }
@@ -4176,7 +4179,7 @@ function gradeImg(im, w0, h0, color, max = 1600) {
       t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, t);
       for (const q of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, q, gl.CLAMP_TO_EDGE);
       for (const q of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, q, gl.LINEAR);
-      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB8, LUT_N, LUT_N, LUT_N, 0, gl.RGB, gl.UNSIGNED_BYTE, lut);
+      gl.texImage3D(gl.TEXTURE_3D, 0, al ? gl.RGBA8 : gl.RGB8, LUT_N, LUT_N, LUT_N, 0, al ? gl.RGBA : gl.RGB, gl.UNSIGNED_BYTE, lut);
       GR.tex.set(lut, t);
     } else gl.bindTexture(gl.TEXTURE_3D, t);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, GR.im);
@@ -4251,17 +4254,17 @@ function colorThumbs() {
     x.drawImage((id && gradeImg(small, 160, 90, { look: id, file: b.dataset.file, amount: 100 })) || small, 0, 0, 160, 90);
   });
 }
+const tab64 = (t) => { let bin = ''; for (let i = 0; i < t.length; i += 8192) bin += String.fromCharCode(...t.subarray(i, i + 8192)); return btoa(bin); };
 async function lutsForExport(media) {
   media.luts = {}; media.lut_of = {};
   const names = {};
   for (const it of [...S.P.segments, ...S.P.overlays]) {
-    if (!it.color) continue;
-    if (it.color.look === 'file' && await lutFile(it.color.file) === 'bad') throw new Error(T('ملف الألوان مو موجود', 'the colour file is missing'));
-    const key = colorKey(it.color);
+    const ky = it.kind === 'video' ? bgKeyOf(it) : null, col = ky ? keyColor(it) : it.color; if (!col) continue;
+    if (ky) { const k = 'm' + JSON.stringify(ky); if (!names[k]) { names[k] = 'c' + Object.keys(names).length; media.luts[names[k]] = tab64(matteFor(ky)); } media.lut_of[it.id + ':m'] = names[k]; }
+    if (col.look === 'file' && await lutFile(col.file) === 'bad') throw new Error(T('ملف الألوان مو موجود', 'the colour file is missing'));
+    const key = colorKey(col);
     if (!names[key]) {
-      const n = names[key] = 'c' + Object.keys(names).length, t = lutFor(it.color); let bin = '';
-      for (let i = 0; i < t.length; i += 8192) bin += String.fromCharCode(...t.subarray(i, i + 8192));
-      media.luts[n] = btoa(bin);
+      const n = names[key] = 'c' + Object.keys(names).length, t = lutFor(col); media.luts[n] = tab64(t);
     }
     media.lut_of[it.id] = names[key];
   }
@@ -4319,7 +4322,7 @@ function pipPaint(o, cv) {
   x.clearRect(0, 0, z.w, z.h);
   x.save(); pipPath(x, z.w, z.h, st.shape); x.clip();
   if (v && v.readyState >= 2 && v.videoWidth) {
-    const im = (o.color && gradeImg(v, v.videoWidth, v.videoHeight, o.color, 960)) || v, iw = im.videoWidth || im.width, ih = im.videoHeight || im.height;
+    const ky = bgKeyOf(o), im = ((o.color || ky) && gradeImg(v, v.videoWidth, v.videoHeight, keyColor(o), 960, ky)) || v, iw = im.videoWidth || im.width, ih = im.videoHeight || im.height;
     const k = Math.max(z.w / iw, z.h / ih), sw = z.w / k, sh = z.h / k;
     x.drawImage(im, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, z.w, z.h);
   } else { x.fillStyle = '#1c1430'; x.fillRect(0, 0, z.w, z.h); }
@@ -4347,18 +4350,19 @@ function pipFields(o) {
   return `<div class="row wrap" style="margin:-4px 0 10px"><button class="btn small ghost" id="pipFull">${T('كبّره على الشاشة كاملة', 'Make it fill the screen')}</button><button class="btn small ghost" id="pipDown">${T('نزّله للتراك الأساسي', 'Move to the main track')}</button></div>
   ${fld(T('السرعة', 'Speed'), (o.speed || 1) + '×', `<div class="seg wrap" id="pipSpeed">${SPEEDS.map((v) => `<button data-v="${v}" class="${(o.speed || 1) === v ? 'on' : ''}">${v}×</button>`).join('')}</div>`)}
   <div class="grid2">${fld(T('يظهر بالتدريج', 'Fade in'), (o.fade_in || 0).toFixed(1) + 's', `<input type="range" id="pipFi" data-unit="s" min="0" max="${len}" step="0.1" value="${o.fade_in || 0}">`)}${fld(T('يختفي بالتدريج', 'Fade out'), (o.fade_out || 0).toFixed(1) + 's', `<input type="range" id="pipFo" data-unit="s" min="0" max="${len}" step="0.1" value="${o.fade_out || 0}">`)}</div>
-  ${fld(T('الشكل', 'Shape'), null, `<div class="seg wrap" id="pipShape">${[['rect', 'مستطيل', 'Rectangle'], ['round', 'زوايا ناعمة', 'Rounded'], ['circle', 'دائرة', 'Circle']].map(([k, ar, en]) => `<button data-v="${k}" class="${sh === k ? 'on' : ''}">${T(ar, en)}</button>`).join('')}</div>`)}
-  <div class="grid2">${fld(T('سماكة الإطار', 'Border'), null, `<input type="range" id="pipBw" data-show="1000" min="0" max="0.05" step="0.001" value="${st.bw || 0}">`)}${fld(T('لون الإطار', 'Border colour'), null, `<input type="color" id="pipBc" value="${toHex(st.bc || '#ffffff')}">`)}</div>
+  ${bgKeyOf(o) ? '' : fld(T('الشكل', 'Shape'), null, `<div class="seg wrap" id="pipShape">${[['rect', 'مستطيل', 'Rectangle'], ['round', 'زوايا ناعمة', 'Rounded'], ['circle', 'دائرة', 'Circle']].map(([k, ar, en]) => `<button data-v="${k}" class="${sh === k ? 'on' : ''}">${T(ar, en)}</button>`).join('')}</div>`)}
+  ${bgKeyOf(o) ? '' : `<div class="grid2">${fld(T('سماكة الإطار', 'Border'), null, `<input type="range" id="pipBw" data-show="1000" min="0" max="0.05" step="0.001" value="${st.bw || 0}">`)}${fld(T('لون الإطار', 'Border colour'), null, `<input type="color" id="pipBc" value="${toHex(st.bc || '#ffffff')}">`)}</div>`}
+  ${keyFields(o)}
   ${m.audio ? fld(T('صوته', 'Its sound'), (o.vol || 0) + '%', `<input type="range" id="pipVol" data-unit="%" min="0" max="200" step="1" value="${o.vol || 0}">`) : ''}
   <button class="btn small${o.color ? ' on' : ''}" id="pipColor" style="margin-bottom:10px"><svg><use href="#i-color"/></svg>${T('الألوان', 'Colours')}</button>`;
 }
 function bindPip(box, o, liveU, done) {
   const q = (id) => box.querySelector('#' + id), st = () => (o.style = o.style || {});
-  q('pipShape').onclick = (e) => { const b = e.target.closest('button'); if (b) commit(() => { st().shape = b.dataset.v; }); };
-  q('pipBw').oninput = liveU(() => { st().bw = +q('pipBw').value; }); q('pipBw').onchange = done;
-  q('pipBc').onchange = () => commit(() => { st().bc = q('pipBc').value; if (!st().bw) st().bw = 0.008; });
+  if (q('pipShape')) q('pipShape').onclick = (e) => { const b = e.target.closest('button'); if (b) commit(() => { st().shape = b.dataset.v; }); };
+  if (q('pipBw')) { q('pipBw').oninput = liveU(() => { st().bw = +q('pipBw').value; }); q('pipBw').onchange = done; }
+  if (q('pipBc')) q('pipBc').onchange = () => commit(() => { st().bc = q('pipBc').value; if (!st().bw) st().bw = 0.008; });
   if (q('pipVol')) { q('pipVol').oninput = liveU(() => { o.vol = +q('pipVol').value; const b = q('pipVol').closest('.fld').querySelector('label b'); if (b) b.textContent = o.vol + '%'; }); q('pipVol').onchange = done; }
-  q('pipColor').onclick = () => setRail('color');
+  bindKeyBg(box, o, liveU, done); q('pipColor').onclick = () => setRail('color');
   q('pipFull').onclick = () => commit(() => { o.w = fullW(o); o.x = 0.5; o.y = 0.5; o.rot = 0; delete o.keys; st().shape = 'rect'; st().bw = 0; });
   q('pipDown').onclick = () => ovDown(o);
   q('pipSpeed').onclick = (e) => { const b = e.target.closest('button'); if (b) commit(() => { const v = +b.dataset.v, src = (o.end - o.start) * (o.speed || 1); o.speed = v; o.end = o.start + src / v; if (o.vt) for (const x of S.P.overlays) if (x !== o && x.vt === o.vt && x.start > o.start) o.end = Math.min(o.end, x.start); }); };
@@ -5167,7 +5171,7 @@ const ACTS = {
   text: () => setRail('text'), sticker: () => setRail('stickers'), sound: () => setRail('audio'), trans: () => setRail('trans'),
   intro: () => { S.bumpKind = 'intro'; setRail('bumper'); }, outro: () => { S.bumpKind = 'outro'; setRail('bumper'); },
   atrack: () => addTrack(), vtrack: () => addVTrack(), pip: () => pipPick(), segup: () => { const g = selItem(); if (g && S.sel.kind === 'seg') moveUp(g); }, ovdown: () => { const o = selItem(); if (o) ovDown(o); },
-  silence: () => toolGo(0), captions: () => toolGo(1), vertical: () => toolGo(2), zoom: () => toolGo(3),
+  titles: () => pubOpen(), silence: () => toolGo(0), captions: () => toolGo(1), vertical: () => toolGo(2), zoom: () => toolGo(3),
   theme: () => openTheme(), slim: () => { panels().slim = !panels().slim; savePanels(); navRender(); afterPanels(); }, beat: () => setRail('beat'),
   shareout: () => shareOut(), sharein: () => shareIn(), keys: () => keysAll(), help: () => studioHelp(),
 };
@@ -5364,7 +5368,7 @@ function renderAll() {
   if (S.batch) return;
   if (S.trim) { renderTrim(); requestDraw(); return; }
   renderTimeline(); renderInspector(); renderMixer();
-  if (S.rail === 'tools' || S.rail === 'trans' || S.rail === 'color' || S.rail === 'hide' || (S.rail === 'shorts' && !S.sel)) renderRail();
+  if (S.rail === 'tools' || S.rail === 'trans' || S.rail === 'color' || S.rail === 'hide' || S.rail === 'green' || (S.rail === 'shorts' && !S.sel)) renderRail();
   capShown = null;
   renderOverlaysAt(S.t); requestDraw();
 }
@@ -5387,7 +5391,7 @@ async function init() {
   try { d = await call('stInit'); } catch (e) { document.body.innerHTML = '<p style="padding:30px">' + esc(String(e)) + '</p>'; return; }
   const lb = $('langBtn'); if (lb) { lb.querySelector('span').textContent = EN ? 'عربي' : 'English'; lb.title = T('لغة الاستوديو بس (البرنامج يظل على لغته)', 'The studio’s language only (the program keeps its own)'); }
   togUI();
-  S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {}; S.capOpt = d.capOpt || {}; S.panels = d.panels || {}; navRender(); S.brandRaw = d.brand || ''; S9.fmRaw = d.formats || ''; S11.raw = d.styles || ''; applyPanels();
+  S.init = d; S.clip = d.clip; S.P = d.project; S.urls = d.urls || {}; S.cursor = !!d.cursor; S.whisper = d.whisper || {}; S.capOpt = d.capOpt || {}; S.panels = d.panels || {}; navRender(); S.brandRaw = d.brand || ''; S9.fmRaw = d.formats || ''; S11.raw = d.styles || ''; S12.raw = d.titles || ''; applyPanels();
   const P = S.P;
   P.overlays = P.overlays || []; P.audio = P.audio || []; P.tracks = P.tracks || []; P.segments = P.segments || [];
   P.captions = P.captions || { on: false, lines: [] }; P.captions.lines = P.captions.lines || [];

@@ -12,6 +12,7 @@ const NAV = [
   ['trans', 'trans', 'انتقالات', 'Transitions', { tab: 'trans' }, 'انتقال بين القطع transition'],
   ['color', 'color', 'ألوان', 'Colours', { tab: 'color' }, 'فلتر اضاءة تباين lut فلاتر color filter'],
   ['hide', 'eyeoff', 'غطّ جزء', 'Hide a part', { tab: 'hide' }, 'تغطية اخفاء تمويه ضباب بلور بكسل اسم شات blur pixelate hide censor'],
+  ['green', 'pip', 'شيل الخلفية', 'Green screen', { tab: 'green' }, 'خلفية خضرا كروما اخضر ازرق قماش chroma key green screen background'],
   ['g', 'تلقائي', 'Automatic'],
   ['smart', 'magic', 'مونتاج ذكي', 'Smart edit', { tab: 'smart' }, 'تلقائي ذكاء منتج عني بضغطة لحظات auto edit ai'],
   ['captions', 'cc', 'ترجمة الكلام', 'Captions', { tool: 1 }, 'كلمة كلمة كابشن سبتايتل subtitles'],
@@ -24,6 +25,7 @@ const NAV = [
   ['styles', 'save', 'قوالب المونتاج', 'My templates', { tab: 'styles' }, 'ستايل قالب حفظ نفس الشكل template style preset'],
   ['intro', 'film', 'مقدمة', 'Intro', { act: 'intro' }, 'انترو بداية قالب intro'],
   ['outro', 'film', 'خاتمة', 'Outro', { act: 'outro' }, 'نهاية اوترو حسابات end screen'],
+  ['titles', 'text', 'عناوين وهاشتاقات', 'Titles & hashtags', { act: 'titles' }, 'عنوان هاشتاق تاقات وصف يوتيوب تيك توك title tags hashtags description'],
   ['thumb', 'photo', 'صورة مصغرة', 'Thumbnail', { act: 'cover' }, 'غلاف ثمبنيل thumbnail cover'],
 ];
 // things that are not in the list but can be searched for: [ar, en, action, other words, where the user finds it]
@@ -37,7 +39,7 @@ function navOn() { // which line is lit
   if (S.rail === 'bumper') return S.bumpKind === 'outro' ? 'outro' : 'intro';
   return S.rail;
 }
-function navGo(id) { const n = NAV.find((x) => x[0] === id); if (!n) return; const d = n[4]; if (d.tab) setRail(d.tab); else if (d.tool != null) toolGo(d.tool); else ACTS[d.act](); if (id !== 'thumb') toolDrop(); }
+function navGo(id) { const n = NAV.find((x) => x[0] === id); if (!n) return; const d = n[4]; if (d.tab) setRail(d.tab); else if (d.tool != null) toolGo(d.tool); else ACTS[d.act](); if (id !== 'thumb' && id !== 'titles') toolDrop(); }
 function navRender() {
   const box = $('railTabs'), q = plain((S9.q || '').trim()), on = navOn(), slim = !!panels().slim;
   document.querySelector('.app').classList.toggle('slim', slim);
@@ -288,7 +290,7 @@ function expWay(id) { const x = fmtOf(id); return x ? 'fmt:' + JSON.stringify({ 
    wherever the playhead is. For tools about one thing (a text, a sound, a piece) that thing is "soft"
    selected: its settings show at once, and it becomes the real selection when they are touched. */
 const isSticker = (o) => ['emoji', 'sticker', 'image'].includes(o.kind);
-const TOOL_OWN = { hide: (s, i) => s.kind === 'ov' && isCover(i), text: (s, i) => s.kind === 'ov' && i.kind === 'text', stickers: (s, i) => s.kind === 'ov' && isSticker(i), audio: (s) => s.kind === 'au', beat: (s) => s.kind === 'au', trans: (s) => s.kind === 'trans', captions: (s) => s.kind === 'cap', color: (s, i) => s.kind === 'seg' || (s.kind === 'ov' && i.kind === 'video') };
+const TOOL_OWN = { green: (s, i) => s.kind === 'ov' && i.kind === 'video', hide: (s, i) => s.kind === 'ov' && isCover(i), text: (s, i) => s.kind === 'ov' && i.kind === 'text', stickers: (s, i) => s.kind === 'ov' && isSticker(i), audio: (s) => s.kind === 'au', beat: (s) => s.kind === 'au', trans: (s) => s.kind === 'trans', captions: (s) => s.kind === 'cap', color: (s, i) => s.kind === 'seg' || (s.kind === 'ov' && i.kind === 'video') };
 function toolDrop() { // another tool was picked: what is selected stays only if it belongs to it
   $('insp').scrollTop = 0;
   const own = TOOL_OWN[navOn()], it = S.sel && S.sel.kind !== 'trans' ? selItem() : null;
@@ -306,7 +308,7 @@ function cutNear() { // the piece whose start (its transition) is nearest the pl
 }
 function softFor(on) {
   const ov = (f) => { const o = nearOne(S.P.overlays.filter(f), (x) => x.start, (x) => x.end, softIs('ov')); return o ? { kind: 'ov', id: o.id } : null; };
-  if (on === 'text') return ov((o) => o.kind === 'text'); if (on === 'stickers') return ov(isSticker); if (on === 'hide') return ov(isCover);
+  if (on === 'text') return ov((o) => o.kind === 'text'); if (on === 'stickers') return ov(isSticker); if (on === 'hide') return ov(isCover); if (on === 'green') return ov((o) => o.kind === 'video' && !bumpKindOf(o.src));
   if (on === 'audio') { const a = nearOne(S.P.audio, (x) => x.start, (x) => x.start + x.len, softIs('au')); return a ? { kind: 'au', id: a.id } : null; }
   if (on === 'beat') { const a = S.P.audio.find((x) => x.id === S9.beatId) || S.P.audio.find((x) => x.kind === 'music'); return a ? { kind: 'au', id: a.id } : null; }
   if (on === 'color') { const L = locate(S.t), g = !L.gap && S.P.segments[L.i]; return g ? { kind: 'seg', id: g.id } : null; }
